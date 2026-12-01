@@ -3,7 +3,23 @@ import { watchBundle } from './build-bundle.mjs';
 import { resolveEngineBinaryPath } from './resolve-engine-binary.mjs';
 import { resolveWorkspaceProject } from './workspace-resolver.mjs';
 
-const workspace = resolveWorkspaceProject();
+function extractCliFlagValue(argv, flag) {
+  const prefix = `${flag}=`;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg.startsWith(prefix)) {
+      return arg.slice(prefix.length).trim() || undefined;
+    }
+    if (arg === flag && i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+      return argv[i + 1].trim() || undefined;
+    }
+  }
+  return undefined;
+}
+
+const configPath = extractCliFlagValue(process.argv.slice(2), '--config');
+const projectName = extractCliFlagValue(process.argv.slice(2), '--project');
+const workspace = resolveWorkspaceProject({ configPath, projectName });
 const watcher = watchBundle({
   cwd: workspace.workspaceRoot,
   configPath: workspace.configFile,

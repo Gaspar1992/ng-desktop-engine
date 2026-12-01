@@ -774,4 +774,14 @@ export class AppComponent {
     };
     expect(parsed.projects['gpu-demo']?.architect['native']?.options['gpu']).toBe('vulkan');
   });
+
+  it('resolves sibling ng-desktop-workbench project explicitly without overriding default project', () => {
+    const defaultProject = resolveWorkspaceProject();
+    expect(defaultProject.projectName).toBe('ng-linux-counter');
+
+    const workbenchProject = resolveWorkspaceProject({ projectName: 'ng-desktop-workbench' });
+    expect(workbenchProject.projectName).toBe('ng-desktop-workbench');
+    expect(workbenchProject.sourceRoot).toBe('examples/workbench-app/src');
+    expect(workbenchProject.outputPath).toBe('dist/ng-desktop-workbench');
+  });
 });

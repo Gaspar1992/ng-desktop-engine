@@ -1,0 +1,247 @@
+use ng_native_engine::desktop::{NativeFsManager, XdgDirKind};
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+struct WorkbenchIpcClient {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl WorkbenchIpcClient {
+    fn spawn(args: &[&str]) -> (Self, String) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ng-native-engine"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("Failed to spawn ng-native-engine binary for Workbench E2E");
+
+        let stdin = child.stdin.take().expect("piped stdin");
+        let stdout_raw = child.stdout.take().expect("piped stdout");
+        let mut stdout = BufReader::new(stdout_raw);
+
+        let mut banner = String::new();
+        stdout
+            .read_line(&mut banner)
+            .expect("Failed reading startup status JSON line");
+        (
+            Self {
+                child,
+                stdin,
+                stdout,
+            },
+            banner.trim().to_string(),
+        )
+    }
+
+    fn send(&mut self, json_line: &str) -> String {
+        writeln!(self.stdin, "{json_line}").expect("Failed writing IPC command");
+        self.stdin.flush().expect("Failed flushing IPC stdin");
+
+        let mut reply = String::new();
+        let read = self
+            .stdout
+            .read_line(&mut reply)
+            .expect("Failed reading IPC reply");
+        assert!(
+            read > 0,
+            "Engine closed stdout unexpectedly after: {json_line}"
+        );
+        reply.trim().to_string()
+    }
+
+    fn send_ok(&mut self, json_line: &str) -> String {
+        let reply = self.send(json_line);
+        assert!(
+            reply.contains(r#""ok":true"#),
+            "IPC command failed!\nCommand: {json_line}\nReply: {reply}"
+        );
+        reply
+    }
+
+    fn eval_ok(&mut self, js_code: &str) -> String {
+        let escaped = json_escape(js_code);
+        self.send_ok(&format!(r#"{{"cmd":"eval","code":"{escaped}"}}"#))
+    }
+
+    fn quit(mut self) {
+        let bye = self.send_ok(r#"{"cmd":"quit"}"#);
+        assert!(bye.contains(r#""bye":true"#), "Unexpected bye: {bye}");
+        let status = self.child.wait().expect("Failed waiting on child");
+        assert!(status.success(), "Engine exited with failure: {status}");
+    }
+}
+
+fn json_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 16);
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn require_full_e2e_flag() -> bool {
+    std::env::var("NG_E2E_REQUIRE_FULL").is_ok_and(|raw| {
+        let trimmed = raw.trim();
+        trimmed == "1" || trimmed.eq_ignore_ascii_case("true")
+    })
+}
+
+fn ensure_workbench_bundle_ready() -> bool {
+    let dist_dir = PathBuf::from("dist/ng-desktop-workbench");
+    let ready = dist_dir.join("app.bundle.js").is_file()
+        && dist_dir.join("main.ngb").is_file()
+        && dist_dir.join("ng-desktop.runtime.json").is_file();
+    assert!(
+        ready || !require_full_e2e_flag(),
+        "NG_E2E_REQUIRE_FULL=1 requires built dist/ng-desktop-workbench bundles (app.bundle.js, main.ngb, ng-desktop.runtime.json). Run `pnpm run workbench:build:native` first."
+    );
+    ready
+}
+
+fn clean_xdg_app_data(app_id: &str) {
+    let fs_mgr = NativeFsManager::new(app_id);
+    for kind in [XdgDirKind::Data, XdgDirKind::Config] {
+        if let Ok(probe) = fs_mgr.resolve_xdg_path(kind, "state.json")
+            && let Some(parent) = probe.parent()
+        {
+            let _ = fs::remove_dir_all(parent);
+        }
+    }
+}
+
+fn spawn_workbench_harness(app_id: &str) -> WorkbenchIpcClient {
+    let (mut client, banner) = WorkbenchIpcClient::spawn(&[
+        "--headless",
+        "--test-ipc=stdio",
+        "--defer-boot",
+        "--config",
+        "dist/ng-desktop-workbench/ng-desktop.runtime.json",
+        "--project",
+        app_id,
+        "--output-path",
+        "dist/ng-desktop-workbench",
+    ]);
+    assert!(
+        banner.contains(r#""status":"waiting_boot""#),
+        "banner: {banner}"
+    );
+    let booted = client.send_ok(r#"{"cmd":"boot"}"#);
+    assert!(
+        booted.contains(r#""bundle":"angular-ivy""#),
+        "booted: {booted}"
+    );
+    client
+}
+
+#[test]
+fn workbench_ivy_boots_multi_window_dialog_and_widgets() {
+    if !ensure_workbench_bundle_ready() {
+        return;
+    }
+    let app_id = format!("e2e-workbench-boot-{}", std::process::id());
+    clean_xdg_app_data(&app_id);
+
+    let mut client = spawn_workbench_harness(&app_id);
+    let ready = client.send_ok(r#"{"cmd":"wait_for","text":"README.md","timeoutMs":6000}"#);
+    assert!(ready.contains("README.md"), "ready: {ready}");
+
+    let errs = client.eval_ok("JSON.stringify(__NG_NATIVE__.getSystemErrors())");
+    assert!(
+        errs.contains(r#""result":"[]""#),
+        "Angular runtime errors: {errs}"
+    );
+
+    let snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    for expected in [
+        r#""tag":"ng-window""#,
+        r#""tag":"ng-header-bar""#,
+        r#""tag":"ng-paned""#,
+        r#""tag":"ng-stack""#,
+        r#""tag":"ng-popover""#,
+        r#""tag":"ng-text-view""#,
+        r#""tag":"ng-slider""#,
+        r#""tag":"ng-select""#,
+        r#""tag":"ng-checkbox""#,
+        r#""tag":"ng-password-entry""#,
+        r#""tag":"ng-progress-bar""#,
+        r#""id":"wb_dropzone""#,
+        r#""id":"editor_view""#,
+        r#""id":"btn_logs_tab""#,
+    ] {
+        assert!(snap.contains(expected), "Missing {expected} in {snap}");
+    }
+
+    client.quit();
+    clean_xdg_app_data(&app_id);
+}
+
+#[test]
+fn workbench_dirty_close_request_drop_and_10k_virtual_list_e2e() {
+    if !ensure_workbench_bundle_ready() {
+        return;
+    }
+    let app_id = format!("e2e-workbench-flow-{}", std::process::id());
+    clean_xdg_app_data(&app_id);
+
+    let mut client = spawn_workbench_harness(&app_id);
+    client.send_ok(r#"{"cmd":"wait_for","text":"README.md","timeoutMs":6000}"#);
+
+    // 1. Dirty edit sets prevent-close=true and close-request blocks close with modal dialog
+    client.send_ok(
+        r#"{"cmd":"dispatch","target":"editor_view","event":"input","value":"Modified in E2E"}"#,
+    );
+    client.send_ok(r#"{"cmd":"tick","steps":4,"sleepMs":10}"#);
+
+    let win_snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    assert!(
+        win_snap.contains(r#""prevent-close":"true""#),
+        "Expected prevent-close=true on win: {win_snap}"
+    );
+
+    client.send_ok(r#"{"cmd":"dispatch","target":"win","event":"close-request"}"#);
+    client.send_ok(
+        r#"{"cmd":"wait_for","text":"Close blocked — unsaved changes pending","timeoutMs":4000}"#,
+    );
+
+    // 2. Switch to 10k Logs tab and verify bounded virtualized widget count
+    client.send_ok(r#"{"cmd":"dispatch","target":"btn_logs_tab","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"wait_for","text":"[#1] gtk4-host","timeoutMs":4000}"#);
+
+    let logs_snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    let rendered_rows = logs_snap.matches("processed frame batch").count();
+    assert!(
+        rendered_rows > 0 && rendered_rows < 60,
+        "Expected virtualized slice (< 60 rows for 10,000 items), got {rendered_rows}"
+    );
+
+    // 3. Emit file-drop on wb_dropzone with a real temp file
+    let tmp_file = std::env::temp_dir().join(format!("wb-e2e-drop-{}.md", std::process::id()));
+    fs::write(&tmp_file, "# Dropped via E2E\n").unwrap();
+    let tmp_slash = tmp_file.to_string_lossy().replace('\\', "/");
+    client.send_ok(&format!(
+        r#"{{"cmd":"dispatch","target":"wb_dropzone","event":"drop","value":"{tmp_slash}"}}"#
+    ));
+    client.send_ok(r#"{"cmd":"wait_for","text":"Loaded 1 dropped file(s)","timeoutMs":4000}"#);
+    let _ = fs::remove_file(&tmp_file);
+
+    let final_errs = client.eval_ok("JSON.stringify(__NG_NATIVE__.getSystemErrors())");
+    assert!(
+        final_errs.contains(r#""result":"[]""#),
+        "Final Angular runtime errors: {final_errs}"
+    );
+
+    client.quit();
+    clean_xdg_app_data(&app_id);
+}

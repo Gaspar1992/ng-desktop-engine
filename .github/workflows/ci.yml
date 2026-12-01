@@ -39,7 +39,7 @@ jobs:
         run: pnpm run build
 
       - name: Build Desktop Workbench Example (ng-desktop-workbench)
-        run: pnpm run workbench:build
+        run: pnpm run workbench:build:native
 
       - name: Build @ng-desktop/* APF packages
         run: pnpm run build:packages
@@ -137,6 +137,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
+          pnpm run workbench:build:native
 
       - name: Run Angular & TypeScript unit tests (Vitest - ${{ matrix.label }})
         run: pnpm run test --watch=false
