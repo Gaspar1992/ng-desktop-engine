@@ -540,11 +540,12 @@ mod tests {
         );
         assert_eq!(bridge.poll_fs_changed_paths(), Vec::<String>::new());
 
-        fs::write(&p, "v2").expect("modify watched file externally");
+        fs::write(&p, "v2-updated-externally").expect("modify watched file externally");
         let changed = bridge.poll_fs_changed_paths();
         assert_eq!(changed, vec![file_path]);
         assert_eq!(bridge.poll_fs_changed_paths(), Vec::<String>::new());
 
+        drop(bridge);
         if let Some(parent) = p.parent().and_then(|d| d.parent()) {
             let _ = fs::remove_dir_all(parent);
         }

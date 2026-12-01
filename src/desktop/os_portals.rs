@@ -291,7 +291,7 @@ pub fn write_os_clipboard(text: &str) -> bool {
 
     #[cfg(target_os = "macos")]
     {
-        return pipe_to("pbcopy", &[]);
+        pipe_to("pbcopy", &[])
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
