@@ -4,9 +4,9 @@ This document defines the deep technical analysis and phased engineering roadmap
 
 ---
 
-## 📍 Current Status Snapshot (`v0.7.0`)
+## 📍 Current Status Snapshot (`v0.7.1` -> `v0.8.0-dev`)
 
-**At a glance:** Release **`v0.7.0`** (`Coverage Shielding, Architectural Consolidation & Phase 18 GPU/Composition Parity`) | **`29` native widget primitives + `<ng-anchor>`** | **`7` `@ng-desktop/*` npm packages + `5` prebuilt `@ng-desktop/engine-*` binaries** | **`164` Rust tests across `11` suites (`78.25%` line coverage, `>= 75%` CI gate) + Vitest suites**
+**At a glance:** Latest release **`v0.7.1`** (`DX, Signal Directives & Schemas`), next **`v0.8.0`** (`Desktop Workbench, Multi-Project E2E & Rust Modularization`) | **`29` native widget primitives + `<ng-anchor>`** | **`2` showcase apps (`ng-linux-counter` Pokédex + `ng-desktop-workbench`)** | **`7` `@ng-desktop/*` npm packages + `5` prebuilt `@ng-desktop/engine-*` binaries** | **`167` Rust tests across `12` suites (`>= 75%` CI gate) + `3` Vitest suites**
 
 ### Platform Maturity Matrix (`v0.7.0`)
 
@@ -311,4 +311,14 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 - [x] **macOS `CALayer` & Core Animation Pipeline (`PR #55`):** Enabled `wantsLayer = YES` and live `CALayer` GPU styling (`border-radius`, `opacity`, `border-width`, `masksToBounds`) in `appkit_sys.rs` and `macos_appkit.rs`.
 - [x] **Windows DWM Composition Hooks (`PR #55`):** Added `DWMWA_WINDOW_CORNER_PREFERENCE`, `DWMWA_SYSTEMBACKDROP_TYPE`, and `theme`/`dark-mode` live attributes in `win32_sys.rs` and `windows_winui.rs`.
 - [x] **Architectural Pattern Consolidation (`PR #54`):** Unified `WidgetTag`, `RetainedSceneBackend<D: RetainedNativeDriver>` (`WinUiBackend` & `MacOsAppKitBackend`), `PlatformBackend` lifecycle methods, and `AnyJsEngine` worker dispatch.
-- [ ] **Windows Direct2D / XAML Islands & Commercial Signing (`v0.7.x+`):** Upgrade child controls to Direct2D + DirectComposition / WinUI 3 XAML Islands and wire Authenticode (`signtool.exe`) and Apple Developer ID (`notarytool` + `stapler`) secrets into `.github/workflows/release.yml`.
+- [ ] **Windows Direct2D / XAML Islands & Commercial Signing (`v0.8.x+`):** Upgrade child controls to Direct2D + DirectComposition / WinUI 3 XAML Islands and wire Authenticode (`signtool.exe`) and Apple Developer ID (`notarytool` + `stapler`) secrets into `.github/workflows/release.yml`.
+
+---
+
+### Phase 19 (`v0.8.0-dev`): Desktop Workbench Showcase, Real Engine E2E & Rust Core Modularization (Completed ✅)
+
+- [x] **GtkGrid Reflow & Virtual Scroll Ergonomics (`PR #59`):** Fixed dynamic `GtkGrid` child reflow (`sync_grid_children` with `g_object_ref`/`g_object_unref`), added `clientWidth` to `scroll_metrics_json`, and queued `pendingLoadMore` in `PokedexService`.
+- [x] **CI Actions & Tooling Sync (`PR #70`):** Consolidated Dependabot devDependencies (`@types/node`, `eslint`, `@typescript-eslint/*`, `oxlint`, `oxc-parser`) and upgraded `docs-pages.yml` and `docker-e2e.yml` GitHub Actions.
+- [x] **Desktop Workbench Example (`PR #71`):** Built `examples/workbench-app` (`ng-desktop-workbench`) exercising multi-window (`<ng-window id="inspector_win">`), modal `<ng-dialog [transientFor]="'win'">` + `(closeRequest)`/`[preventClose]`, drag-and-drop (`ngNativeDropTarget`) + kernel FS watcher, 10,000-row variable-height `<ng-virtual-list>` (`FenwickOffsetTree`) + `NativeComputeService` fuzzy filtering, `<ng-popover>`, `<ng-stack>`, `<ng-slider>`, `<ng-dropdown>`, `<ng-checkbox>`, `<ng-password-entry>`, `<ng-progress-bar>`, HTML tags, `setAppMenu(..., { registerShortcuts: true })`, and `bindShortcut`.
+- [x] **Multi-Project Dev Server, Native Bundling & Rust E2E (`PR #72`):** Added `--project`/`--config` flags to `dev-server.mjs`, `workbench:build:native` / `workbench:dev` scripts, `tests/test_workbench_e2e.rs` running the real compiled Angular Ivy Workbench bundle inside `ng-native-engine`, and Docker/3-OS CI wiring.
+- [x] **Rust Core Modularization (`PR #73`):** Decomposed `src/runtime/bootstrap_js.rs` (`1,528` -> `8` LOC via `include_str!("ng_native_bootstrap.js")`), `src/runtime/host_bridge.rs` (`1,192` LOC -> `mod.rs`, `io_pool.rs`, `net_and_data.rs`, `desktop_ui.rs`), and `src/platforms/linux_gtk.rs` (`1,600` LOC -> `mod.rs`, `commands.rs`, `widget_factory.rs`, `hierarchy.rs`) into focused `<700` LOC submodules.
