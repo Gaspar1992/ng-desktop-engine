@@ -689,4 +689,34 @@ mod tests {
             vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]
         );
     }
+
+    #[test]
+    fn text_view_set_text_updates_and_handles_repeated_values_cleanly() {
+        let mut backend = GtkLinuxBackend::new();
+        let tv = NodeId {
+            index: 1,
+            generation: 0,
+        };
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: tv,
+                tag: String::from("ng-text-view"),
+            },
+            RenderCommand::SetText {
+                id: tv,
+                text: String::from("# README\nLine 1\nLine 2"),
+            },
+            RenderCommand::SetText {
+                id: tv,
+                text: String::from("# README\nLine 1\nLine 2"),
+            },
+            RenderCommand::SetText {
+                id: tv,
+                text: String::from("{\n  \"ok\": true\n}"),
+            },
+        ]);
+        if let (Some(gtk), Some(handle)) = (&backend.gtk, backend.widgets[&tv].handle) {
+            assert_eq!(gtk.get_text_view_text(handle), "{\n  \"ok\": true\n}");
+        }
+    }
 }

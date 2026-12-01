@@ -65,14 +65,16 @@
           <button type="button" (click)="wb.discardActiveChanges()">Discard</button>
         </div>
 
-        <ng-text-view
-          id="editor_view"
-          [text]="wb.activeFile().content"
-          [monospace]="true"
-          [hexpand]="true"
-          [vexpand]="true"
-          (input)="onEditorInput($event)"
-        ></ng-text-view>
+        <ng-scroll [hexpand]="true" [vexpand]="true">
+          <ng-text-view
+            id="editor_view"
+            [text]="wb.activeFile().content"
+            [monospace]="true"
+            [hexpand]="true"
+            [vexpand]="true"
+            (input)="onEditorInput($event)"
+          ></ng-text-view>
+        </ng-scroll>
       </ng-box>
 
       <ng-box id="logs" orientation="vertical" [spacing]="10" [hexpand]="true" [vexpand]="true">

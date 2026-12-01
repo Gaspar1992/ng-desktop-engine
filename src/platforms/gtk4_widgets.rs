@@ -442,11 +442,20 @@ impl Gtk4Sys {
     }
 
     pub fn set_text_view_text(&self, tv: GtkHandle, text: &str) {
+        if self.get_text_view_text(tv) == text {
+            return;
+        }
         if let Ok(c_str) = CString::new(text) {
             unsafe {
                 let buf = (self.gtk_text_view_get_buffer)(tv.0);
                 if !buf.is_null() {
                     (self.gtk_text_buffer_set_text)(buf, c_str.as_ptr(), -1);
+                    (self.gtk_widget_queue_resize)(tv.0);
+                    (self.gtk_widget_queue_draw)(tv.0);
+                    let parent = (self.gtk_widget_get_parent)(tv.0);
+                    if !parent.is_null() {
+                        (self.gtk_widget_queue_draw)(parent);
+                    }
                 }
             }
         }
