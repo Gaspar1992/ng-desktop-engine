@@ -1,35 +1,11 @@
-import { computed, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { computed, DestroyRef, Injectable, Signal, signal, WritableSignal } from '@angular/core';
 import { ensureNgNativeBridge, NativeConnectivity } from '@ng-desktop/platform';
+import { bindDestroyRefCleanup, parseBridgePayloadObject } from './bridge-events';
 
 export interface NativeNetworkStatusEvent {
   online: boolean;
   metered: boolean;
   connectivity: NativeConnectivity;
-}
-
-function parseNetworkPayload(raw: unknown): { online?: boolean; metered?: boolean } {
-  const tryParse = (candidate: unknown): Record<string, unknown> | null => {
-    if (typeof candidate !== 'string') return null;
-    const trimmed = candidate.trim();
-    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  };
-  const obj =
-    tryParse(raw) ??
-    (raw && typeof raw === 'object' && !Array.isArray(raw)
-      ? (tryParse((raw as Record<string, unknown>)['value']) ?? (raw as Record<string, unknown>))
-      : {});
-  return {
-    online: typeof obj['online'] === 'boolean' ? obj['online'] : undefined,
-    metered: typeof obj['metered'] === 'boolean' ? obj['metered'] : undefined,
-  };
 }
 
 /**
@@ -40,25 +16,30 @@ function parseNetworkPayload(raw: unknown): { online?: boolean; metered?: boolea
 export class NativeNetworkService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly listeners = new Set<(status: NativeNetworkStatusEvent) => void>();
-  readonly isOnline: WritableSignal<boolean>;
-  readonly isMetered: WritableSignal<boolean>;
+  private readonly _isOnline: WritableSignal<boolean>;
+  private readonly _isMetered: WritableSignal<boolean>;
+  readonly isOnline: Signal<boolean>;
+  readonly isMetered: Signal<boolean>;
   readonly connectivity: Signal<NativeConnectivity>;
 
   constructor() {
     const initial = this.bridge.getNetworkStatus();
-    this.isOnline = signal<boolean>(initial.online);
-    this.isMetered = signal<boolean>(initial.metered);
+    this._isOnline = signal<boolean>(initial.online);
+    this._isMetered = signal<boolean>(initial.metered);
+    this.isOnline = this._isOnline.asReadonly();
+    this.isMetered = this._isMetered.asReadonly();
     this.connectivity = computed<NativeConnectivity>(() => {
-      if (!this.isOnline()) return 'offline';
-      return this.isMetered() ? 'limited' : 'full';
+      if (!this._isOnline()) return 'offline';
+      return this._isMetered() ? 'limited' : 'full';
     });
 
     this.bridge.listen?.('__host__', 'network-changed', (raw) => {
-      const parsed = parseNetworkPayload(raw);
-      const online = parsed.online ?? this.isOnline();
-      const metered = parsed.metered ?? this.isMetered();
-      this.isOnline.set(online);
-      this.isMetered.set(metered);
+      const parsed = parseBridgePayloadObject(raw);
+      const online = typeof parsed['online'] === 'boolean' ? parsed['online'] : this._isOnline();
+      const metered =
+        typeof parsed['metered'] === 'boolean' ? parsed['metered'] : this._isMetered();
+      this._isOnline.set(online);
+      this._isMetered.set(metered);
       const event: NativeNetworkStatusEvent = {
         online,
         metered,
@@ -70,22 +51,25 @@ export class NativeNetworkService {
     });
   }
 
-  onNetworkChange(handler: (status: NativeNetworkStatusEvent) => void): () => void {
+  onNetworkChange(
+    handler: (status: NativeNetworkStatusEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
     this.listeners.add(handler);
-    return () => {
+    return bindDestroyRefCleanup(() => {
       this.listeners.delete(handler);
-    };
+    }, destroyRef);
   }
 
   refresh(): void {
     const current = this.bridge.getNetworkStatus();
-    this.isOnline.set(current.online);
-    this.isMetered.set(current.metered);
+    this._isOnline.set(current.online);
+    this._isMetered.set(current.metered);
   }
 
   setOnlineStatus(online: boolean, metered = false): void {
     this.bridge.setNetworkStatus(online, metered);
-    this.isOnline.set(online);
-    this.isMetered.set(metered);
+    this._isOnline.set(online);
+    this._isMetered.set(metered);
   }
 }

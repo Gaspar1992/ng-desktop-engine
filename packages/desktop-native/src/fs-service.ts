@@ -1,5 +1,6 @@
-import { Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { DestroyRef, Injectable, Signal, signal, WritableSignal } from '@angular/core';
 import { ensureNgNativeBridge, type NativeXdgDirKind } from '@ng-desktop/platform';
+import { bindDestroyRefCleanup } from './bridge-events';
 
 /** Reactive file-watch handle backed by OS kernel notifications and an Angular `Signal`. */
 export interface NativeWatchedFileRef<T> {
@@ -127,11 +128,11 @@ export class NativeFileSystemService {
   }
 
   /** Subscribes to automatic kernel-pushed or polled file change batches. */
-  onFilesChanged(handler: (paths: readonly string[]) => void): () => void {
+  onFilesChanged(handler: (paths: readonly string[]) => void, destroyRef?: DestroyRef): () => void {
     this.changeListeners.add(handler);
-    return () => {
+    return bindDestroyRefCleanup(() => {
       this.changeListeners.delete(handler);
-    };
+    }, destroyRef);
   }
 
   refreshWatchedFiles(): string[] {

@@ -10,7 +10,7 @@ import {
 import { bootstrapApplication } from '@angular/platform-browser';
 import { ensureNgNativeBridge, NgNativeBridge } from './bridge';
 import { provideNativeImageLoader } from './image-loader';
-import { NativeRendererFactory2 } from './native-renderer';
+import { NativeRendererFactory2 } from './native-renderer-factory';
 import { provideNativeTitle } from './native-title';
 import {
   provideNativeErrorHandler,

@@ -1,0 +1,62 @@
+import type { NativeConfirmDialogOptions, NativeWindowGeometry } from '@ng-desktop/platform';
+
+export type NativeThemeMode = 'dark' | 'light';
+
+export type {
+  NativeMenuItem,
+  NativeShortcutBinding,
+  NativeTrayState,
+  NativeWindowGeometry,
+} from '@ng-desktop/platform';
+
+export const WINDOW_STATE_FILE = 'window-state.json';
+
+export const DEFAULT_WINDOW_GEOMETRY: NativeWindowGeometry = {
+  width: 1020,
+  height: 720,
+  x: null,
+  y: null,
+  maximized: false,
+};
+
+export type ConfirmDialogOptions = NativeConfirmDialogOptions;
+
+export interface OpenFileDialogOptions {
+  title?: string;
+  defaultPath?: string;
+}
+
+export interface SaveFileDialogOptions {
+  title?: string;
+  suggestedName?: string;
+}
+
+export interface NativeScrollEvent {
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+  atTop: boolean;
+  atBottom: boolean;
+  progress: number;
+}
+
+export interface NativeResizeEvent {
+  width: number;
+  height: number;
+  maximized: boolean;
+}
+
+export interface NativeCloseRequestEvent {
+  preventable: boolean;
+}
+
+export interface NativeDisplayEvent {
+  scaleFactor: number;
+  width: number;
+  height: number;
+}
+
+export interface ProvideNativeDesktopOptions {
+  /** Automatically restore window geometry at startup and save it on `beforeunload`. */
+  persistWindowGeometry?: boolean;
+}

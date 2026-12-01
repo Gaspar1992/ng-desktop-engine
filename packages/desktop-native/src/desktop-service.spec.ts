@@ -1,3 +1,4 @@
+import { DestroyRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ensureNgNativeBridge } from '@ng-desktop/platform';
 import { NativeComputeService } from './compute-service';
@@ -340,5 +341,60 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
 
     unMenu();
     unTray();
+  });
+
+  it('auto-cleans OS event subscriptions when DestroyRef destroys', () => {
+    const bridge = ensureNgNativeBridge();
+    const watchSpy = vi.spyOn(bridge, 'watchClipboard');
+    const desktop = TestBed.inject(NativeDesktopService);
+    const network = TestBed.inject(NativeNetworkService);
+    const fs = TestBed.inject(NativeFileSystemService);
+
+    const destroyCallbacks: Array<() => void> = [];
+    const mockDestroyRef = {
+      onDestroy(cb: () => void) {
+        destroyCallbacks.push(cb);
+        return () => {};
+      },
+    } as unknown as DestroyRef;
+
+    let themeHits = 0;
+    let clipHits = 0;
+    let netHits = 0;
+    let fsHits = 0;
+
+    desktop.onThemeChange(() => {
+      themeHits += 1;
+    }, mockDestroyRef);
+    desktop.onClipboardChange(() => {
+      clipHits += 1;
+    }, mockDestroyRef);
+    network.onNetworkChange(() => {
+      netHits += 1;
+    }, mockDestroyRef);
+    fs.onFilesChanged(() => {
+      fsHits += 1;
+    }, mockDestroyRef);
+
+    expect(watchSpy).toHaveBeenCalledWith(true);
+    expect(destroyCallbacks.length).toBe(4);
+
+    // Trigger destroy callbacks (simulating component destruction).
+    for (const cb of destroyCallbacks) {
+      cb();
+    }
+    expect(watchSpy).toHaveBeenCalledWith(false);
+
+    bridge.__dispatchEvent('__host__', 'theme-changed', { value: '{"theme":"light"}' });
+    bridge.__dispatchEvent('__host__', 'clipboard-changed', { value: '{"text":"after"}' });
+    bridge.__dispatchEvent('__host__', 'network-changed', {
+      value: '{"online":false,"metered":false}',
+    });
+    bridge.__dispatchEvent('__host__', 'fs-changed', { value: '["/tmp/after.txt"]' });
+
+    expect(themeHits).toBe(0);
+    expect(clipHits).toBe(0);
+    expect(netHits).toBe(0);
+    expect(fsHits).toBe(0);
   });
 });
