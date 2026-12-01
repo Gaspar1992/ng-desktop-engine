@@ -39,7 +39,7 @@ jobs:
         run: pnpm run build
 
       - name: Build Desktop Workbench Example (ng-desktop-workbench)
-        run: pnpm run workbench:build
+        run: pnpm run workbench:build:native
 
       - name: Build @ng-desktop/* APF packages
         run: pnpm run build:packages

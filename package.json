@@ -23,6 +23,8 @@
     "docs:site": "pnpm run docs:build && pnpm run docs:api",
     "docs:test": "ng test ng-desktop-docs --watch=false",
     "workbench:build": "ng build ng-desktop-workbench",
+    "workbench:build:native": "ng build ng-desktop-workbench && node packages/builders-native/src/build-bundle.mjs --project ng-desktop-workbench",
+    "workbench:dev": "node packages/builders-native/src/dev-server.mjs --project ng-desktop-workbench",
     "workbench:test": "ng test ng-desktop-workbench --watch=false",
     "test:coverage": "ng test ng-linux-counter --watch=false --coverage && ng test ng-desktop-docs --watch=false --coverage && ng test ng-desktop-workbench --watch=false --coverage",
     "test:pack": "node scripts/test-external-pack.mjs",

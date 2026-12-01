@@ -8,9 +8,11 @@
 >
   <ng-header-bar [title]="windowTitle()" [subtitle]="wb.statusMessage()">
     <div class="wb-toolbar">
-      <button type="button" (click)="wb.setTab('editor')">Editor</button>
-      <button type="button" (click)="wb.setTab('logs')">Logs (10k)</button>
-      <button type="button" (click)="wb.setTab('preferences')">Preferences</button>
+      <button id="btn_editor_tab" type="button" (click)="wb.setTab('editor')">Editor</button>
+      <button id="btn_logs_tab" type="button" (click)="wb.setTab('logs')">Logs (10k)</button>
+      <button id="btn_prefs_tab" type="button" (click)="wb.setTab('preferences')">
+        Preferences
+      </button>
       <button type="button" (click)="wb.toggleInspector()">
         {{ wb.inspectorOpen() ? 'Hide Inspector' : 'Inspector' }}
       </button>
@@ -19,7 +21,12 @@
 
   <ng-paned orientation="horizontal" [position]="270" [hexpand]="true" [vexpand]="true">
     <div class="wb-sidebar">
-      <div class="wb-dropzone" ngNativeDropTarget (fileDrop)="wb.handleFileDrop($event)">
+      <div
+        id="wb_dropzone"
+        class="wb-dropzone"
+        ngNativeDropTarget
+        (fileDrop)="wb.handleFileDrop($event)"
+      >
         <ng-label text="Drop files here to open & watch"></ng-label>
         <button type="button" (click)="wb.pollWatchedFiles()">Refresh Watchers</button>
       </div>
@@ -40,8 +47,7 @@
         [class.is-active]="file.id === wb.activeFile().id"
         (click)="wb.selectFile(file.id)"
       >
-        <span>{{ file.name }}</span>
-        <span>{{ file.content !== file.savedContent ? '*' : file.source }}</span>
+        {{ file.name }} ({{ file.content !== file.savedContent ? '*' : file.source }})
       </button>
       }
     </div>
@@ -60,6 +66,7 @@
         </div>
 
         <ng-text-view
+          id="editor_view"
           [text]="wb.activeFile().content"
           [monospace]="true"
           [hexpand]="true"
@@ -155,38 +162,38 @@
       </ng-box>
     </ng-stack>
   </ng-paned>
+</ng-window>
 
-  <ng-dialog
-    id="unsaved_dialog"
-    title="Unsaved Changes"
-    [modal]="true"
-    [transientFor]="'win'"
-    [visible]="wb.closeDialogOpen()"
-  >
-    <ng-box orientation="vertical" [spacing]="12" [margin]="16">
-      <ng-label text="You have unsaved changes. Save before closing the workbench?"></ng-label>
-      <ng-box orientation="horizontal" [spacing]="8">
-        <ng-button label="Save & Close" (click)="wb.saveAndClose()"></ng-button>
-        <ng-button label="Discard" (click)="wb.discardAndClose()"></ng-button>
-        <ng-button label="Cancel" (click)="wb.cancelClose()"></ng-button>
-      </ng-box>
+<ng-dialog
+  id="unsaved_dialog"
+  title="Unsaved Changes"
+  [modal]="true"
+  [transientFor]="'win'"
+  [visible]="wb.closeDialogOpen()"
+>
+  <ng-box orientation="vertical" [spacing]="12" [margin]="16">
+    <ng-label text="You have unsaved changes. Save before closing the workbench?"></ng-label>
+    <ng-box orientation="horizontal" [spacing]="8">
+      <ng-button id="btn_save_close" label="Save & Close" (click)="wb.saveAndClose()"></ng-button>
+      <ng-button id="btn_discard_close" label="Discard" (click)="wb.discardAndClose()"></ng-button>
+      <ng-button id="btn_cancel_close" label="Cancel" (click)="wb.cancelClose()"></ng-button>
     </ng-box>
-  </ng-dialog>
+  </ng-box>
+</ng-dialog>
 
-  <ng-window
-    id="inspector_win"
-    title="Workbench Inspector"
-    [visible]="wb.inspectorOpen()"
-    [width]="460"
-    [height]="380"
-  >
-    <ng-box orientation="vertical" [spacing]="8" [margin]="12">
-      <ng-label [text]="'Active Hash: ' + wb.contentHash()"></ng-label>
-      @if (wb.selectedLog(); as log) {
-      <ng-label [text]="'Selected Log #' + log.seq + ': ' + log.message"></ng-label>
-      } @for (evt of wb.watchedEvents(); track $index) {
-      <ng-label [text]="evt"></ng-label>
-      }
-    </ng-box>
-  </ng-window>
+<ng-window
+  id="inspector_win"
+  title="Workbench Inspector"
+  [visible]="wb.inspectorOpen()"
+  [width]="460"
+  [height]="380"
+>
+  <ng-box orientation="vertical" [spacing]="8" [margin]="12">
+    <ng-label [text]="'Active Hash: ' + wb.contentHash()"></ng-label>
+    @if (wb.selectedLog(); as log) {
+    <ng-label [text]="'Selected Log #' + log.seq + ': ' + log.message"></ng-label>
+    } @for (evt of wb.watchedEvents(); track $index) {
+    <ng-label [text]="evt"></ng-label>
+    }
+  </ng-box>
 </ng-window>
