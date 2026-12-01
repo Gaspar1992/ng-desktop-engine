@@ -371,6 +371,21 @@ fn gtk4_text_view_changed_event_emits_real_buffer_text() {
         )
         .unwrap();
 
+    // Programmatic setText must not emit spurious user "input" events.
+    let suppressed = engine.backend().step_native_events(false);
+    assert!(
+        !suppressed
+            .iter()
+            .any(|ev| ev.node == tv && ev.event_name == "input"),
+        "Programmatic setText should not emit user input event: {suppressed:?}"
+    );
+
+    // Simulate user-initiated buffer change callback and verify live GtkTextBuffer readout.
+    ng_native_engine::platforms::gtk4_callbacks::enqueue_event_with_payload(
+        ng_native_engine::platforms::gtk4_callbacks::pack_node_id(tv),
+        "input",
+        EventPayload::None,
+    );
     let events = engine.backend().step_native_events(false);
     let changed = events
         .iter()

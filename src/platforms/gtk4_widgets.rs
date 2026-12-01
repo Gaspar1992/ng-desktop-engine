@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 
+use super::gtk4_callbacks::with_suppressed_programmatic_input;
 use super::gtk4_sys::{GTK_ORIENTATION_HORIZONTAL, GTK_ORIENTATION_VERTICAL, Gtk4Sys, GtkHandle};
 use std::ffi::{CStr, CString, c_int, c_void};
 
@@ -449,7 +450,9 @@ impl Gtk4Sys {
             unsafe {
                 let buf = (self.gtk_text_view_get_buffer)(tv.0);
                 if !buf.is_null() {
-                    (self.gtk_text_buffer_set_text)(buf, c_str.as_ptr(), -1);
+                    with_suppressed_programmatic_input(|| {
+                        (self.gtk_text_buffer_set_text)(buf, c_str.as_ptr(), -1);
+                    });
                     (self.gtk_widget_queue_resize)(tv.0);
                     (self.gtk_widget_queue_draw)(tv.0);
                     let parent = (self.gtk_widget_get_parent)(tv.0);

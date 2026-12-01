@@ -445,6 +445,10 @@ describe('@ng-desktop/platform — NativeRenderer2 & Bridge', () => {
           min-width: 160px;
           padding: 10px;
         }
+        .flex-row {
+          display: flex;
+          gap: 8px;
+        }
       `,
       ],
       data: {},
@@ -457,6 +461,7 @@ describe('@ng-desktop/platform — NativeRenderer2 & Bridge', () => {
     expect(styleCmds).toContain(
       'style flex-card none none 10 0 min-width=160 orientation=vertical hexpand=true',
     );
+    expect(styleCmds).toContain('style flex-row none none 0 8 orientation=horizontal');
 
     const win = renderer.createElement('ng-window');
     const scroll = renderer.createElement('ng-scroll');

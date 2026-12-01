@@ -4,6 +4,7 @@ use super::gtk4_callbacks::{
     on_gtk_context_menu_released, on_gtk_focus_enter, on_gtk_focus_leave, on_gtk_gesture_pressed,
     on_gtk_gesture_released, on_gtk_key_pressed, on_gtk_key_released, on_gtk_motion_enter,
     on_gtk_motion_leave, on_gtk_motion_move, on_gtk_wheel_scroll, on_gtk_window_close_request,
+    with_suppressed_programmatic_input,
 };
 use super::gtk4_sys::{
     Gtk4Sys, GtkClickCallback, GtkCloseRequestCallback, GtkEdgeReachedCallback,
@@ -30,10 +31,13 @@ impl Gtk4Sys {
     }
 
     pub fn set_entry_text(&self, entry: GtkHandle, text: &str) {
+        if self.get_entry_text(entry) == text {
+            return;
+        }
         if let Ok(c_str) = CString::new(text) {
-            unsafe {
+            with_suppressed_programmatic_input(|| unsafe {
                 (self.gtk_editable_set_text)(entry.0, c_str.as_ptr());
-            }
+            });
         }
     }
 
