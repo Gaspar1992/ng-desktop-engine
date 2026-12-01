@@ -1,0 +1,233 @@
+#![allow(unsafe_code)]
+
+use super::super::gtk4_callbacks::{pack_node_id, set_window_prevent_close};
+use super::{
+    DialogConfig, GtkLinuxBackend, GtkWidgetType, NativeGtkWidget, PopoverConfig, WidgetVisibility,
+};
+use crate::desktop::DesktopTheme;
+use crate::engine::{EventMask, NodeId, RenderCommand, StyleId, StyleRule};
+
+impl GtkLinuxBackend {
+    pub(super) fn apply_gtk_set_text(&mut self, id: NodeId, text: &str) {
+        let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&id)) else {
+            return;
+        };
+        let Some(handle) = widget.handle else { return };
+        match widget.kind {
+            GtkWidgetType::Window | GtkWidgetType::Dialog => gtk.set_window_title(handle, text),
+            GtkWidgetType::HeaderBar => {
+                let entry = self.header_titles.entry(id).or_default();
+                entry.0 = text.to_string();
+                let (t, s) = (entry.0.clone(), entry.1.clone());
+                gtk.set_header_bar_title(handle, &t, &s);
+            }
+            GtkWidgetType::Label => gtk.set_label_text(handle, text),
+            GtkWidgetType::Button => gtk.set_button_label(handle, text),
+            GtkWidgetType::Entry | GtkWidgetType::SearchEntry | GtkWidgetType::PasswordEntry => {
+                gtk.set_entry_text(handle, text);
+            }
+            GtkWidgetType::TextView => gtk.set_text_view_text(handle, text),
+            GtkWidgetType::CheckButton => gtk.set_check_button_label(handle, text),
+            GtkWidgetType::Expander => gtk.set_expander_label(handle, text),
+            GtkWidgetType::Image => gtk.set_image_file(handle, text),
+            _ => {}
+        }
+    }
+
+    pub(super) fn apply_command_to_gtk(&mut self, cmd: &RenderCommand) {
+        match cmd {
+            RenderCommand::RegisterStyle { style_id, rule } => {
+                self.styles.insert(*style_id, rule.clone());
+                self.css_dirty = true;
+            }
+            RenderCommand::CreateWidget { id, tag } => self.create_native_widget(*id, tag),
+            RenderCommand::CreateComment { id, .. } => {
+                self.widgets.insert(
+                    *id,
+                    NativeGtkWidget {
+                        handle: None,
+                        kind: GtkWidgetType::Anchor,
+                        children: Vec::new(),
+                        pulsing: false,
+                        size_request: (-1, -1),
+                        drop_target: false,
+                        scroll_position: None,
+                        scroll_anchor: None,
+                        attached_events: EventMask::NONE,
+                        prevent_close: false,
+                        dialog: DialogConfig::default(),
+                        grid_columns: 2,
+                        grid_col: None,
+                        grid_row: None,
+                        popover: PopoverConfig::default(),
+                        visibility: WidgetVisibility::Visible,
+                        value_range: (0.0, 100.0),
+                    },
+                );
+            }
+            RenderCommand::SetText { id, text } => self.apply_gtk_set_text(*id, text),
+            RenderCommand::SetAttribute { node, key, value } => {
+                self.apply_gtk_set_attribute(*node, key, value);
+            }
+            RenderCommand::SetWindowIcon { node, icon } => {
+                let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(node)) else {
+                    return;
+                };
+                if widget.kind.is_toplevel()
+                    && let Some(handle) = widget.handle
+                {
+                    gtk.configure_window_icon(handle, &icon.app_id, &self.icon_search_dir);
+                }
+            }
+            RenderCommand::ApplyStyleClass { node, style_id } => {
+                self.apply_style_class_command(*node, *style_id, true);
+            }
+            RenderCommand::RemoveStyleClass { node, style_id } => {
+                self.apply_style_class_command(*node, *style_id, false);
+            }
+            RenderCommand::SetTheme { theme } => {
+                if self.active_theme != *theme {
+                    self.active_theme = *theme;
+                    self.css_dirty = true;
+                    if let Some(gtk) = &self.gtk {
+                        gtk.set_color_scheme(*theme == DesktopTheme::Dark);
+                    }
+                    self.reapply_all_node_style_layouts();
+                } else if let Some(gtk) = &self.gtk {
+                    gtk.set_color_scheme(*theme == DesktopTheme::Dark);
+                }
+            }
+            RenderCommand::AppendChild { parent, child } => {
+                self.apply_append_child(*parent, *child);
+            }
+            RenderCommand::InsertBefore {
+                parent,
+                child,
+                ref_child,
+            } => {
+                self.apply_insert_before(*parent, *child, *ref_child);
+            }
+            RenderCommand::RemoveChild { parent, child } => {
+                self.apply_remove_child(*parent, *child);
+            }
+            RenderCommand::DestroyWidget { id } => {
+                self.apply_gtk_destroy_widget(*id);
+            }
+        }
+    }
+
+    pub(in super::super) fn apply_gtk_set_attribute(
+        &mut self,
+        node: NodeId,
+        key: &str,
+        value: &str,
+    ) {
+        if key == "width"
+            && self
+                .widgets
+                .get(&node)
+                .is_some_and(|w| w.kind.is_toplevel())
+            && let Some(px) = Self::parse_px_i32(value)
+            && px > 0
+            && px != self.viewport_width
+        {
+            self.set_viewport_width(px);
+        }
+        self.apply_native_attribute(node, key, value);
+    }
+
+    pub(in super::super) fn apply_style_class_command(
+        &mut self,
+        node: NodeId,
+        style_id: StyleId,
+        add: bool,
+    ) {
+        let class_name_opt = self.styles.get(&style_id).map(|r| r.class_name.clone());
+        let Some(class_name) = class_name_opt else {
+            return;
+        };
+        if let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&node))
+            && let Some(handle) = widget.handle
+        {
+            if add {
+                gtk.add_css_class(handle, &class_name);
+            } else {
+                gtk.remove_css_class(handle, &class_name);
+            }
+        }
+        if add {
+            let entry = self.node_classes.entry(node).or_default();
+            if !entry.contains(&class_name) {
+                entry.push(class_name.clone());
+            }
+            self.reapply_node_class_layouts(node, &class_name);
+        } else if let Some(classes) = self.node_classes.get_mut(&node) {
+            classes.retain(|c| c != &class_name);
+        }
+    }
+
+    pub(super) fn set_viewport_width(&mut self, width: i32) {
+        if width > 0 && width != self.viewport_width {
+            self.viewport_width = width;
+            if self
+                .styles
+                .values()
+                .any(|r| r.media_min_width.is_some() || r.media_max_width.is_some())
+            {
+                self.css_dirty = true;
+            }
+            self.reapply_all_node_style_layouts();
+        }
+    }
+
+    pub(in super::super) fn reapply_node_class_layouts(&mut self, node: NodeId, class_name: &str) {
+        let mut matching: Vec<(StyleId, StyleRule)> = self
+            .styles
+            .iter()
+            .filter(|(_, r)| {
+                r.class_name == class_name
+                    && r.pseudo_class.is_none()
+                    && r.matches_context(self.active_theme, self.viewport_width)
+            })
+            .map(|(&id, r)| (id, r.clone()))
+            .collect();
+        matching.sort_by_key(|(id, _)| id.0);
+        for (_, rule) in matching {
+            self.apply_style_rule_layout(node, &rule);
+        }
+    }
+
+    pub(super) fn reapply_all_node_style_layouts(&mut self) {
+        let pairs: Vec<(NodeId, Vec<String>)> = self
+            .node_classes
+            .iter()
+            .map(|(&node, classes)| (node, classes.clone()))
+            .collect();
+        for (node, classes) in pairs {
+            for class_name in classes {
+                self.reapply_node_class_layouts(node, &class_name);
+            }
+        }
+    }
+
+    pub(super) fn apply_gtk_destroy_widget(&mut self, id: NodeId) {
+        self.header_titles.remove(&id);
+        self.window_states.borrow_mut().remove(&id);
+        self.parent_of.remove(&id);
+        self.node_classes.remove(&id);
+        self.dom_id_to_node.retain(|_, node| *node != id);
+        set_window_prevent_close(pack_node_id(id), false);
+        if let Some(widget) = self.widgets.remove(&id)
+            && let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle)
+        {
+            if widget.kind == GtkWidgetType::Popover {
+                gtk.popover_detach(handle);
+            }
+            if widget.kind.is_toplevel() {
+                gtk.destroy_window(handle);
+            } else {
+                gtk.unref_widget(handle);
+            }
+        }
+    }
+}

@@ -5,7 +5,14 @@
     "browser": true,
     "es2024": true
   },
-  "ignorePatterns": ["dist/**", "target/**", "out-tsc/**", ".angular/**", "node_modules/**"],
+  "ignorePatterns": [
+    "dist/**",
+    "target/**",
+    "out-tsc/**",
+    ".angular/**",
+    "node_modules/**",
+    "src/runtime/ng_native_bootstrap.js"
+  ],
   "rules": {
     "eqeqeq": "error",
     "no-debugger": "error",
