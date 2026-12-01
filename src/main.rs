@@ -28,8 +28,10 @@ fn handle_hmr_messages(
     engine: &mut RenderEngine<AnyPlatformBackend>,
     js_runtime: &mut JsRuntime,
     win_id: NodeId,
-) {
+) -> bool {
+    let mut handled = false;
     for (cid, msg) in server.poll_messages() {
+        handled = true;
         match msg {
             HmrMessage::Reload { script } => {
                 if let Err(err) = js_runtime.hot_reload(engine, &script) {
@@ -58,6 +60,7 @@ fn handle_hmr_messages(
             }
         }
     }
+    handled
 }
 
 fn resolve_bundle_candidate_path(cfg: &AngularNativeConfig, filename: &str) -> Option<PathBuf> {
@@ -140,9 +143,9 @@ struct InteractiveContext<'a> {
     win_id: NodeId,
 }
 
-fn poll_server_hot_reload(server_state: &mut ServerWatchState) {
+fn poll_server_hot_reload(server_state: &mut ServerWatchState) -> bool {
     let Some((worker, path, last_mtime)) = server_state.as_mut() else {
-        return;
+        return false;
     };
     let current_mtime = bundle_modified_time(path);
     if current_mtime.is_some()
@@ -155,6 +158,16 @@ fn poll_server_hot_reload(server_state: &mut ServerWatchState) {
             Ok(()) => println!("[Hot Reload] Reloaded isolated server backend '{path}'"),
             Err(err) => eprintln!("[Hot Reload Error] Server backend reload failed: {err}"),
         }
+        return true;
+    }
+    false
+}
+
+const fn compute_idle_sleep_ms(idle_frames: u32) -> u64 {
+    match idle_frames {
+        0..15 => 16,
+        15..60 => 50,
+        _ => 150,
     }
 }
 
@@ -171,8 +184,12 @@ fn run_interactive_loop(
         ctx.bundle_path
     );
 
+    let mut idle_frames: u32 = 0;
+
     while engine.backend().open_window_count() > 0 {
+        let mut had_activity = false;
         for ev in engine.backend().step_native_events(false) {
+            had_activity = true;
             if let Err(err) = js_runtime.trigger_node_event_with_payload(
                 &mut engine,
                 ev.node,
@@ -183,17 +200,21 @@ fn run_interactive_loop(
             }
         }
 
-        if ctx.is_js_bundle
-            && let Err(err) = js_runtime.tick(&mut engine)
-        {
-            eprintln!("[JS Tick Error] {err:?}");
+        if ctx.is_js_bundle {
+            match js_runtime.tick(&mut engine) {
+                Ok(true) => had_activity = true,
+                Ok(false) => {}
+                Err(err) => eprintln!("[JS Tick Error] {err:?}"),
+            }
         }
         // Commands queued outside event dispatch (async results, view switches) must be
         // flushed explicitly, otherwise they only reach the native toolkit on the next event.
         engine.flush_frame();
 
-        if let Some(ref mut server) = hmr_server {
-            handle_hmr_messages(server, &mut engine, &mut js_runtime, ctx.win_id);
+        if let Some(ref mut server) = hmr_server
+            && handle_hmr_messages(server, &mut engine, &mut js_runtime, ctx.win_id)
+        {
+            had_activity = true;
         }
 
         let current_mtime = bundle_modified_time(ctx.bundle_path);
@@ -202,6 +223,7 @@ fn run_interactive_loop(
             && let Ok(updated_script) = fs::read_to_string(ctx.bundle_path)
             && !updated_script.trim().is_empty()
         {
+            had_activity = true;
             ctx.last_mtime = current_mtime;
             let update_res = if ctx.is_js_bundle {
                 js_runtime.eval_js(&mut engine, &updated_script).map(|_| ())
@@ -219,8 +241,15 @@ fn run_interactive_loop(
             }
         }
 
-        poll_server_hot_reload(&mut ctx.server_state);
-        thread::sleep(Duration::from_millis(16));
+        if poll_server_hot_reload(&mut ctx.server_state) {
+            had_activity = true;
+        }
+        idle_frames = if had_activity {
+            0
+        } else {
+            idle_frames.saturating_add(1)
+        };
+        thread::sleep(Duration::from_millis(compute_idle_sleep_ms(idle_frames)));
     }
 
     println!("\n--- Scene Graph Snapshot ---");
@@ -589,5 +618,20 @@ fn main() {
         let _ = engine.backend().step_event_loop(false);
         println!("\n--- Scene Graph Snapshot ---");
         engine.print_tree(win_id, 0).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_idle_sleep_ms;
+
+    #[test]
+    fn adaptive_idle_sleep_backs_off_across_idle_thresholds() {
+        assert_eq!(compute_idle_sleep_ms(0), 16);
+        assert_eq!(compute_idle_sleep_ms(14), 16);
+        assert_eq!(compute_idle_sleep_ms(15), 50);
+        assert_eq!(compute_idle_sleep_ms(59), 50);
+        assert_eq!(compute_idle_sleep_ms(60), 150);
+        assert_eq!(compute_idle_sleep_ms(500), 150);
     }
 }

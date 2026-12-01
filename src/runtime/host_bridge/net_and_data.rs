@@ -34,14 +34,21 @@ impl HostBridge {
         String::from(r#"{"ok":true}"#)
     }
 
+    pub(super) fn allows_network_url(&self, url: &str) -> bool {
+        self.permissions.allows_network_url(url)
+    }
+
     pub(super) fn handle_http_sync(&self, req_json: &str) -> String {
-        if !self.has_permission(self.permissions.network) {
+        let payload =
+            extract_json_raw_value(req_json, "request").unwrap_or_else(|| req_json.to_string());
+        let target_url = extract_json_string(&payload, "url")
+            .or_else(|| extract_json_string(req_json, "url"))
+            .unwrap_or_default();
+        if !self.allows_network_url(&target_url) {
             return String::from(
                 r#"{"status":403,"statusText":"Forbidden","body":"Permission denied: network","headers":{},"transport":"host-denied","callKind":"json","cached":false}"#,
             );
         }
-        let payload =
-            extract_json_raw_value(req_json, "request").unwrap_or_else(|| req_json.to_string());
         NativeHttpEngine::execute_bridge_detached(&self.http_engine, &payload)
     }
 
@@ -68,7 +75,7 @@ impl HostBridge {
             return String::from(r#"{"ok":true,"queued":true,"localServer":true}"#);
         }
 
-        if !self.has_permission(self.permissions.network) {
+        if !self.allows_network_url(&target_url) {
             Self::push_completion(
                 &self.async_completions,
                 callback_id,
@@ -102,6 +109,22 @@ impl HostBridge {
         let Some(requests_json) = extract_json_raw_value(req_json, "requests") else {
             return Self::err_json("Missing requests array for httpBatchAsync");
         };
+        if !self.permissions.network_allow_hosts.is_empty()
+            && !self.permissions.full_system_access
+            && let Ok(crate::desktop::json::JsonValue::Array(items)) =
+                crate::desktop::json::parse_json(&requests_json)
+            && items.iter().any(|item| {
+                item.get_str("url")
+                    .is_some_and(|u| !self.allows_network_url(u))
+            })
+        {
+            Self::push_completion(
+                &self.async_completions,
+                callback_id,
+                r#"[{"status":403,"statusText":"Forbidden","body":"Permission denied: network host","headers":{},"transport":"host-denied","callKind":"json","cached":false}]"#.to_string(),
+            );
+            return String::from(r#"{"ok":true,"queued":true,"denied":true}"#);
+        }
         let engine = Arc::clone(&self.http_engine);
         let completions = Arc::clone(&self.async_completions);
         self.io_pool.submit(move || {
@@ -132,6 +155,21 @@ impl HostBridge {
         let url = extract_json_string(req_json, "url")
             .or_else(|| extract_json_string(req_json, "src"))
             .unwrap_or_default();
+        if !self.allows_network_url(&url) {
+            if let Some(cb) = callback_id {
+                Self::push_completion(
+                    &self.async_completions,
+                    cb,
+                    String::from(r#"{"ok":false,"path":"","error":"Permission denied: network"}"#),
+                );
+                return String::from(
+                    r#"{"ok":false,"cached":false,"queued":true,"denied":true,"error":"Permission denied: network"}"#,
+                );
+            }
+            return String::from(
+                r#"{"ok":false,"cached":false,"denied":true,"error":"Permission denied: network"}"#,
+            );
+        }
         let trimmed = url.trim();
         if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
             return String::from(
@@ -304,7 +342,9 @@ impl HostBridge {
                     return Self::err_json("Path traversal '..' is not allowed");
                 }
                 let candidate = Path::new(&path);
-                if !fs_mgr.is_within_xdg_sandbox(candidate) {
+                if !fs_mgr.is_within_xdg_sandbox(candidate)
+                    && !self.permissions.allows_fs_path(candidate)
+                {
                     return Self::err_json("Permission denied: path is outside XDG sandbox");
                 }
                 match fs_mgr.read_text(candidate) {
@@ -323,7 +363,9 @@ impl HostBridge {
                     return Self::err_json("Path traversal '..' is not allowed");
                 }
                 let candidate = Path::new(&path);
-                if !fs_mgr.is_within_xdg_sandbox(candidate) {
+                if !fs_mgr.is_within_xdg_sandbox(candidate)
+                    && !self.permissions.allows_fs_path(candidate)
+                {
                     return Self::err_json("Permission denied: path is outside XDG sandbox");
                 }
                 let content = extract_json_string(req_json, "content").unwrap_or_default();
@@ -338,7 +380,9 @@ impl HostBridge {
                     return Self::err_json("Path traversal '..' is not allowed");
                 }
                 let candidate = Path::new(&path);
-                if !fs_mgr.is_within_xdg_sandbox(candidate) {
+                if !fs_mgr.is_within_xdg_sandbox(candidate)
+                    && !self.permissions.allows_fs_path(candidate)
+                {
                     return Self::err_json("Permission denied: path is outside XDG sandbox");
                 }
                 match fs_mgr.watch_file(candidate) {
