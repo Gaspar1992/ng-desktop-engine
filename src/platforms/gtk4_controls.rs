@@ -342,6 +342,12 @@ impl Gtk4Sys {
     }
 
     #[must_use]
+    pub fn widget_scale_factor(&self, widget: GtkHandle) -> i32 {
+        self.gtk_widget_get_scale_factor
+            .map_or(1, |get_scale| unsafe { get_scale(widget.0).max(1) })
+    }
+
+    #[must_use]
     pub fn window_flags(&self, win: GtkHandle) -> (bool, bool) {
         unsafe {
             (

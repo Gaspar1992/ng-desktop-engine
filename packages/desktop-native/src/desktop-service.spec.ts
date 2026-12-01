@@ -278,4 +278,67 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     expect(savedHits).toBe(1);
     disposeShortcut();
   });
+
+  it('subscribes to OS theme, clipboard, network, display scale, and menu/tray host events', () => {
+    const bridge = ensureNgNativeBridge();
+    const watchSpy = vi.spyOn(bridge, 'watchClipboard');
+    const desktop = TestBed.inject(NativeDesktopService);
+    const network = TestBed.inject(NativeNetworkService);
+
+    const themes: string[] = [];
+    const unTheme = desktop.onThemeChange((mode) => themes.push(mode));
+    bridge.__dispatchEvent('__host__', 'theme-changed', { value: '{"theme":"light"}' });
+    expect(desktop.theme()).toBe('light');
+    expect(themes).toEqual(['light']);
+    unTheme();
+
+    const clips: string[] = [];
+    const unClip = desktop.onClipboardChange((text) => clips.push(text));
+    expect(watchSpy).toHaveBeenCalledWith(true);
+    bridge.__dispatchEvent('__host__', 'clipboard-changed', { value: '{"text":"copied text"}' });
+    expect(desktop.clipboardText()).toBe('copied text');
+    expect(clips).toEqual(['copied text']);
+    unClip();
+    expect(watchSpy).toHaveBeenCalledWith(false);
+
+    const netEvents: Array<{ online: boolean; metered: boolean; connectivity: string }> = [];
+    const unNet = network.onNetworkChange((ev) => netEvents.push(ev));
+    bridge.__dispatchEvent('__host__', 'network-changed', {
+      value: '{"online":true,"metered":true}',
+    });
+    expect(network.isOnline()).toBe(true);
+    expect(network.isMetered()).toBe(true);
+    expect(network.connectivity()).toBe('limited');
+    expect(netEvents).toEqual([{ online: true, metered: true, connectivity: 'limited' }]);
+    unNet();
+
+    const displays: Array<{ scaleFactor: number; width: number; height: number }> = [];
+    const unDisplay = desktop.onDisplayChange((ev) => displays.push(ev));
+    bridge.__dispatchEvent('win', 'display-changed', {
+      value: '{"scaleFactor":2,"width":1920,"height":1080}',
+    });
+    expect(desktop.displayScaleFactor()).toBe(2);
+    expect(displays).toEqual([{ scaleFactor: 2, width: 1920, height: 1080 }]);
+    unDisplay();
+
+    let menuHits = 0;
+    const menuIds: string[] = [];
+    const trayIds: string[] = [];
+    desktop.setAppMenu([{ id: 'app.about', label: 'About' }], {
+      'app.about': () => {
+        menuHits += 1;
+      },
+    });
+    const unMenu = desktop.onMenuAction((id) => menuIds.push(id));
+    const unTray = desktop.onTrayAction((id) => trayIds.push(id));
+
+    bridge.__dispatchEvent('__host__', 'menu-action', { value: '{"actionId":"app.about"}' });
+    bridge.__dispatchEvent('__host__', 'tray-action', { value: '{"actionId":"app.about"}' });
+    expect(menuHits).toBe(2);
+    expect(menuIds).toEqual(['app.about']);
+    expect(trayIds).toEqual(['app.about']);
+
+    unMenu();
+    unTray();
+  });
 });

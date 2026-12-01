@@ -152,6 +152,8 @@ pub(super) struct NativeGtkWidget {
     pub(super) active_stack_page: Option<String>,
 }
 
+type WindowStateSnapshot = (i32, i32, bool, bool, i32);
+
 /// Concrete Linux GTK4 + Libadwaita platform adapter backed by `libgtk-4.so.1`.
 pub struct GtkLinuxBackend {
     pub flushed_frames: u64,
@@ -170,7 +172,7 @@ pub struct GtkLinuxBackend {
     pub(super) viewport_width: i32,
     pending_viewport_width: std::cell::Cell<Option<i32>>,
     pulse_tick: std::cell::Cell<u32>,
-    window_states: std::cell::RefCell<HashMap<NodeId, (i32, i32, bool, bool)>>,
+    window_states: std::cell::RefCell<HashMap<NodeId, WindowStateSnapshot>>,
     pub(super) pending_scroll_nodes: std::cell::RefCell<std::collections::HashSet<NodeId>>,
 }
 
@@ -467,8 +469,9 @@ impl GtkLinuxBackend {
                 continue;
             }
             let (maximized, active) = gtk.window_flags(handle);
+            let scale_factor = gtk.widget_scale_factor(handle);
             let prev = prev_states.get(&id).copied();
-            if prev.is_none_or(|(pw, ph, pm, _)| pw != w || ph != h || pm != maximized) {
+            if prev.is_none_or(|(pw, ph, pm, _, _)| pw != w || ph != h || pm != maximized) {
                 self.pending_viewport_width.set(Some(w));
                 events.push(NativeEvent {
                     node: id,
@@ -478,21 +481,30 @@ impl GtkLinuxBackend {
                     )),
                 });
             }
-            if prev.is_some_and(|(_, _, pm, _)| pm != maximized) {
+            if prev.is_some_and(|(_, _, pm, _, _)| pm != maximized) {
                 events.push(NativeEvent {
                     node: id,
                     event_name: String::from("maximize"),
                     payload: EventPayload::Bool(maximized),
                 });
             }
-            if prev.is_some_and(|(_, _, _, pa)| pa != active) {
+            if prev.is_some_and(|(_, _, _, pa, _)| pa != active) {
                 events.push(NativeEvent {
                     node: id,
                     event_name: String::from(if active { "focus" } else { "blur" }),
                     payload: EventPayload::Bool(active),
                 });
             }
-            prev_states.insert(id, (w, h, maximized, active));
+            if prev.is_none_or(|(_, _, _, _, ps)| ps != scale_factor) {
+                events.push(NativeEvent {
+                    node: id,
+                    event_name: String::from("display-changed"),
+                    payload: EventPayload::Text(format!(
+                        r#"{{"scaleFactor":{scale_factor},"width":{w},"height":{h}}}"#
+                    )),
+                });
+            }
+            prev_states.insert(id, (w, h, maximized, active, scale_factor));
         }
     }
 }

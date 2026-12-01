@@ -132,6 +132,7 @@ pub struct Gtk4Sys {
     pub(super) gtk_widget_set_visible: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_widget_get_width: unsafe extern "C" fn(*mut c_void) -> c_int,
     pub(super) gtk_widget_get_height: unsafe extern "C" fn(*mut c_void) -> c_int,
+    pub(super) gtk_widget_get_scale_factor: Option<unsafe extern "C" fn(*mut c_void) -> c_int>,
     pub(super) gtk_widget_add_controller: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub(super) gtk_gesture_click_new: unsafe extern "C" fn() -> *mut c_void,
     pub(super) gtk_gesture_single_set_button: unsafe extern "C" fn(*mut c_void, c_uint),
@@ -503,6 +504,7 @@ impl Gtk4Sys {
                 gtk_widget_set_visible: Self::load_fn(gtk_lib, c"gtk_widget_set_visible")?,
                 gtk_widget_get_width: Self::load_fn(gtk_lib, c"gtk_widget_get_width")?,
                 gtk_widget_get_height: Self::load_fn(gtk_lib, c"gtk_widget_get_height")?,
+                gtk_widget_get_scale_factor: Self::load_fn(gtk_lib, c"gtk_widget_get_scale_factor"),
                 gtk_widget_add_controller: Self::load_fn(gtk_lib, c"gtk_widget_add_controller")?,
                 gtk_gesture_click_new: Self::load_fn(gtk_lib, c"gtk_gesture_click_new")?,
                 gtk_gesture_single_set_button: Self::load_fn(

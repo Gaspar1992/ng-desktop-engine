@@ -4,15 +4,16 @@ mod net_and_data;
 
 use std::path::{Component, Path};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::config::AppPermissions;
-use crate::desktop::DesktopServices;
 use crate::desktop::compute_pool::NativeComputePool;
 use crate::desktop::fs_watcher::NativeFsManager;
 use crate::desktop::http_codec::{escape_json, extract_json_string};
 use crate::desktop::http_native::NativeHttpEngine;
 use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
+use crate::desktop::{DesktopServices, detect_live_os_theme, read_os_clipboard};
 
 use super::server_worker::NativeServerWorker;
 use desktop_ui::DesktopUiState;
@@ -27,6 +28,13 @@ pub struct HostAsyncCompletion {
     pub payload_json: String,
 }
 
+/// Host-level OS event pushed automatically from Rust to Angular (`__host__`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostEvent {
+    pub event_name: String,
+    pub payload_json: String,
+}
+
 /// Thread-safe native desktop service multiplexer exposed to embedded JavaScript runtimes.
 pub struct HostBridge {
     app_id: String,
@@ -38,6 +46,7 @@ pub struct HostBridge {
     system_env: Mutex<NativeSystemEnv>,
     ui_state: Mutex<DesktopUiState>,
     async_completions: Arc<Mutex<Vec<HostAsyncCompletion>>>,
+    pending_host_events: Mutex<Vec<HostEvent>>,
     server_worker: Mutex<Option<Arc<NativeServerWorker>>>,
     server_resolve: Mutex<Option<ServerResolveSlot>>,
     io_pool: IoWorkerPool,
@@ -62,8 +71,13 @@ impl HostBridge {
                 shortcuts: desktop.shortcuts().to_vec(),
                 confirm_dialogs: desktop.confirm_dialogs().to_vec(),
                 next_confirm_response: None,
+                clipboard: desktop.clipboard().to_string(),
+                clipboard_watch_enabled: false,
+                last_os_theme: desktop.theme(),
+                last_os_poll: None,
             }),
             async_completions: Arc::new(Mutex::new(Vec::new())),
+            pending_host_events: Mutex::new(Vec::new()),
             server_worker: Mutex::new(None),
             server_resolve: Mutex::new(None),
             io_pool: IoWorkerPool::new(),
@@ -128,8 +142,95 @@ impl HostBridge {
             "shortcutList" => self.handle_shortcut_list(),
             "dialogConfirm" => self.handle_dialog_confirm(req_json),
             "dialogConfirmSetNext" => self.handle_dialog_confirm_set_next(req_json),
+            "clipboardGet" => self.handle_clipboard_get(),
+            "clipboardSet" => self.handle_clipboard_set(req_json),
+            "clipboardWatch" => self.handle_clipboard_watch(req_json),
+            "menuTriggerAction" => self.handle_menu_trigger_action(req_json),
+            "trayTriggerAction" => self.handle_tray_trigger_action(req_json),
             _ => Self::err_json("Unsupported host service action"),
         }
+    }
+
+    /// Queues a host-level OS event for automatic push to Angular on the next tick.
+    pub fn push_host_event(&self, event_name: &str, payload_json: String) {
+        if let Ok(mut queue) = self.pending_host_events.lock() {
+            queue.push(HostEvent {
+                event_name: event_name.to_string(),
+                payload_json,
+            });
+        }
+    }
+
+    /// Drains queued host events, kernel filesystem changes, and throttled OS state deltas.
+    #[must_use]
+    pub fn drain_host_events(&self) -> Vec<HostEvent> {
+        let mut out = self
+            .pending_host_events
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut queue| std::mem::take(&mut *queue));
+
+        let fs_changed = self.poll_fs_changed_paths();
+        if !fs_changed.is_empty() {
+            let encoded: Vec<String> = fs_changed
+                .iter()
+                .map(|p| format!(r#""{}""#, escape_json(p)))
+                .collect();
+            out.push(HostEvent {
+                event_name: String::from("fs-changed"),
+                payload_json: format!("[{}]", encoded.join(",")),
+            });
+        }
+
+        let (should_poll_os, clipboard_watch_enabled) = {
+            let Ok(mut state) = self.ui_state.lock() else {
+                return out;
+            };
+            let now = Instant::now();
+            let due = state
+                .last_os_poll
+                .is_none_or(|prev| now.duration_since(prev) >= Duration::from_millis(500));
+            if due {
+                state.last_os_poll = Some(now);
+            }
+            (due, state.clipboard_watch_enabled)
+        };
+
+        if should_poll_os {
+            if let Ok(mut env_guard) = self.system_env.lock()
+                && let Some((online, metered)) = env_guard.probe_live_network_status()
+            {
+                out.push(HostEvent {
+                    event_name: String::from("network-changed"),
+                    payload_json: format!(r#"{{"online":{online},"metered":{metered}}}"#),
+                });
+            }
+
+            let live_theme = detect_live_os_theme();
+            if let Ok(mut state) = self.ui_state.lock()
+                && live_theme != state.last_os_theme
+            {
+                state.last_os_theme = live_theme;
+                out.push(HostEvent {
+                    event_name: String::from("theme-changed"),
+                    payload_json: format!(r#"{{"theme":"{}"}}"#, live_theme.as_str()),
+                });
+            }
+
+            if clipboard_watch_enabled
+                && self.has_permission(self.permissions.clipboard)
+                && let Some(os_text) = read_os_clipboard()
+                && let Ok(mut state) = self.ui_state.lock()
+                && os_text != state.clipboard
+            {
+                state.clipboard.clone_from(&os_text);
+                out.push(HostEvent {
+                    event_name: String::from("clipboard-changed"),
+                    payload_json: format!(r#"{{"text":"{}"}}"#, escape_json(&os_text)),
+                });
+            }
+        }
+
+        out
     }
 
     /// Drains all completed background host callbacks queued since the previous tick.
@@ -447,5 +548,45 @@ mod tests {
         if let Some(parent) = p.parent().and_then(|d| d.parent()) {
             let _ = fs::remove_dir_all(parent);
         }
+    }
+
+    #[test]
+    fn host_bridge_pushes_clipboard_menu_and_tray_host_events() {
+        let desktop = DesktopServices::with_app_config(
+            "ng-host-events-test",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+
+        let clip_set =
+            bridge.handle_service_call(r#"{"action":"clipboardSet","text":"hello native"}"#);
+        assert!(clip_set.contains(r#""ok":true"#));
+        let clip_get = bridge.handle_service_call(r#"{"action":"clipboardGet"}"#);
+        assert!(clip_get.contains(r#""text":"hello native""#));
+        let clip_watch =
+            bridge.handle_service_call(r#"{"action":"clipboardWatch","enabled":false}"#);
+        assert!(clip_watch.contains(r#""watching":false"#));
+
+        let menu_res =
+            bridge.handle_service_call(r#"{"action":"menuTriggerAction","actionId":"file.save"}"#);
+        assert!(menu_res.contains(r#""ok":true"#));
+        let tray_res =
+            bridge.handle_service_call(r#"{"action":"trayTriggerAction","actionId":"tray.open"}"#);
+        assert!(tray_res.contains(r#""ok":true"#));
+
+        let events = bridge.drain_host_events();
+        assert!(events.iter().any(|ev| {
+            ev.event_name == "clipboard-changed" && ev.payload_json.contains("hello native")
+        }));
+        assert!(
+            events.iter().any(|ev| {
+                ev.event_name == "menu-action" && ev.payload_json.contains("file.save")
+            })
+        );
+        assert!(
+            events.iter().any(|ev| {
+                ev.event_name == "tray-action" && ev.payload_json.contains("tray.open")
+            })
+        );
     }
 }

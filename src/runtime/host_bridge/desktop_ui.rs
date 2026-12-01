@@ -4,8 +4,10 @@ use crate::desktop::http_codec::{
     extract_json_raw_value, extract_json_string, extract_json_u64,
 };
 use crate::desktop::{
-    AppMenuItem, ConfirmDialogRequest, ShortcutBinding, TrayState, WindowGeometry,
+    AppMenuItem, ConfirmDialogRequest, DesktopTheme, ShortcutBinding, TrayState, WindowGeometry,
+    read_os_clipboard, write_os_clipboard,
 };
+use std::time::Instant;
 
 use super::HostBridge;
 
@@ -17,6 +19,10 @@ pub(super) struct DesktopUiState {
     pub(super) shortcuts: Vec<ShortcutBinding>,
     pub(super) confirm_dialogs: Vec<ConfirmDialogRequest>,
     pub(super) next_confirm_response: Option<bool>,
+    pub(super) clipboard: String,
+    pub(super) clipboard_watch_enabled: bool,
+    pub(super) last_os_theme: DesktopTheme,
+    pub(super) last_os_poll: Option<Instant>,
 }
 
 impl HostBridge {
@@ -291,5 +297,93 @@ impl HostBridge {
         };
         state.next_confirm_response = Some(confirmed);
         format!(r#"{{"ok":true,"confirmed":{confirmed}}}"#)
+    }
+
+    pub(super) fn handle_clipboard_get(&self) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let os_text = read_os_clipboard();
+        let Ok(mut state) = self.ui_state.lock() else {
+            return Self::err_json("Desktop UI mutex poisoned");
+        };
+        if let Some(text) = os_text {
+            state.clipboard = text;
+        }
+        format!(
+            r#"{{"ok":true,"text":"{}"}}"#,
+            escape_json(&state.clipboard)
+        )
+    }
+
+    pub(super) fn handle_clipboard_set(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let text = extract_json_string(req_json, "text").unwrap_or_default();
+        let _ = write_os_clipboard(&text);
+        let changed = {
+            let Ok(mut state) = self.ui_state.lock() else {
+                return Self::err_json("Desktop UI mutex poisoned");
+            };
+            let did_change = state.clipboard != text;
+            state.clipboard.clone_from(&text);
+            did_change
+        };
+        if changed {
+            self.push_host_event(
+                "clipboard-changed",
+                format!(r#"{{"text":"{}"}}"#, escape_json(&text)),
+            );
+        }
+        format!(r#"{{"ok":true,"text":"{}"}}"#, escape_json(&text))
+    }
+
+    pub(super) fn handle_clipboard_watch(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let enabled = extract_json_bool(req_json, "enabled").unwrap_or(true);
+        let Ok(mut state) = self.ui_state.lock() else {
+            return Self::err_json("Desktop UI mutex poisoned");
+        };
+        state.clipboard_watch_enabled = enabled;
+        format!(r#"{{"ok":true,"watching":{enabled}}}"#)
+    }
+
+    pub(super) fn handle_menu_trigger_action(&self, req_json: &str) -> String {
+        let action_id = extract_json_string(req_json, "actionId").unwrap_or_default();
+        let clean = action_id.trim();
+        if clean.is_empty() {
+            return Self::err_json("Missing actionId");
+        }
+        {
+            let Ok(state) = self.ui_state.lock() else {
+                return Self::err_json("Desktop UI mutex poisoned");
+            };
+            if let Some(item) = state.app_menu.iter().find(|item| item.id == clean)
+                && !item.enabled
+            {
+                return Self::err_json("Menu action is disabled");
+            }
+        }
+        self.push_host_event(
+            "menu-action",
+            format!(r#"{{"actionId":"{}"}}"#, escape_json(clean)),
+        );
+        format!(r#"{{"ok":true,"actionId":"{}"}}"#, escape_json(clean))
+    }
+
+    pub(super) fn handle_tray_trigger_action(&self, req_json: &str) -> String {
+        let action_id = extract_json_string(req_json, "actionId").unwrap_or_default();
+        let clean = action_id.trim();
+        if clean.is_empty() {
+            return Self::err_json("Missing actionId");
+        }
+        self.push_host_event(
+            "tray-action",
+            format!(r#"{{"actionId":"{}"}}"#, escape_json(clean)),
+        );
+        format!(r#"{{"ok":true,"actionId":"{}"}}"#, escape_json(clean))
     }
 }

@@ -107,7 +107,7 @@ impl JsRuntime {
         Ok(())
     }
 
-    /// Pumps completed asynchronous host calls, kernel filesystem watcher events,
+    /// Pumps completed asynchronous host calls, OS/host push events,
     /// and elapsed JS timers/animation frames, then flushes any resulting `__NG_NATIVE__`
     /// scene mutations into `engine`.
     pub fn tick<B: PlatformBackend>(
@@ -115,18 +115,12 @@ impl JsRuntime {
         engine: &mut RenderEngine<B>,
     ) -> Result<bool, EngineError> {
         let mut mutated = false;
-        let fs_changed = self.host_bridge.poll_fs_changed_paths();
-        if !fs_changed.is_empty() {
-            let encoded: Vec<String> = fs_changed
-                .iter()
-                .map(|p| format!(r#""{}""#, crate::desktop::http_codec::escape_json(p)))
-                .collect();
-            let paths_json = format!("[{}]", encoded.join(","));
+        for host_ev in self.host_bridge.drain_host_events() {
             self.dispatch_to_js(
                 engine,
                 "__host__",
-                "fs-changed",
-                &EventPayload::Text(paths_json),
+                &host_ev.event_name,
+                &EventPayload::Text(host_ev.payload_json),
             )?;
             mutated = true;
         }

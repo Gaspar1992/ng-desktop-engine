@@ -316,11 +316,28 @@ globalThis.__NG_NATIVE__ = (() => {
       emit(`theme ${systemTheme}`);
     },
     getClipboard() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'clipboardGet' });
+        if (res && res.ok && typeof res.text === 'string') {
+          clipboardText = res.text;
+          return clipboardText;
+        }
+      }
       return clipboardText;
     },
     setClipboard(text) {
       clipboardText = String(text ?? '');
+      if (hasHostService()) {
+        callHostService({ action: 'clipboardSet', text: clipboardText });
+      }
       emit(`clipboard ${escapeNewlines(clipboardText)}`);
+    },
+    watchClipboard(enabled) {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'clipboardWatch', enabled: Boolean(enabled) });
+        return Boolean(res && res.ok);
+      }
+      return Boolean(enabled);
     },
     sendNotification(title, body, icon = resolveAppId()) {
       emit(

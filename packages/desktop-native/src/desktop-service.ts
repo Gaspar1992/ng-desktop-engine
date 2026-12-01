@@ -70,6 +70,12 @@ export interface NativeCloseRequestEvent {
   preventable: boolean;
 }
 
+export interface NativeDisplayEvent {
+  scaleFactor: number;
+  width: number;
+  height: number;
+}
+
 function parseBridgePayloadObject(raw: unknown): Record<string, unknown> {
   const tryParse = (candidate: unknown): Record<string, unknown> | null => {
     if (typeof candidate !== 'string') return null;
@@ -139,7 +145,14 @@ export class NativeDesktopService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly actionHandlers = new Map<string, () => void>();
   private readonly windowEventMasks = new Map<string, Set<string>>();
+  private readonly themeListeners = new Set<(theme: NativeThemeMode) => void>();
+  private readonly clipboardListeners = new Set<(text: string) => void>();
+  private readonly displayListeners = new Set<(event: NativeDisplayEvent) => void>();
+  private readonly menuActionListeners = new Set<(actionId: string) => void>();
+  private readonly trayActionListeners = new Set<(actionId: string) => void>();
   readonly theme: WritableSignal<NativeThemeMode>;
+  readonly clipboardText: WritableSignal<string>;
+  readonly displayScaleFactor: WritableSignal<number> = signal(1);
   readonly windowGeometry: WritableSignal<NativeWindowGeometry>;
   readonly appMenu: WritableSignal<readonly NativeMenuItem[]>;
   readonly trayState: WritableSignal<NativeTrayState>;
@@ -148,6 +161,7 @@ export class NativeDesktopService {
 
   constructor() {
     this.theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
+    this.clipboardText = signal<string>(this.bridge.getClipboard());
     this.windowGeometry = signal<NativeWindowGeometry>(
       this.bridge.getWindowGeometry?.() ?? { ...DEFAULT_WINDOW_GEOMETRY },
     );
@@ -189,6 +203,95 @@ export class NativeDesktopService {
         this.triggerShortcut(accelerator);
       }
     });
+    this.bridge.listen?.('__host__', 'theme-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const next: NativeThemeMode = parsed['theme'] === 'light' ? 'light' : 'dark';
+      this.theme.set(next);
+      for (const handler of Array.from(this.themeListeners)) {
+        handler(next);
+      }
+    });
+    this.bridge.listen?.('__host__', 'clipboard-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const text = typeof parsed['text'] === 'string' ? parsed['text'] : '';
+      this.clipboardText.set(text);
+      for (const handler of Array.from(this.clipboardListeners)) {
+        handler(text);
+      }
+    });
+    this.bridge.listen?.('__host__', 'menu-action', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const actionId = typeof parsed['actionId'] === 'string' ? parsed['actionId'] : '';
+      if (!actionId) return;
+      this.triggerMenuAction(actionId);
+      for (const handler of Array.from(this.menuActionListeners)) {
+        handler(actionId);
+      }
+    });
+    this.bridge.listen?.('__host__', 'tray-action', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const actionId = typeof parsed['actionId'] === 'string' ? parsed['actionId'] : '';
+      if (!actionId) return;
+      this.triggerMenuAction(actionId);
+      for (const handler of Array.from(this.trayActionListeners)) {
+        handler(actionId);
+      }
+    });
+    this.bridge.listen?.('win', 'display-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const scaleFactor = Number(parsed['scaleFactor'] ?? this.displayScaleFactor()) || 1;
+      const current = this.windowGeometry();
+      const event: NativeDisplayEvent = {
+        scaleFactor,
+        width: Number(parsed['width'] ?? current.width),
+        height: Number(parsed['height'] ?? current.height),
+      };
+      this.displayScaleFactor.set(scaleFactor);
+      for (const handler of Array.from(this.displayListeners)) {
+        handler(event);
+      }
+    });
+  }
+
+  onThemeChange(handler: (theme: NativeThemeMode) => void): () => void {
+    this.themeListeners.add(handler);
+    return () => {
+      this.themeListeners.delete(handler);
+    };
+  }
+
+  onClipboardChange(handler: (text: string) => void): () => void {
+    if (this.clipboardListeners.size === 0) {
+      this.bridge.watchClipboard?.(true);
+    }
+    this.clipboardListeners.add(handler);
+    return () => {
+      this.clipboardListeners.delete(handler);
+      if (this.clipboardListeners.size === 0) {
+        this.bridge.watchClipboard?.(false);
+      }
+    };
+  }
+
+  onDisplayChange(handler: (event: NativeDisplayEvent) => void): () => void {
+    this.displayListeners.add(handler);
+    return () => {
+      this.displayListeners.delete(handler);
+    };
+  }
+
+  onMenuAction(handler: (actionId: string) => void): () => void {
+    this.menuActionListeners.add(handler);
+    return () => {
+      this.menuActionListeners.delete(handler);
+    };
+  }
+
+  onTrayAction(handler: (actionId: string) => void): () => void {
+    this.trayActionListeners.add(handler);
+    return () => {
+      this.trayActionListeners.delete(handler);
+    };
   }
 
   setTheme(mode: NativeThemeMode): void {
@@ -208,6 +311,7 @@ export class NativeDesktopService {
 
   setClipboardText(text: string): void {
     this.bridge.setClipboard(text);
+    this.clipboardText.set(text);
   }
 
   notify(title: string, body: string, icon?: string): void {

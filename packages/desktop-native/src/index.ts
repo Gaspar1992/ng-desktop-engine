@@ -4,6 +4,7 @@ export {
   provideNativeDesktop,
   type ConfirmDialogOptions,
   type NativeCloseRequestEvent,
+  type NativeDisplayEvent,
   type NativeMenuItem,
   type NativeResizeEvent,
   type NativeScrollEvent,
@@ -16,5 +17,5 @@ export {
 } from './desktop-service';
 export { NativeDropTargetDirective, type NativeFileDropPayload } from './drop-target.directive';
 export { NativeFileSystemService, type NativeWatchedFileRef } from './fs-service';
-export { NativeNetworkService } from './network-service';
+export { NativeNetworkService, type NativeNetworkStatusEvent } from './network-service';
 export { NativeSqliteService, type NativeLiveQueryRef } from './sqlite-service';

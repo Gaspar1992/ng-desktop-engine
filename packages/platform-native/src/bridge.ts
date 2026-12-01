@@ -127,6 +127,7 @@ export interface NgNativeBridge {
   setSystemTheme(theme: 'dark' | 'light'): void;
   getClipboard(): string;
   setClipboard(text: string): void;
+  watchClipboard?(enabled: boolean): boolean;
   sendNotification(title: string, body: string, icon?: string): void;
   openFileDialog(title?: string, defaultPath?: string): string;
   saveFileDialog(title?: string, suggestedName?: string): string;
@@ -383,6 +384,9 @@ export function ensureNgNativeBridge(): NgNativeBridge {
       },
       setClipboard(text) {
         clipboardText = text;
+      },
+      watchClipboard(enabled) {
+        return Boolean(enabled);
       },
       sendNotification(title, body, icon = resolveDefaultAppId()) {
         emit(`comment notify_${nextListenerId++} [${icon}] ${title}: ${body}`);
