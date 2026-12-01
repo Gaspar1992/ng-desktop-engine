@@ -188,4 +188,35 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(queue).toContain('id btn_quick_actions');
     expect(queue).toContain('wb-flex-grow');
   });
+
+  it('creates new disk-backed files, opens via native dialog, and saves as a new path', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const desktop = TestBed.inject(NativeDesktopService);
+    const fs = TestBed.inject(NativeFileSystemService);
+
+    const created = wb.createNewFile();
+    expect(created.name).toBe('untitled-1.md');
+    expect(wb.activeFile().id).toBe(created.id);
+    expect(wb.dirty()).toBe(false);
+
+    const externalPath = '/tmp/workbench-opened-via-dialog.md';
+    fs.writeText(externalPath, '# Opened via dialog\n');
+    vi.spyOn(desktop, 'openFileDialog').mockReturnValue(externalPath);
+    wb.openFileFromDialog();
+    expect(wb.activeFile().path).toBe(externalPath);
+    expect(wb.activeFile().content).toBe('# Opened via dialog\n');
+
+    wb.updateActiveContent('# Renamed & saved\n');
+    expect(wb.dirty()).toBe(true);
+    const saveAsPath = '/tmp/workbench-saved-as.md';
+    vi.spyOn(desktop, 'saveFileDialog').mockReturnValue(saveAsPath);
+    expect(wb.saveActiveFileAs()).toBe(true);
+    expect(wb.activeFile().path).toBe(saveAsPath);
+    expect(wb.activeFile().name).toBe('workbench-saved-as.md');
+    expect(wb.dirty()).toBe(false);
+    expect(fs.readText(saveAsPath)).toBe('# Renamed & saved\n');
+  });
 });

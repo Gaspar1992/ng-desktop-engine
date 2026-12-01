@@ -49,6 +49,11 @@
         </ng-box>
       </ng-popover>
 
+      <div class="wb-toolbar">
+        <button id="btn_new_file" type="button" (click)="wb.createNewFile()">New</button>
+        <button id="btn_open_file" type="button" (click)="wb.openFileFromDialog()">Open...</button>
+      </div>
+
       @for (file of wb.files(); track file.id) {
       <button
         [attr.id]="'wb_file_' + file.id"
@@ -74,6 +79,7 @@
             aria-label="Active file path"
           />
           <button type="button" (click)="wb.saveActiveFile()">Save</button>
+          <button id="btn_save_as" type="button" (click)="wb.saveActiveFileAs()">Save As...</button>
           <button type="button" (click)="wb.discardActiveChanges()">Discard</button>
         </div>
 

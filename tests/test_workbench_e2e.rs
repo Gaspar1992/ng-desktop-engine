@@ -316,6 +316,10 @@ fn workbench_popover_anchor_clean_switch_and_flex_toolbars_e2e() {
         "Expected Inspector button label to reset after closing inspector_win: {closed_inspector_query}"
     );
 
+    // 5. Create a new disk-backed file via btn_new_file
+    client.send_ok(r#"{"cmd":"dispatch","target":"btn_new_file","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"wait_for","text":"untitled-1.md","timeoutMs":4000}"#);
+
     let final_errs = client.eval_ok("JSON.stringify(__NG_NATIVE__.getSystemErrors())");
     assert!(
         final_errs.contains(r#""result":"[]""#),
