@@ -219,4 +219,36 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(wb.dirty()).toBe(false);
     expect(fs.readText(saveAsPath)).toBe('# Renamed & saved\n');
   });
+
+  it('auto-syncs clean files on pushed fs-changed events and preserves unsaved local edits', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const fs = TestBed.inject(NativeFileSystemService);
+    const bridge = ensureNgNativeBridge();
+
+    const readmePath = wb.activeFile().path;
+    const diskStore = new Map<string, string>([[readmePath, '# Updated on disk\n']]);
+    vi.spyOn(bridge, 'fsReadText').mockImplementation((p) => diskStore.get(p) ?? null);
+    vi.spyOn(fs, 'readText').mockImplementation((p) => diskStore.get(p) ?? null);
+
+    bridge.__dispatchEvent('__host__', 'fs-changed', {
+      value: JSON.stringify([readmePath]),
+    });
+    expect(wb.activeFile().content).toBe('# Updated on disk\n');
+    expect(wb.dirty()).toBe(false);
+    expect(wb.statusMessage()).toContain('Auto-synced');
+
+    // Dirty local buffer should be preserved when disk changes externally.
+    wb.updateActiveContent('# Local unsaved draft\n');
+    expect(wb.dirty()).toBe(true);
+    diskStore.set(readmePath, '# Concurrent external write\n');
+    bridge.__dispatchEvent('__host__', 'fs-changed', {
+      value: JSON.stringify([readmePath]),
+    });
+    expect(wb.activeFile().content).toBe('# Local unsaved draft\n');
+    expect(wb.activeFile().savedContent).toBe('# Concurrent external write\n');
+    expect(wb.statusMessage()).toContain('local unsaved edits kept');
+  });
 });

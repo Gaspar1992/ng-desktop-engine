@@ -107,12 +107,29 @@ impl JsRuntime {
         Ok(())
     }
 
-    /// Pumps completed asynchronous host calls and elapsed JS timers/animation frames,
-    /// then flushes any resulting `__NG_NATIVE__` scene mutations into `engine`.
+    /// Pumps completed asynchronous host calls, kernel filesystem watcher events,
+    /// and elapsed JS timers/animation frames, then flushes any resulting `__NG_NATIVE__`
+    /// scene mutations into `engine`.
     pub fn tick<B: PlatformBackend>(
         &mut self,
         engine: &mut RenderEngine<B>,
     ) -> Result<bool, EngineError> {
+        let mut mutated = false;
+        let fs_changed = self.host_bridge.poll_fs_changed_paths();
+        if !fs_changed.is_empty() {
+            let encoded: Vec<String> = fs_changed
+                .iter()
+                .map(|p| format!(r#""{}""#, crate::desktop::http_codec::escape_json(p)))
+                .collect();
+            let paths_json = format!("[{}]", encoded.join(","));
+            self.dispatch_to_js(
+                engine,
+                "__host__",
+                "fs-changed",
+                &EventPayload::Text(paths_json),
+            )?;
+            mutated = true;
+        }
         let completions = self.host_bridge.drain_async_completions();
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -120,9 +137,9 @@ impl JsRuntime {
         let drained = self.js_engine.tick_and_drain(now_ms, &completions)?;
         if !drained.trim().is_empty() {
             self.eval_tick(engine, &drained)?;
-            return Ok(true);
+            mutated = true;
         }
-        Ok(false)
+        Ok(mutated)
     }
 
     fn flush_js_mutations<B: PlatformBackend>(

@@ -358,6 +358,22 @@ impl HostBridge {
         }
     }
 
+    /// Drains kernel-detected filesystem change paths for the runtime push loop.
+    #[must_use]
+    pub fn poll_fs_changed_paths(&self) -> Vec<String> {
+        if !self.has_permission(self.permissions.filesystem_xdg) {
+            return Vec::new();
+        }
+        let Ok(mut fs_mgr) = self.fs_manager.lock() else {
+            return Vec::new();
+        };
+        fs_mgr
+            .poll_changed_paths()
+            .into_iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect()
+    }
+
     pub(super) fn handle_compute(&self, action: &str, req_json: &str) -> String {
         if !self.has_permission(self.permissions.compute_threads) {
             return Self::err_json("Permission denied: compute_threads");

@@ -226,4 +226,56 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
       }),
     ).toBe(false);
   });
+
+  it('auto-syncs pushed fs-changed events, window focus/resize signals, and keydown shortcuts', () => {
+    const bridge = ensureNgNativeBridge();
+    const desktop = TestBed.inject(NativeDesktopService);
+    const fs = TestBed.inject(NativeFileSystemService);
+
+    const filePath = fs.resolveXdgPath('data', 'notes/auto.txt');
+    const watched = fs.watchFile(filePath, 'initial');
+
+    fs.writeText(filePath, 'v1');
+    expect(watched.value()).toBe('v1');
+
+    const batches: Array<readonly string[]> = [];
+    const unFs = fs.onFilesChanged((paths) => batches.push(paths));
+
+    // Simulate an external OS write where the file changes without calling refreshWatchedFiles().
+    const storage = new Map<string, string>();
+    storage.set(filePath, 'v2-external');
+    vi.spyOn(bridge, 'fsReadText').mockImplementation((p) => storage.get(p) ?? null);
+
+    bridge.__dispatchEvent('__host__', 'fs-changed', {
+      value: JSON.stringify([filePath]),
+    });
+    expect(watched.value()).toBe('v2-external');
+    expect(batches).toEqual([[filePath]]);
+    unFs();
+
+    // Window focus/blur/resize signals update automatically without calling onWindowFocusChange/onWindowResize.
+    bridge.__dispatchEvent('win', 'blur', { value: false });
+    expect(desktop.windowFocused()).toBe(false);
+    bridge.__dispatchEvent('win', 'focus', { value: true });
+    expect(desktop.windowFocused()).toBe(true);
+    bridge.__dispatchEvent('win', 'resize', {
+      value: '{"width":1440,"height":900,"maximized":false}',
+    });
+    expect(desktop.windowGeometry()).toMatchObject({ width: 1440, height: 900, maximized: false });
+
+    // Keydown events on 'win' dispatch registered keyboard shortcuts automatically.
+    let savedHits = 0;
+    const disposeShortcut = desktop.bindShortcut('<Control>s', 'file.save', () => {
+      savedHits += 1;
+    });
+    bridge.__dispatchEvent('win', 'keydown', {
+      value: '{"key":"Control_L","ctrlKey":true,"shiftKey":false,"altKey":false,"metaKey":false}',
+    });
+    expect(savedHits).toBe(0);
+    bridge.__dispatchEvent('win', 'keydown', {
+      value: '{"key":"s","ctrlKey":true,"shiftKey":false,"altKey":false,"metaKey":false}',
+    });
+    expect(savedHits).toBe(1);
+    disposeShortcut();
+  });
 });

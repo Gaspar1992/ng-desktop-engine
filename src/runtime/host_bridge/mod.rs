@@ -404,4 +404,48 @@ mod tests {
         );
         assert!(overridden.contains(r#""confirmed":false"#));
     }
+
+    #[test]
+    fn host_bridge_poll_fs_changed_paths_drains_watched_file_changes() {
+        let app_id = format!("ng-host-bridge-fswatch-{}", process::id());
+        let desktop =
+            DesktopServices::with_app_config(&app_id, AppPermissions::allow_all_sandboxed());
+        let bridge = HostBridge::new(&desktop);
+
+        let path_res = bridge.handle_service_call(
+            r#"{"action":"fsResolvePath","kind":"data","relPath":"watched/demo.txt"}"#,
+        );
+        let file_path = extract_json_string(&path_res, "path").expect("resolved data path");
+        let p = PathBuf::from(&file_path);
+
+        let write_req = format!(
+            r#"{{"action":"fsWriteText","path":"{}","content":"v1"}}"#,
+            super::escape_json(&file_path)
+        );
+        assert!(
+            bridge
+                .handle_service_call(&write_req)
+                .contains(r#""ok":true"#)
+        );
+
+        let watch_req = format!(
+            r#"{{"action":"fsWatchFile","path":"{}"}}"#,
+            super::escape_json(&file_path)
+        );
+        assert!(
+            bridge
+                .handle_service_call(&watch_req)
+                .contains(r#""ok":true"#)
+        );
+        assert_eq!(bridge.poll_fs_changed_paths(), Vec::<String>::new());
+
+        fs::write(&p, "v2").expect("modify watched file externally");
+        let changed = bridge.poll_fs_changed_paths();
+        assert_eq!(changed, vec![file_path]);
+        assert_eq!(bridge.poll_fs_changed_paths(), Vec::<String>::new());
+
+        if let Some(parent) = p.parent().and_then(|d| d.parent()) {
+            let _ = fs::remove_dir_all(parent);
+        }
+    }
 }

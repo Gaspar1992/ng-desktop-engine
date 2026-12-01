@@ -94,6 +94,39 @@ function parseBridgePayloadObject(raw: unknown): Record<string, unknown> {
   return {};
 }
 
+const BARE_MODIFIER_KEYS = new Set([
+  'control',
+  'control_l',
+  'control_r',
+  'shift',
+  'shift_l',
+  'shift_r',
+  'alt',
+  'alt_l',
+  'alt_r',
+  'super',
+  'super_l',
+  'super_r',
+  'meta',
+  'meta_l',
+  'meta_r',
+]);
+
+function formatKeyEventAccelerator(raw: unknown): string | null {
+  const parsed = parseBridgePayloadObject(raw);
+  const rawKey = typeof parsed['key'] === 'string' ? parsed['key'].trim() : '';
+  if (!rawKey || BARE_MODIFIER_KEYS.has(rawKey.toLowerCase())) {
+    return null;
+  }
+  let mods = '';
+  if (Boolean(parsed['ctrlKey'])) mods += '<Control>';
+  if (Boolean(parsed['shiftKey'])) mods += '<Shift>';
+  if (Boolean(parsed['altKey'])) mods += '<Alt>';
+  if (Boolean(parsed['metaKey'])) mods += '<Super>';
+  const normalizedKey = rawKey.length === 1 ? rawKey.toLowerCase() : rawKey;
+  return `${mods}${normalizedKey}`;
+}
+
 /**
  * Injectable Angular service providing reactive access to native Desktop OS capabilities:
  * - System Dark/Light theme (`theme` signal synchronized with `GtkSettings` / `AdwStyleManager`)
@@ -130,6 +163,32 @@ export class NativeDesktopService {
     this.shortcuts = signal<readonly NativeShortcutBinding[]>(
       this.bridge.getRegisteredShortcuts?.() ?? [],
     );
+
+    this.bridge.listen?.('win', 'resize', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const current = this.windowGeometry();
+      this.windowGeometry.set({
+        ...current,
+        width: Number(parsed['width'] ?? current.width),
+        height: Number(parsed['height'] ?? current.height),
+        maximized: Boolean(parsed['maximized'] ?? current.maximized),
+      });
+    });
+    this.bridge.listen?.('win', 'focus', () => {
+      this.windowFocused.set(true);
+    });
+    this.bridge.listen?.('win', 'blur', () => {
+      this.windowFocused.set(false);
+    });
+    this.bridge.listen?.('win', 'keydown', (raw) => {
+      if (this.shortcuts().length === 0) {
+        return;
+      }
+      const accelerator = formatKeyEventAccelerator(raw);
+      if (accelerator) {
+        this.triggerShortcut(accelerator);
+      }
+    });
   }
 
   setTheme(mode: NativeThemeMode): void {

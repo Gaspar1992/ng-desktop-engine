@@ -81,6 +81,9 @@ export class WorkbenchService {
 
   constructor() {
     this.initWorkspaceFiles();
+    this.fs.onFilesChanged((paths) => {
+      this.applyExternalFileChanges(paths);
+    });
   }
 
   private initWorkspaceFiles(): void {
@@ -301,29 +304,67 @@ export class WorkbenchService {
       this.statusMessage.set('Watcher poll: no external changes');
       return [];
     }
+    return changed;
+  }
+
+  private applyExternalFileChanges(changed: readonly string[]): void {
+    let syncedCount = 0;
+    let lastSyncedName = '';
 
     for (const path of changed) {
       const ref = this.watchedRefs.get(path);
       const latest = ref ? ref.value() : (this.fs.readText(path) ?? null);
-      if (latest !== null) {
+      if (latest === null) {
+        continue;
+      }
+
+      const existing = this.files().find((file) => file.path === path);
+      if (existing && latest === existing.content && latest === existing.savedContent) {
+        continue;
+      }
+
+      if (existing && existing.content !== existing.savedContent) {
         this.files.update((list) =>
           list.map((file) =>
             file.path === path
               ? {
                   ...file,
-                  content: latest,
                   savedContent: latest,
                   source: 'watched',
-                  updatedAt: new Date().toTimeString().slice(0, 8),
                 }
               : file,
           ),
         );
+        this.recordEvent(`External change detected (local unsaved edits kept): ${path}`);
+        this.statusMessage.set(`External change on ${existing.name} (local unsaved edits kept)`);
+        continue;
       }
-      this.recordEvent(`Watcher detected change: ${path}`);
+
+      this.files.update((list) =>
+        list.map((file) =>
+          file.path === path
+            ? {
+                ...file,
+                content: latest,
+                savedContent: latest,
+                source: 'watched',
+                updatedAt: new Date().toTimeString().slice(0, 8),
+              }
+            : file,
+        ),
+      );
+      syncedCount += 1;
+      lastSyncedName = existing?.name ?? path;
+      this.recordEvent(`Auto-synced external change: ${path}`);
     }
-    this.statusMessage.set(`Synced ${changed.length} watched file(s)`);
-    return changed;
+
+    if (syncedCount > 0) {
+      this.statusMessage.set(
+        syncedCount === 1
+          ? `Auto-synced ${lastSyncedName} from disk`
+          : `Synced ${syncedCount} watched file(s)`,
+      );
+    }
   }
 
   requestClose(): void {

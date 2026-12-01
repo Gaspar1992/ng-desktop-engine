@@ -29,6 +29,11 @@ impl GtkLinuxBackend {
         } else {
             (-1, -1)
         };
+        let attached_events = if handle.is_some() && kind == GtkWidgetType::Window {
+            EventMask::KEYBOARD
+        } else {
+            EventMask::NONE
+        };
         self.widgets.insert(
             id,
             NativeGtkWidget {
@@ -40,7 +45,7 @@ impl GtkLinuxBackend {
                 drop_target: false,
                 scroll_position: None,
                 scroll_anchor: None,
-                attached_events: EventMask::NONE,
+                attached_events,
                 prevent_close: false,
                 dialog: DialogConfig {
                     modal: kind == GtkWidgetType::Dialog,
@@ -66,7 +71,11 @@ impl GtkLinuxBackend {
             return;
         };
         let (handle, kind) = match tag {
-            "ng-window" | "adw-window" => (Some(gtk.create_window()), GtkWidgetType::Window),
+            "ng-window" | "adw-window" => {
+                let win = gtk.create_window();
+                gtk.attach_key_controller(win, pack_node_id(id));
+                (Some(win), GtkWidgetType::Window)
+            }
             "ng-header-bar" | "adw-header-bar" | "gtk-header-bar" => {
                 (Some(gtk.create_header_bar()), GtkWidgetType::HeaderBar)
             }
