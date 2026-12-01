@@ -315,10 +315,61 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 19 (`v0.8.0-dev`): Desktop Workbench Showcase, Real Engine E2E & Rust Core Modularization (Completed ✅)
+### Phase 19 (`v0.8.0`): Desktop Workbench, Unified OS Push Events & Full-Stack Modularization (Released ✅)
 
 - [x] **GtkGrid Reflow & Virtual Scroll Ergonomics (`PR #59`):** Fixed dynamic `GtkGrid` child reflow (`sync_grid_children` with `g_object_ref`/`g_object_unref`), added `clientWidth` to `scroll_metrics_json`, and queued `pendingLoadMore` in `PokedexService`.
 - [x] **CI Actions & Tooling Sync (`PR #70`):** Consolidated Dependabot devDependencies (`@types/node`, `eslint`, `@typescript-eslint/*`, `oxlint`, `oxc-parser`) and upgraded `docs-pages.yml` and `docker-e2e.yml` GitHub Actions.
 - [x] **Desktop Workbench Example (`PR #71`):** Built `examples/workbench-app` (`ng-desktop-workbench`) exercising multi-window (`<ng-window id="inspector_win">`), modal `<ng-dialog [transientFor]="'win'">` + `(closeRequest)`/`[preventClose]`, drag-and-drop (`ngNativeDropTarget`) + kernel FS watcher, 10,000-row variable-height `<ng-virtual-list>` (`FenwickOffsetTree`) + `NativeComputeService` fuzzy filtering, `<ng-popover>`, `<ng-stack>`, `<ng-slider>`, `<ng-dropdown>`, `<ng-checkbox>`, `<ng-password-entry>`, `<ng-progress-bar>`, HTML tags, `setAppMenu(..., { registerShortcuts: true })`, and `bindShortcut`.
 - [x] **Multi-Project Dev Server, Native Bundling & Rust E2E (`PR #72`):** Added `--project`/`--config` flags to `dev-server.mjs`, `workbench:build:native` / `workbench:dev` scripts, `tests/test_workbench_e2e.rs` running the real compiled Angular Ivy Workbench bundle inside `ng-native-engine`, and Docker/3-OS CI wiring.
-- [x] **Rust Core Modularization (`PR #73`):** Decomposed `src/runtime/bootstrap_js.rs` (`1,528` -> `8` LOC via `include_str!("ng_native_bootstrap.js")`), `src/runtime/host_bridge.rs` (`1,192` LOC -> `mod.rs`, `io_pool.rs`, `net_and_data.rs`, `desktop_ui.rs`), and `src/platforms/linux_gtk.rs` (`1,600` LOC -> `mod.rs`, `commands.rs`, `widget_factory.rs`, `hierarchy.rs`) into focused `<700` LOC submodules.
+- [x] **Unified OS Push Events, GTK4 Polish & Full-Stack Modularization (`PR #73`, `v0.8.0`):** Decomposed `src/runtime/bootstrap_js.rs`, `src/runtime/host_bridge/`, `src/platforms/linux_gtk/`, `@ng-desktop/platform`, `@ng-desktop/desktop`, and `@ng-desktop/builders` into focused submodules; pushed kernel `fs-changed`, OS `theme-changed`, real OS `clipboard-changed`, `network-changed`, `display-changed` DPI, window `resize`/`focus`/`blur`, `keydown` shortcuts, and `menu-action`/`tray-action` into `@ng-desktop/desktop` with `.asReadonly()` signals and `DestroyRef` auto-cleanup.
+
+---
+
+### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain & Resource-Efficient Runtime (Planned 🎯)
+
+- [ ] **Scoped Capability Permissions:** Upgrade binary permissions into host/port allowlists for HTTP, glob/directory scopes for filesystem I/O, and persistent user-granted file access (XDG Desktop Portals / macOS Security-Scoped Bookmarks).
+- [ ] **OS Keychain & Encrypted Storage (`NativeSecureStorageService`):** Bind `libsecret` / KWallet (Linux), `Keychain` (macOS), and Windows `DPAPI` / Credential Manager for secrets and tokens, plus optional at-rest encryption for `NativeSqliteService`.
+- [ ] **Event-Driven 0%-CPU Idle Loop & VSync:** Replace the fixed `16ms` polling sleep in `src/main.rs` with native toolkit wakeups (`GMainContext`, `NSRunLoop`, `MsgWaitForMultipleObjects`) + VSync frame pacing for 60/120/144 Hz displays.
+- [ ] **Streaming Network, WebSockets & Cancellation:** Add chunked HTTP streaming, SSE, native WebSockets, large-file streaming without full-body RAM buffering, and `AbortSignal` cancellation propagated to `IoWorkerPool`.
+- [ ] **Power, Battery & Multi-Monitor Awareness:** Expose OS suspend/resume events, battery/charging state, wake-lock guards, and monitor work-area/DPI enumeration with safe off-screen window recovery.
+
+---
+
+### Phase 21 (`v0.9.x`): First-Class OS Desktop Integration & UX Parity (Planned 🎯)
+
+- [ ] **Physical OS System Tray & Native App Menu:** Connect `traySetState` and `menuSetItems` to real OS widgets (`StatusNotifierItem` D-Bus / `NSStatusItem` & `NSMenu` / Win32 `Shell_NotifyIconW`) wired to `menu-action` / `tray-action`.
+- [ ] **FFI Native Clipboard (Text, Images, Files) & Outgoing Drag-and-Drop:** Replace subprocess clipboard helpers with direct `GdkClipboard`, `NSPasteboard`, and Win32 clipboard APIs, and support dragging files/data out of Angular widgets.
+- [ ] **Single-Instance Lock, Deep Links & File Associations:** Prevent duplicate app processes, route `myapp://...` URLs and double-clicked OS files directly into `@ng-desktop/router`.
+- [ ] **Global OS Shortcuts, Rich Notifications & IME/Text Polish:** Support system-wide shortcuts (even unfocused), actionable notifications with reply/button callbacks, full IME composition, and native undo/redo stacks.
+
+---
+
+### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (Planned 🎯)
+
+- [ ] **Cross-OS GPU Surface Primitive (`<ng-canvas>`):** Mount real GPU render surfaces (`GtkGLArea` on Linux, `CAMetalLayer`/`MTKView` on macOS, `DXGI` swapchain on Windows) inside the existing `Arena` scene graph.
+- [ ] **`wgpu` Command Buffer & Render Loop:** Expose high-frequency 2D vector/shader drawing and 3D scene rendering from Rust/Angular with pointer, wheel, and resize events synchronized to VSync.
+
+---
+
+### Phase 23 (`v0.9.x`): Angular Web-to-Desktop Ecosystem Adapters (Planned 🎯)
+
+- [ ] **Zero-Friction State & Async Data Parity:** Verify and document drop-in adapters for `@ngrx/signals` / `@ngrx/store` (backed by `NativeSqliteService` / XDG persistence) and `@tanstack/angular-query` (wired to `NativeNetworkService` + `NativeHttpBackend`).
+- [ ] **Enterprise Data Grid (`@ng-desktop/grid`) & TanStack Table Adapter:** Provide a virtualized multi-column native data table (sorting, pinning, column resize, inline editing, keyboard nav) built on `FenwickOffsetTree` with a clean migration guide from **AG Grid** / **TanStack Table**.
+- [ ] **Familiar UI & Headless Accessibility (`@ng-desktop/ui` + Angular Aria):** Ship higher-level desktop presets (DataTable, CommandPalette, Tabs, Toast, SplitLayout) and bind `@angular/aria` / `cdk/a11y` focus-trap/listbox patterns to native primitives.
+- [ ] **3D & Visualization Bridge (`angular-three` / `Three.js` / ECharts):** Provide a WebGL2/WebGPU surface adapter targeting `<ng-canvas>` so web Angular 3D/chart libraries render natively without a WebView.
+- [ ] **Web-to-Native Migration Linter & Schematic:** Detect unsupported browser-only APIs (`window.localStorage`, raw `document.*`, unmapped third-party DOM libs) during `ng build` / `ng add` and suggest exact `@ng-desktop/*` replacements.
+
+---
+
+### Phase 24 (`v0.9.x`): Windows Direct2D/WinUI Parity & Unified CSS Compiler (Planned 🎯)
+
+- [ ] **Windows Direct2D / WinUI 3 XAML Islands:** Upgrade child controls from classic GDI `HWND`s to modern hardware-composited controls with crisp HiDPI scaling.
+- [ ] **Unified CSS Engine:** Consolidate CSS rule/layout/token parsing shared between `packages/platform-native/src/css-style-parser.ts` and `packages/builders-native/src/style-declarations.mjs` into one single source of truth.
+
+---
+
+### Phase 25 (`v1.0.0`): Accessibility, Commercial Signing, DevTools & Production Hardening (Target 🎯)
+
+- [ ] **Native OS Accessibility (A11y):** Map `aria-label`, `role`, live regions, and `Tab` focus order to `AT-SPI` (Linux), `UI Automation` (Windows), and `NSAccessibility` (macOS).
+- [ ] **Built-in Native DevTools & Crash Recovery:** Live `Arena` inspector overlay, frame-time profiler, structured crash reporter, and signed Auto-Updater over GitHub Releases.
+- [ ] **Commercial Signing & Public Benchmarks:** Wire Authenticode (`signtool.exe`) and Apple Developer ID (`notarytool` + `stapler`) into `.github/workflows/release.yml`, publish reproducible RAM/startup/10k-scroll benchmarks, and freeze `v1.0.0` public APIs.

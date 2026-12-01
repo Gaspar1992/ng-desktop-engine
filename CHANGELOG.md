@@ -5,11 +5,15 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+### Desktop Workbench, Unified OS Push Events & Full-Stack Modularization (`v0.8.0`)
+
 - **GtkGrid reflow & virtual scroll (`PR #59`):** fix `GtkGrid` dynamic child reflow (`sync_grid_children` with `g_object_ref`/`g_object_unref`), emit `clientWidth` in `scroll_metrics_json`, and queue `pendingLoadMore` in `PokedexService`.
 - **CI actions & devDependencies (`PR #70`):** consolidate Dependabot devDependency updates and upgrade `docs-pages.yml` and `docker-e2e.yml` actions.
-- **Desktop Workbench (`v0.8.0`, `PR #71`):** add `examples/workbench-app` (`ng-desktop-workbench`) exercising multi-window, modal `<ng-dialog>` close guards, drag-and-drop + kernel FS watcher, 10k variable-height `<ng-virtual-list>`, `NativeComputeService` fuzzy search, `<ng-popover>`, `<ng-stack>`, range/select/password widgets, and Vitest specs.
-- **Workbench native bundling & Rust E2E (`PR #72`):** support `--project`/`--config` in `dev-server.mjs`, add `workbench:build:native` and `workbench:dev`, and add `tests/test_workbench_e2e.rs` across Linux, Windows, macOS, and Docker E2E CI.
-- **Rust core modularization (`PR #73`):** extract `ng_native_bootstrap.js` via `include_str!` and split `host_bridge` and `linux_gtk` into focused `<700` LOC submodules alongside `v0.8.0` docs/roadmap sync.
+- **Desktop Workbench (`PR #71`, `PR #72`, `PR #73`):** add `examples/workbench-app` (`ng-desktop-workbench`) exercising multi-window (`inspector_win` close-sync), modal `<ng-dialog>` close guards, drag-and-drop + XDG disk persistence (`New`, `Open...`, `Save As...`), 10k variable-height `<ng-virtual-list>`, `NativeComputeService` fuzzy search, `<ng-popover>`, `<ng-stack>` page switching, range/select/password widgets, multi-project `dev-server.mjs`, and `tests/test_workbench_e2e.rs` across Linux, Windows, macOS, and Docker E2E CI.
+- **Unified OS-to-Angular push events & GTK4 polish (`PR #73`):** push kernel `fs-changed`, live OS `theme-changed` (`AdwStyleManager`), real OS `clipboard-changed` (`wl-copy`/`xclip`/`pbcopy`), live `network-changed` (`GNetworkMonitor`/`WinInet`), window `display-changed` DPI scale, `resize`/`focus`/`blur`, `keydown` shortcuts, and `menu-action`/`tray-action` via `HostBridge::drain_host_events` + `JsRuntime::tick()`, with `.asReadonly()` signals and `DestroyRef` auto-cleanup in `@ng-desktop/desktop`; fix GTK4 `GtkTextView` repaint invalidation, programmatic callback suppression, `display: flex` horizontal default, popover sibling ordering, and `GtkScrolledWindow` scroll-to adjustment reapply.
+- **Rust, Angular & Builders modularization (`PR #73`, `v0.8.0`):** extract `ng_native_bootstrap.js` via `include_str!`; split `host_bridge/` (`mod.rs`, `io_pool.rs`, `net_and_data.rs`, `desktop_ui.rs`), `linux_gtk/` (`mod.rs`, `commands.rs`, `widget_factory.rs`, `hierarchy.rs`), `@ng-desktop/platform` (`bridge-types.ts`, `directives/*`, `renderer-events.ts`, `native-renderer-factory.ts`), `@ng-desktop/desktop` (`bridge-events.ts`, `desktop-types.ts`), and `@ng-desktop/builders` (`template-pipes.mjs`, `style-declarations.mjs`).
 
 ## [0.7.1] - 2026-11-26
 
