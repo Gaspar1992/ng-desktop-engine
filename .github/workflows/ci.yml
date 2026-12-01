@@ -38,6 +38,9 @@ jobs:
       - name: Build Angular & Native Bundle (.ngb)
         run: pnpm run build
 
+      - name: Build Desktop Workbench Example (ng-desktop-workbench)
+        run: pnpm run workbench:build
+
       - name: Build @ng-desktop/* APF packages
         run: pnpm run build:packages
 

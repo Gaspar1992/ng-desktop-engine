@@ -1,0 +1,10 @@
+/* TypeScript configuration for the ng-desktop-workbench example application. */
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/workbench-app",
+    "types": []
+  },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"]
+}

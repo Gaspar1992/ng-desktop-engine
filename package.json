@@ -22,7 +22,9 @@
     "docs:api": "node scripts/build-api-docs.mjs",
     "docs:site": "pnpm run docs:build && pnpm run docs:api",
     "docs:test": "ng test ng-desktop-docs --watch=false",
-    "test:coverage": "ng test ng-linux-counter --watch=false --coverage && ng test ng-desktop-docs --watch=false --coverage",
+    "workbench:build": "ng build ng-desktop-workbench",
+    "workbench:test": "ng test ng-desktop-workbench --watch=false",
+    "test:coverage": "ng test ng-linux-counter --watch=false --coverage && ng test ng-desktop-docs --watch=false --coverage && ng test ng-desktop-workbench --watch=false --coverage",
     "test:pack": "node scripts/test-external-pack.mjs",
     "test:rust": "cargo test",
     "test:e2e": "pnpm run build && cargo test --test test_e2e_harness -- --nocapture",
@@ -35,7 +37,7 @@
     "format": "oxfmt .",
     "format:all": "oxfmt . && cargo fmt --all",
     "format:check": "oxfmt --check .",
-    "check": "pnpm run format:check && pnpm run lint && pnpm run test --watch=false && pnpm run docs:test && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test"
+    "check": "pnpm run format:check && pnpm run lint && pnpm run test --watch=false && pnpm run docs:test && pnpm run workbench:test && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test"
   },
   "private": true,
   "packageManager": "pnpm@12.9.1",

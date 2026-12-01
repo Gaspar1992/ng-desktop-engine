@@ -1,0 +1,192 @@
+<ng-window
+  id="win"
+  [title]="windowTitle()"
+  [backdrop]="wb.preferences().backdrop"
+  [theme]="wb.preferences().theme"
+  [preventClose]="wb.dirty()"
+  (closeRequest)="wb.requestClose()"
+>
+  <ng-header-bar [title]="windowTitle()" [subtitle]="wb.statusMessage()">
+    <div class="wb-toolbar">
+      <button type="button" (click)="wb.setTab('editor')">Editor</button>
+      <button type="button" (click)="wb.setTab('logs')">Logs (10k)</button>
+      <button type="button" (click)="wb.setTab('preferences')">Preferences</button>
+      <button type="button" (click)="wb.toggleInspector()">
+        {{ wb.inspectorOpen() ? 'Hide Inspector' : 'Inspector' }}
+      </button>
+    </div>
+  </ng-header-bar>
+
+  <ng-paned orientation="horizontal" [position]="270" [hexpand]="true" [vexpand]="true">
+    <div class="wb-sidebar">
+      <div class="wb-dropzone" ngNativeDropTarget (fileDrop)="wb.handleFileDrop($event)">
+        <ng-label text="Drop files here to open & watch"></ng-label>
+        <button type="button" (click)="wb.pollWatchedFiles()">Refresh Watchers</button>
+      </div>
+
+      <ng-button label="Quick Actions" (click)="wb.togglePopover()"></ng-button>
+      <ng-popover [open]="wb.popoverOpen()" placement="bottom" [autohide]="true">
+        <ng-box orientation="vertical" [spacing]="6">
+          <ng-button label="Format Document" (click)="wb.formatActiveDocument()"></ng-button>
+          <ng-button label="Save (Ctrl+S)" (click)="wb.saveActiveFile()"></ng-button>
+          <ng-button label="Open Inspector" (click)="wb.toggleInspector()"></ng-button>
+        </ng-box>
+      </ng-popover>
+
+      @for (file of wb.files(); track file.id) {
+      <button
+        type="button"
+        class="wb-file-item"
+        [class.is-active]="file.id === wb.activeFile().id"
+        (click)="wb.selectFile(file.id)"
+      >
+        <span>{{ file.name }}</span>
+        <span>{{ file.content !== file.savedContent ? '*' : file.source }}</span>
+      </button>
+      }
+    </div>
+
+    <ng-stack [active-page]="wb.activeTab()" [hexpand]="true" [vexpand]="true">
+      <ng-box id="editor" orientation="vertical" [spacing]="10" [hexpand]="true" [vexpand]="true">
+        <div class="wb-toolbar">
+          <input
+            type="text"
+            [value]="wb.activeFile().path"
+            readonly
+            aria-label="Active file path"
+          />
+          <button type="button" (click)="wb.saveActiveFile()">Save</button>
+          <button type="button" (click)="wb.discardActiveChanges()">Discard</button>
+        </div>
+
+        <ng-text-view
+          [text]="wb.activeFile().content"
+          [monospace]="true"
+          [hexpand]="true"
+          [vexpand]="true"
+          (input)="onEditorInput($event)"
+        ></ng-text-view>
+      </ng-box>
+
+      <ng-box id="logs" orientation="vertical" [spacing]="10" [hexpand]="true" [vexpand]="true">
+        <div class="wb-toolbar">
+          <input
+            type="text"
+            placeholder="Fuzzy filter 10,000 log rows..."
+            [value]="wb.logQuery()"
+            (input)="onLogQueryInput($event)"
+          />
+          <button type="button" (click)="jumpToLog(0)">Top</button>
+          <button type="button" (click)="jumpToLog(5000)">Mid 5000</button>
+          <button type="button" (click)="jumpToLog(9999)">Bottom 9999</button>
+        </div>
+
+        <ng-virtual-list
+          #logList
+          [items]="wb.filteredLogs()"
+          [itemHeightResolver]="resolveLogHeight"
+          [viewportHeight]="460"
+          [trackBy]="trackLogBy"
+          (rowActivated)="wb.selectLog($event.item)"
+        >
+          <ng-template let-entry let-idx="index">
+            <div class="wb-log-row">
+              <span
+                >#{{ idx }} [{{ entry.level }}] {{ entry.subsystem }} — {{ entry.timestamp }}</span
+              >
+              <span>{{ entry.message }}</span>
+              @if (entry.details) {
+              <span>{{ entry.details }}</span>
+              }
+            </div>
+          </ng-template>
+        </ng-virtual-list>
+      </ng-box>
+
+      <ng-box
+        id="preferences"
+        orientation="vertical"
+        [spacing]="12"
+        [hexpand]="true"
+        [vexpand]="true"
+      >
+        <div class="wb-prefs-grid">
+          <ng-label text="Editor Font Size"></ng-label>
+          <ng-slider
+            [min]="10"
+            [max]="24"
+            [step]="1"
+            [value]="wb.preferences().fontSize"
+            (change)="onFontSizeChange($event)"
+          ></ng-slider>
+
+          <ng-label text="Window Backdrop"></ng-label>
+          <ng-dropdown
+            options="none,mica,acrylic,vibrancy"
+            [selected]="backdropIndex()"
+            (change)="onBackdropChange($event)"
+          ></ng-dropdown>
+
+          <ng-label text="Color Theme"></ng-label>
+          <ng-dropdown
+            options="system,light,dark"
+            [selected]="themeIndex()"
+            (change)="onThemeChange($event)"
+          ></ng-dropdown>
+
+          <ng-label text="Word Wrap"></ng-label>
+          <ng-checkbox
+            label="Enable soft wrapping"
+            [checked]="wb.preferences().wordWrap"
+            (change)="onWordWrapChange($event)"
+          ></ng-checkbox>
+
+          <ng-label text="Telemetry Token"></ng-label>
+          <ng-password-entry
+            placeholder="Enter API token"
+            show-peek-icon="true"
+            [value]="wb.preferences().apiToken"
+            (input)="onApiTokenInput($event)"
+          ></ng-password-entry>
+
+          <ng-label text="Workspace Sync"></ng-label>
+          <ng-progress-bar [value]="wb.preferences().syncProgress"></ng-progress-bar>
+        </div>
+      </ng-box>
+    </ng-stack>
+  </ng-paned>
+
+  <ng-dialog
+    id="unsaved_dialog"
+    title="Unsaved Changes"
+    [modal]="true"
+    [transientFor]="'win'"
+    [visible]="wb.closeDialogOpen()"
+  >
+    <ng-box orientation="vertical" [spacing]="12" [margin]="16">
+      <ng-label text="You have unsaved changes. Save before closing the workbench?"></ng-label>
+      <ng-box orientation="horizontal" [spacing]="8">
+        <ng-button label="Save & Close" (click)="wb.saveAndClose()"></ng-button>
+        <ng-button label="Discard" (click)="wb.discardAndClose()"></ng-button>
+        <ng-button label="Cancel" (click)="wb.cancelClose()"></ng-button>
+      </ng-box>
+    </ng-box>
+  </ng-dialog>
+
+  <ng-window
+    id="inspector_win"
+    title="Workbench Inspector"
+    [visible]="wb.inspectorOpen()"
+    [width]="460"
+    [height]="380"
+  >
+    <ng-box orientation="vertical" [spacing]="8" [margin]="12">
+      <ng-label [text]="'Active Hash: ' + wb.contentHash()"></ng-label>
+      @if (wb.selectedLog(); as log) {
+      <ng-label [text]="'Selected Log #' + log.seq + ': ' + log.message"></ng-label>
+      } @for (evt of wb.watchedEvents(); track $index) {
+      <ng-label [text]="evt"></ng-label>
+      }
+    </ng-box>
+  </ng-window>
+</ng-window>

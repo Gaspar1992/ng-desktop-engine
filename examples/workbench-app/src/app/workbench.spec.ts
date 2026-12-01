@@ -1,0 +1,159 @@
+import { TestBed } from '@angular/core/testing';
+import { NativeDesktopService, NativeFileSystemService } from '@ng-desktop/desktop';
+import { ensureNgNativeBridge, provideNativePlatform } from '@ng-desktop/platform';
+import { vi } from 'vitest';
+import { WorkbenchApp } from './workbench.app';
+import { workbenchConfig } from './workbench.config';
+import { createSeedLogs, resolveLogRowHeight } from './workbench.models';
+import { WorkbenchService } from './workbench.service';
+
+describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [WorkbenchApp],
+      providers: [provideNativePlatform(), ...(workbenchConfig.providers ?? [])],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('creates 10,000 deterministic log entries with variable Fenwick row heights', () => {
+    const logs = createSeedLogs(10_000);
+    expect(logs.length).toBe(10_000);
+
+    const errorLog = logs.find((entry) => entry.level === 'ERROR');
+    const warnLog = logs.find((entry) => entry.level === 'WARN');
+    const infoLog = logs.find((entry) => entry.level === 'INFO');
+    expect(errorLog).toBeDefined();
+    expect(warnLog).toBeDefined();
+    expect(infoLog).toBeDefined();
+
+    expect(resolveLogRowHeight(0, errorLog!)).toBe(84);
+    expect(resolveLogRowHeight(0, warnLog!)).toBe(60);
+    expect(resolveLogRowHeight(0, infoLog!)).toBe(44);
+  });
+
+  it('guards dirty edits with modal <ng-dialog> on closeRequest and supports Save/Discard/Cancel', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const desktop = TestBed.inject(NativeDesktopService);
+    const closeSpy = vi.spyOn(desktop, 'closeWindow');
+
+    expect(wb.dirty()).toBe(false);
+    wb.updateActiveContent('# Modified heading\n');
+    fixture.detectChanges();
+    expect(wb.dirty()).toBe(true);
+    expect(fixture.componentInstance.windowTitle()).toContain('*');
+
+    wb.requestClose();
+    expect(wb.closeDialogOpen()).toBe(true);
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    wb.cancelClose();
+    expect(wb.closeDialogOpen()).toBe(false);
+    expect(wb.dirty()).toBe(true);
+
+    wb.requestClose();
+    wb.discardAndClose();
+    expect(wb.closeDialogOpen()).toBe(false);
+    expect(wb.dirty()).toBe(false);
+    expect(closeSpy).toHaveBeenCalledWith('win');
+
+    closeSpy.mockClear();
+    wb.updateActiveContent('# Saved content\n');
+    wb.requestClose();
+    expect(wb.closeDialogOpen()).toBe(true);
+    wb.saveAndClose();
+    expect(wb.closeDialogOpen()).toBe(false);
+    expect(wb.dirty()).toBe(false);
+    expect(closeSpy).toHaveBeenCalledWith('win');
+  });
+
+  it('ingests dropped files via NativeDropTargetDirective and syncs kernel watcher updates', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const fs = TestBed.inject(NativeFileSystemService);
+    const bridge = ensureNgNativeBridge();
+
+    const filePath = '/tmp/workbench-dropped-notes.md';
+    fs.writeText(filePath, 'initial dropped text');
+
+    wb.handleFileDrop([filePath]);
+    fixture.detectChanges();
+
+    expect(wb.activeFile().path).toBe(filePath);
+    expect(wb.activeFile().content).toBe('initial dropped text');
+    expect(wb.watchedEvents().some((e) => e.includes(filePath))).toBe(true);
+
+    fs.writeText(filePath, 'updated externally via watcher');
+    vi.spyOn(bridge, 'fsPollChangedFiles').mockReturnValue([filePath]);
+    const changed = wb.pollWatchedFiles();
+    expect(changed).toEqual([filePath]);
+    expect(wb.activeFile().content).toBe('updated externally via watcher');
+  });
+
+  it('filters 10,000 log rows via NativeComputeService and jumps via scrollToIndex', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    wb.setTab('logs');
+    fixture.detectChanges();
+
+    expect(wb.filteredLogs().length).toBe(10_000);
+
+    fixture.componentInstance.onLogQueryInput({ target: { value: 'sqlite-pool' } });
+    fixture.detectChanges();
+    expect(wb.filteredLogs().length).toBeGreaterThan(0);
+    expect(wb.filteredLogs().length).toBeLessThanOrEqual(200);
+
+    fixture.componentInstance.onLogQueryInput('');
+    fixture.detectChanges();
+    expect(wb.filteredLogs().length).toBe(10_000);
+
+    const listCmp = fixture.componentInstance.logList();
+    expect(listCmp).toBeDefined();
+    fixture.componentInstance.jumpToLog(5000);
+    expect(listCmp!.scrollTop()).toBeGreaterThan(0);
+  });
+
+  it('updates preferences controls, popover quick actions, menu shortcuts, and secondary inspector window', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const desktop = TestBed.inject(NativeDesktopService);
+
+    fixture.componentInstance.onFontSizeChange({ value: 18 });
+    fixture.componentInstance.onBackdropChange({ value: 2 });
+    fixture.componentInstance.onThemeChange({ value: 1 });
+    fixture.componentInstance.onWordWrapChange({ checked: false });
+    fixture.componentInstance.onApiTokenInput({ value: 'tok_secret_123' });
+    fixture.detectChanges();
+
+    expect(wb.preferences().fontSize).toBe(18);
+    expect(wb.preferences().backdrop).toBe('acrylic');
+    expect(wb.preferences().theme).toBe('light');
+    expect(wb.preferences().wordWrap).toBe(false);
+    expect(wb.preferences().apiToken).toBe('tok_secret_123');
+
+    wb.togglePopover();
+    expect(wb.popoverOpen()).toBe(true);
+    wb.updateActiveContent('line with trailing spaces   \n\n');
+    wb.formatActiveDocument();
+    expect(wb.popoverOpen()).toBe(false);
+    expect(wb.activeFile().content).toBe('line with trailing spaces\n');
+
+    expect(wb.inspectorOpen()).toBe(false);
+    expect(desktop.triggerShortcut('Ctrl+I')).toBe(true);
+    expect(wb.inspectorOpen()).toBe(true);
+    expect(desktop.triggerShortcut('Ctrl+Shift+L')).toBe(true);
+    expect(wb.activeTab()).toBe('logs');
+  });
+});

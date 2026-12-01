@@ -43,6 +43,12 @@
     },
     {
       "path": "./docs-site/tsconfig.spec.json"
+    },
+    {
+      "path": "./examples/workbench-app/tsconfig.app.json"
+    },
+    {
+      "path": "./examples/workbench-app/tsconfig.spec.json"
     }
   ]
 }
