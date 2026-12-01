@@ -321,6 +321,21 @@ impl GtkLinuxBackend {
         false
     }
 
+    fn apply_scroll_to_attribute(&mut self, node: NodeId, value: &str) {
+        let coords = NativeSceneState::parse_scroll_coords(value);
+        if let Some(w) = self.widgets.get_mut(&node) {
+            w.scroll_position = coords;
+            let handle = w.handle;
+            let is_scroll = w.kind == GtkWidgetType::Scroll;
+            if let Some((x, y)) = coords {
+                if is_scroll && let (Some(gtk), Some(h)) = (&self.gtk, handle) {
+                    gtk.set_scroll_position(h, x, y);
+                }
+                self.pending_scroll_nodes.borrow_mut().insert(node);
+            }
+        }
+    }
+
     fn apply_metadata_attribute(&mut self, node: NodeId, key: &str, value: &str) -> bool {
         if self.apply_popover_metadata_attribute(node, key, value)
             || self.apply_grid_metadata_attribute(node, key, value)
@@ -398,6 +413,10 @@ impl GtkLinuxBackend {
             }
             return true;
         }
+        if key == "scroll-to" {
+            self.apply_scroll_to_attribute(node, value);
+            return false;
+        }
         if let Some(w) = self.widgets.get_mut(&node) {
             match key {
                 "visible" => {
@@ -407,9 +426,6 @@ impl GtkLinuxBackend {
                 "drop-target" => {
                     let trimmed = value.trim();
                     w.drop_target = !trimmed.eq_ignore_ascii_case("false") && trimmed != "0";
-                }
-                "scroll-to" => {
-                    w.scroll_position = NativeSceneState::parse_scroll_coords(value);
                 }
                 "scroll-anchor" => {
                     w.scroll_anchor = Some(value.to_string());

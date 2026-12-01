@@ -170,6 +170,9 @@ pub(super) unsafe extern "C" fn on_gtk_scroll_value_changed(
     _adj: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "scroll");
 }
 

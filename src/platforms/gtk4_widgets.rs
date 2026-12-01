@@ -430,6 +430,19 @@ impl Gtk4Sys {
         }
     }
 
+    pub fn set_scroll_position(&self, scroll: GtkHandle, x: i32, y: i32) {
+        with_suppressed_programmatic_input(|| unsafe {
+            let hadj = (self.gtk_scrolled_window_get_hadjustment)(scroll.0);
+            if !hadj.is_null() {
+                (self.gtk_adjustment_set_value)(hadj, f64::from(x.max(0)));
+            }
+            let vadj = (self.gtk_scrolled_window_get_vadjustment)(scroll.0);
+            if !vadj.is_null() {
+                (self.gtk_adjustment_set_value)(vadj, f64::from(y.max(0)));
+            }
+        });
+    }
+
     pub fn create_text_view(&self) -> GtkHandle {
         unsafe {
             let tv = (self.gtk_text_view_new)();

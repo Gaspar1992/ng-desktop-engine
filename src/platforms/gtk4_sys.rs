@@ -66,9 +66,12 @@ pub struct Gtk4Sys {
     pub(super) gtk_scrolled_window_new: unsafe extern "C" fn() -> *mut c_void,
     pub(super) gtk_scrolled_window_set_child: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub(super) gtk_scrolled_window_set_min_content_height: unsafe extern "C" fn(*mut c_void, c_int),
+    pub(super) gtk_scrolled_window_get_hadjustment:
+        unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub(super) gtk_scrolled_window_get_vadjustment:
         unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub(super) gtk_adjustment_get_value: unsafe extern "C" fn(*mut c_void) -> f64,
+    pub(super) gtk_adjustment_set_value: unsafe extern "C" fn(*mut c_void, f64),
     pub(super) gtk_adjustment_get_upper: unsafe extern "C" fn(*mut c_void) -> f64,
     pub(super) gtk_adjustment_get_page_size: unsafe extern "C" fn(*mut c_void) -> f64,
     pub(super) gtk_box_new: unsafe extern "C" fn(c_int, c_int) -> *mut c_void,
@@ -392,11 +395,16 @@ impl Gtk4Sys {
                     gtk_lib,
                     c"gtk_scrolled_window_set_min_content_height",
                 )?,
+                gtk_scrolled_window_get_hadjustment: Self::load_fn(
+                    gtk_lib,
+                    c"gtk_scrolled_window_get_hadjustment",
+                )?,
                 gtk_scrolled_window_get_vadjustment: Self::load_fn(
                     gtk_lib,
                     c"gtk_scrolled_window_get_vadjustment",
                 )?,
                 gtk_adjustment_get_value: Self::load_fn(gtk_lib, c"gtk_adjustment_get_value")?,
+                gtk_adjustment_set_value: Self::load_fn(gtk_lib, c"gtk_adjustment_set_value")?,
                 gtk_adjustment_get_upper: Self::load_fn(gtk_lib, c"gtk_adjustment_get_upper")?,
                 gtk_adjustment_get_page_size: Self::load_fn(
                     gtk_lib,

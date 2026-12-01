@@ -171,6 +171,7 @@ pub struct GtkLinuxBackend {
     pending_viewport_width: std::cell::Cell<Option<i32>>,
     pulse_tick: std::cell::Cell<u32>,
     window_states: std::cell::RefCell<HashMap<NodeId, (i32, i32, bool, bool)>>,
+    pub(super) pending_scroll_nodes: std::cell::RefCell<std::collections::HashSet<NodeId>>,
 }
 
 impl Drop for GtkLinuxBackend {
@@ -243,6 +244,7 @@ impl GtkLinuxBackend {
             pending_viewport_width: std::cell::Cell::new(None),
             pulse_tick: std::cell::Cell::new(0),
             window_states: std::cell::RefCell::new(HashMap::new()),
+            pending_scroll_nodes: std::cell::RefCell::new(std::collections::HashSet::new()),
         }
     }
 
@@ -265,6 +267,7 @@ impl GtkLinuxBackend {
             pending_viewport_width: std::cell::Cell::new(None),
             pulse_tick: std::cell::Cell::new(0),
             window_states: std::cell::RefCell::new(HashMap::new()),
+            pending_scroll_nodes: std::cell::RefCell::new(std::collections::HashSet::new()),
         }
     }
 
@@ -375,6 +378,18 @@ impl GtkLinuxBackend {
     pub fn step_native_events(&self, may_block: bool) -> Vec<NativeEvent> {
         if let Some(gtk) = &self.gtk {
             gtk.step_main_context(may_block);
+            let pending_scrolls: Vec<NodeId> =
+                self.pending_scroll_nodes.borrow_mut().drain().collect();
+            for node_id in pending_scrolls {
+                if let Some(w) = self.widgets.get(&node_id)
+                    && w.kind == GtkWidgetType::Scroll
+                    && let (Some(h), Some((x, y))) = (w.handle, w.scroll_position)
+                {
+                    gtk.set_scroll_position(h, x, y);
+                }
+            }
+        } else {
+            self.pending_scroll_nodes.borrow_mut().clear();
         }
         let mut events = drain_pending_events();
         events.retain(|ev| self.widgets.contains_key(&ev.node));
@@ -991,6 +1006,66 @@ mod tests {
         assert_eq!(
             backend.widgets[&stack_id].active_stack_page.as_deref(),
             Some("preferences")
+        );
+    }
+
+    #[test]
+    fn scroll_to_attribute_applies_gtk_adjustment_position_and_clears_pending() {
+        let mut backend = GtkLinuxBackend::new();
+        let scroll_id = NodeId {
+            index: 1,
+            generation: 0,
+        };
+        let box_id = NodeId {
+            index: 2,
+            generation: 0,
+        };
+        let spacer_id = NodeId {
+            index: 3,
+            generation: 0,
+        };
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: scroll_id,
+                tag: String::from("ng-scroll"),
+            },
+            RenderCommand::CreateWidget {
+                id: box_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::CreateWidget {
+                id: spacer_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::SetAttribute {
+                node: spacer_id,
+                key: String::from("height"),
+                value: String::from("2400"),
+            },
+            RenderCommand::AppendChild {
+                parent: box_id,
+                child: spacer_id,
+            },
+            RenderCommand::AppendChild {
+                parent: scroll_id,
+                child: box_id,
+            },
+            RenderCommand::SetAttribute {
+                node: scroll_id,
+                key: String::from("scroll-to"),
+                value: String::from("0,120"),
+            },
+        ]);
+
+        assert_eq!(backend.scroll_position(scroll_id), Some((0, 120)));
+        assert!(backend.pending_scroll_nodes.borrow().contains(&scroll_id));
+        let events = backend.step_native_events(false);
+        assert!(backend.pending_scroll_nodes.borrow().is_empty());
+        assert!(
+            !events
+                .iter()
+                .any(|ev| ev.node == scroll_id && ev.event_name == "scroll"),
+            "Programmatic scroll-to must not emit spurious scroll event: {events:?}"
         );
     }
 }
