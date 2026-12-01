@@ -102,6 +102,9 @@ pub(super) unsafe extern "C" fn on_gtk_entry_changed(_entry: *mut c_void, user_d
 }
 
 pub(super) unsafe extern "C" fn on_gtk_check_toggled(_chk: *mut c_void, user_data: *mut c_void) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "toggled");
 }
 
@@ -109,6 +112,9 @@ pub(super) unsafe extern "C" fn on_gtk_scale_value_changed(
     _scale: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "value-changed");
 }
 
@@ -117,6 +123,9 @@ pub(super) unsafe extern "C" fn on_gtk_switch_active_notify(
     _pspec: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "toggled");
 }
 
@@ -125,6 +134,9 @@ pub(super) unsafe extern "C" fn on_gtk_drop_down_selected_notify(
     _pspec: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "value-changed");
 }
 
@@ -434,14 +446,30 @@ mod tests {
 
         with_suppressed_programmatic_input(|| unsafe {
             on_gtk_entry_changed(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_check_toggled(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_scale_value_changed(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_switch_active_notify(
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                packed as *mut c_void,
+            );
+            on_gtk_drop_down_selected_notify(
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                packed as *mut c_void,
+            );
         });
         assert_eq!(drain_pending_events(), Vec::<NativeEvent>::new());
 
         unsafe {
             on_gtk_entry_changed(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_check_toggled(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_scale_value_changed(std::ptr::null_mut(), packed as *mut c_void);
         }
         let drained = drain_pending_events();
-        assert_eq!(drained.len(), 1);
+        assert_eq!(drained.len(), 3);
         assert_eq!(drained[0].event_name, "input");
+        assert_eq!(drained[1].event_name, "toggled");
+        assert_eq!(drained[2].event_name, "value-changed");
     }
 }

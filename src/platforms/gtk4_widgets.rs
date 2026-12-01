@@ -538,9 +538,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_spin_button_value(&self, sb: GtkHandle, val: f64) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_spin_button_set_value)(sb.0, val);
-        }
+        });
     }
 
     pub fn get_spin_button_value(&self, sb: GtkHandle) -> i64 {

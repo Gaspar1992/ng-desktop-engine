@@ -794,4 +794,108 @@ mod tests {
             assert_eq!(gtk.get_entry_text(handle), "workspace/workbench.json");
         }
     }
+
+    #[test]
+    fn box_insert_before_after_anchored_popover_attaches_real_children_cleanly() {
+        let mut backend = GtkLinuxBackend::new();
+        let box_id = NodeId {
+            index: 1,
+            generation: 0,
+        };
+        let quick_btn = NodeId {
+            index: 2,
+            generation: 0,
+        };
+        let popover_id = NodeId {
+            index: 3,
+            generation: 0,
+        };
+        let anchor_id = NodeId {
+            index: 4,
+            generation: 0,
+        };
+        let file1_id = NodeId {
+            index: 5,
+            generation: 0,
+        };
+        let file2_id = NodeId {
+            index: 6,
+            generation: 0,
+        };
+
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: box_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::CreateWidget {
+                id: quick_btn,
+                tag: String::from("ng-button"),
+            },
+            RenderCommand::SetAttribute {
+                node: quick_btn,
+                key: String::from("id"),
+                value: String::from("btn_quick_actions"),
+            },
+            RenderCommand::CreateWidget {
+                id: popover_id,
+                tag: String::from("ng-popover"),
+            },
+            RenderCommand::SetAttribute {
+                node: popover_id,
+                key: String::from("anchor"),
+                value: String::from("btn_quick_actions"),
+            },
+            RenderCommand::CreateComment {
+                id: anchor_id,
+                text: String::from("for-anchor"),
+            },
+            RenderCommand::AppendChild {
+                parent: box_id,
+                child: quick_btn,
+            },
+            RenderCommand::AppendChild {
+                parent: box_id,
+                child: popover_id,
+            },
+            RenderCommand::AppendChild {
+                parent: box_id,
+                child: anchor_id,
+            },
+            RenderCommand::CreateWidget {
+                id: file1_id,
+                tag: String::from("ng-button"),
+            },
+            RenderCommand::CreateWidget {
+                id: file2_id,
+                tag: String::from("ng-button"),
+            },
+            RenderCommand::InsertBefore {
+                parent: box_id,
+                child: file1_id,
+                ref_child: Some(anchor_id),
+            },
+            RenderCommand::InsertBefore {
+                parent: box_id,
+                child: file2_id,
+                ref_child: Some(anchor_id),
+            },
+        ]);
+
+        assert_eq!(
+            backend.widgets[&box_id].children,
+            vec![quick_btn, popover_id, file1_id, file2_id, anchor_id]
+        );
+        if let (Some(gtk), Some(box_h), Some(f1_h), Some(f2_h)) = (
+            &backend.gtk,
+            backend.widgets[&box_id].handle,
+            backend.widgets[&file1_id].handle,
+            backend.widgets[&file2_id].handle,
+        ) {
+            unsafe {
+                assert_eq!((gtk.gtk_widget_get_parent)(f1_h.0), box_h.0);
+                assert_eq!((gtk.gtk_widget_get_parent)(f2_h.0), box_h.0);
+            }
+        }
+    }
 }

@@ -10,10 +10,12 @@ impl GtkLinuxBackend {
             return;
         };
         let Some(p_h) = paned_w.handle else { return };
-        let mut real_handles = paned_w
-            .children
-            .iter()
-            .filter_map(|cid| self.widgets.get(cid).and_then(|w| w.handle));
+        let mut real_handles = paned_w.children.iter().filter_map(|cid| {
+            self.widgets
+                .get(cid)
+                .filter(|w| !w.kind.is_toplevel() && w.kind != GtkWidgetType::Popover)
+                .and_then(|w| w.handle)
+        });
         let start = real_handles.next();
         let end = real_handles.next();
         gtk.paned_set_start_child(p_h, None);
@@ -121,7 +123,16 @@ impl GtkLinuxBackend {
             self.sync_paned_children(parent);
             return;
         }
-        let child_index = i32::try_from(parent_w.children.len()).unwrap_or(0);
+        let real_child_count = parent_w
+            .children
+            .iter()
+            .filter(|cid| {
+                self.widgets.get(cid).is_some_and(|w| {
+                    w.handle.is_some() && !w.kind.is_toplevel() && w.kind != GtkWidgetType::Popover
+                })
+            })
+            .count();
+        let child_index = i32::try_from(real_child_count).unwrap_or(0);
         let grid_cell = if parent_kind == GtkWidgetType::Grid {
             Some(self.resolve_grid_cell(parent, child, child_index))
         } else {
@@ -216,6 +227,8 @@ impl GtkLinuxBackend {
                 continue;
             }
             if let Some(sib_w) = self.widgets.get(sibling_id)
+                && !sib_w.kind.is_toplevel()
+                && sib_w.kind != GtkWidgetType::Popover
                 && let Some(h) = sib_w.handle
             {
                 if !found_ref {

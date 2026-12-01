@@ -61,9 +61,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_switch_active(&self, sw: GtkHandle, active: bool) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_switch_set_active)(sw.0, i32::from(active));
-        }
+        });
     }
 
     pub fn get_switch_active(&self, sw: GtkHandle) -> bool {
@@ -79,9 +79,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_check_button_active(&self, chk: GtkHandle, active: bool) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_check_button_set_active)(chk.0, i32::from(active));
-        }
+        });
     }
 
     pub fn get_check_button_active(&self, chk: GtkHandle) -> bool {
@@ -89,9 +89,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_slider_value(&self, scale: GtkHandle, val: f64) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_range_set_value)(scale.0, val);
-        }
+        });
     }
 
     #[allow(clippy::cast_possible_truncation)]
@@ -118,9 +118,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_drop_down_selected(&self, dd: GtkHandle, idx: u32) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_drop_down_set_selected)(dd.0, idx);
-        }
+        });
     }
 
     pub fn get_drop_down_selected(&self, dd: GtkHandle) -> i64 {
