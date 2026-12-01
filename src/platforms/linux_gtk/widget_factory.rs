@@ -52,6 +52,8 @@ impl GtkLinuxBackend {
                 popover: PopoverConfig::default(),
                 visibility: WidgetVisibility::Visible,
                 value_range: (0.0, 100.0),
+                dom_id: None,
+                active_stack_page: None,
             },
         );
     }

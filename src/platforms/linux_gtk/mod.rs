@@ -146,6 +146,10 @@ pub(super) struct NativeGtkWidget {
     pub(super) visibility: WidgetVisibility,
     /// Tracks `(min, max)` numeric bounds for `Slider`, `SpinButton`, and `LevelBar`.
     pub(super) value_range: (f64, f64),
+    /// Cached DOM `id` / `name` attribute (used for named `GtkStack` pages).
+    pub(super) dom_id: Option<String>,
+    /// Active page name requested on a `GtkStack` container.
+    pub(super) active_stack_page: Option<String>,
 }
 
 /// Concrete Linux GTK4 + Libadwaita platform adapter backed by `libgtk-4.so.1`.
@@ -897,5 +901,96 @@ mod tests {
                 assert_eq!((gtk.gtk_widget_get_parent)(f2_h.0), box_h.0);
             }
         }
+    }
+
+    #[test]
+    fn stack_registers_children_by_dom_id_and_switches_visible_page() {
+        let mut backend = GtkLinuxBackend::new();
+        let stack_id = NodeId {
+            index: 1,
+            generation: 0,
+        };
+        let editor_id = NodeId {
+            index: 2,
+            generation: 0,
+        };
+        let logs_id = NodeId {
+            index: 3,
+            generation: 0,
+        };
+        let prefs_id = NodeId {
+            index: 4,
+            generation: 0,
+        };
+
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: stack_id,
+                tag: String::from("ng-stack"),
+            },
+            RenderCommand::SetAttribute {
+                node: stack_id,
+                key: String::from("active-page"),
+                value: String::from("logs"),
+            },
+            RenderCommand::CreateWidget {
+                id: editor_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::SetAttribute {
+                node: editor_id,
+                key: String::from("id"),
+                value: String::from("editor"),
+            },
+            RenderCommand::CreateWidget {
+                id: logs_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::SetAttribute {
+                node: logs_id,
+                key: String::from("id"),
+                value: String::from("logs"),
+            },
+            RenderCommand::CreateWidget {
+                id: prefs_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::SetAttribute {
+                node: prefs_id,
+                key: String::from("id"),
+                value: String::from("preferences"),
+            },
+            RenderCommand::AppendChild {
+                parent: stack_id,
+                child: editor_id,
+            },
+            RenderCommand::AppendChild {
+                parent: stack_id,
+                child: logs_id,
+            },
+            RenderCommand::AppendChild {
+                parent: stack_id,
+                child: prefs_id,
+            },
+            RenderCommand::SetAttribute {
+                node: stack_id,
+                key: String::from("active-page"),
+                value: String::from("preferences"),
+            },
+        ]);
+
+        assert_eq!(
+            backend.widgets[&editor_id].dom_id.as_deref(),
+            Some("editor")
+        );
+        assert_eq!(backend.widgets[&logs_id].dom_id.as_deref(), Some("logs"));
+        assert_eq!(
+            backend.widgets[&prefs_id].dom_id.as_deref(),
+            Some("preferences")
+        );
+        assert_eq!(
+            backend.widgets[&stack_id].active_stack_page.as_deref(),
+            Some("preferences")
+        );
     }
 }

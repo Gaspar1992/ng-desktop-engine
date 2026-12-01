@@ -311,16 +311,32 @@ impl GtkLinuxBackend {
         }
     }
 
+    fn apply_stack_metadata_attribute(&mut self, node: NodeId, key: &str, value: &str) -> bool {
+        if (key == "visible-child" || key == "active-page")
+            && let Some(widget) = self.widgets.get_mut(&node)
+            && widget.kind == GtkWidgetType::Stack
+        {
+            widget.active_stack_page = Some(value.to_string());
+        }
+        false
+    }
+
     fn apply_metadata_attribute(&mut self, node: NodeId, key: &str, value: &str) -> bool {
         if self.apply_popover_metadata_attribute(node, key, value)
             || self.apply_grid_metadata_attribute(node, key, value)
+            || self.apply_stack_metadata_attribute(node, key, value)
         {
             return true;
         }
-        if key == "id" {
+        if key == "id" || key == "name" {
             let trimmed = value.trim();
             if !trimmed.is_empty() {
-                self.dom_id_to_node.insert(trimmed.to_string(), node);
+                if key == "id" {
+                    self.dom_id_to_node.insert(trimmed.to_string(), node);
+                }
+                if let Some(widget) = self.widgets.get_mut(&node) {
+                    widget.dom_id = Some(trimmed.to_string());
+                }
             }
             return true;
         }

@@ -153,8 +153,14 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(wb.inspectorOpen()).toBe(false);
     expect(desktop.triggerShortcut('Ctrl+I')).toBe(true);
     expect(wb.inspectorOpen()).toBe(true);
+    wb.closeInspector();
+    expect(wb.inspectorOpen()).toBe(false);
     expect(desktop.triggerShortcut('Ctrl+Shift+L')).toBe(true);
     expect(wb.activeTab()).toBe('logs');
+    wb.setTab('preferences');
+    expect(wb.activeTab()).toBe('preferences');
+    wb.setTab('editor');
+    expect(wb.activeTab()).toBe('editor');
   });
 
   it('switches documents without marking clean files dirty and wires popover anchor & flex inputs', () => {

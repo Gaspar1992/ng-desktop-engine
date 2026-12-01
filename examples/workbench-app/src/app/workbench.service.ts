@@ -255,6 +255,10 @@ export class WorkbenchService {
     this.inspectorOpen.update((open) => !open);
   }
 
+  closeInspector(): void {
+    this.inspectorOpen.set(false);
+  }
+
   togglePopover(): void {
     this.popoverOpen.update((open) => !open);
   }

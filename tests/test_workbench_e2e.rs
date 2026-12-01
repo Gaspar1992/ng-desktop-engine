@@ -289,6 +289,33 @@ fn workbench_popover_anchor_clean_switch_and_flex_toolbars_e2e() {
         "Expected ng-popover open=true after clicking btn_quick_actions: {pop_snap}"
     );
 
+    // 3. Switch stack tabs via header buttons (Preferences -> Editor)
+    client.send_ok(r#"{"cmd":"dispatch","target":"btn_prefs_tab","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"tick","steps":3,"sleepMs":10}"#);
+    let prefs_snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    assert!(
+        prefs_snap.contains(r#""active-page":"preferences""#),
+        "Expected ng-stack active-page=preferences: {prefs_snap}"
+    );
+    client.send_ok(r#"{"cmd":"dispatch","target":"btn_editor_tab","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"tick","steps":3,"sleepMs":10}"#);
+    let editor_snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    assert!(
+        editor_snap.contains(r#""active-page":"editor""#),
+        "Expected ng-stack active-page=editor: {editor_snap}"
+    );
+
+    // 4. Open secondary inspector window and verify OS close-request syncs header button text
+    client.send_ok(r#"{"cmd":"dispatch","target":"btn_inspector_toggle","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"wait_for","text":"Hide Inspector","timeoutMs":4000}"#);
+    client.send_ok(r#"{"cmd":"dispatch","target":"inspector_win","event":"close-request"}"#);
+    client.send_ok(r#"{"cmd":"wait_for","text":"Hide Inspector","absent":true,"timeoutMs":4000}"#);
+    let closed_inspector_query = client.send_ok(r#"{"cmd":"query","id":"btn_inspector_toggle"}"#);
+    assert!(
+        closed_inspector_query.contains(r#""text":"Inspector""#),
+        "Expected Inspector button label to reset after closing inspector_win: {closed_inspector_query}"
+    );
+
     let final_errs = client.eval_ok("JSON.stringify(__NG_NATIVE__.getSystemErrors())");
     assert!(
         final_errs.contains(r#""result":"[]""#),

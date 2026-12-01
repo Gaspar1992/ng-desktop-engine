@@ -13,7 +13,7 @@
       <button id="btn_prefs_tab" type="button" (click)="wb.setTab('preferences')">
         Preferences
       </button>
-      <button type="button" (click)="wb.toggleInspector()">
+      <button id="btn_inspector_toggle" type="button" (click)="wb.toggleInspector()">
         {{ wb.inspectorOpen() ? 'Hide Inspector' : 'Inspector' }}
       </button>
     </div>
@@ -201,8 +201,10 @@
   id="inspector_win"
   title="Workbench Inspector"
   [visible]="wb.inspectorOpen()"
+  [preventClose]="true"
   [width]="460"
   [height]="380"
+  (closeRequest)="wb.closeInspector()"
 >
   <ng-box orientation="vertical" [spacing]="8" [margin]="12">
     <ng-label [text]="'Active Hash: ' + wb.contentHash()"></ng-label>

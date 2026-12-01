@@ -158,7 +158,12 @@ impl GtkLinuxBackend {
                 GtkWidgetType::ListView => gtk.list_box_append(p_h, c_h),
                 GtkWidgetType::Popover => gtk.set_popover_child(p_h, Some(c_h)),
                 GtkWidgetType::Stack => {
-                    gtk.stack_add_named(p_h, c_h, &format!("page_{child_index}"));
+                    let fallback = format!("page_{child_index}");
+                    let page_name = child_w.dom_id.as_deref().unwrap_or(&fallback);
+                    gtk.stack_add_named(p_h, c_h, page_name);
+                    if parent_w.active_stack_page.as_deref() == Some(page_name) {
+                        gtk.set_stack_visible_child_name(p_h, page_name);
+                    }
                 }
                 GtkWidgetType::Expander => gtk.set_expander_child(p_h, Some(c_h)),
                 GtkWidgetType::Clamp => gtk.set_clamp_child(p_h, Some(c_h)),
@@ -171,6 +176,21 @@ impl GtkLinuxBackend {
         }
         if let Some(pw) = self.widgets.get_mut(&parent) {
             pw.children.push(child);
+        }
+    }
+
+    fn reorder_logical_child_before(
+        children: &mut Vec<NodeId>,
+        child: NodeId,
+        ref_child: Option<NodeId>,
+    ) {
+        children.retain(|c| *c != child);
+        if let Some(ref_id) = ref_child
+            && let Some(pos) = children.iter().position(|c| *c == ref_id)
+        {
+            children.insert(pos, child);
+        } else {
+            children.push(child);
         }
     }
 
@@ -188,28 +208,14 @@ impl GtkLinuxBackend {
         let parent_kind = parent_w.kind;
         if child_w.kind.is_toplevel() {
             if let Some(pw) = self.widgets.get_mut(&parent) {
-                pw.children.retain(|c| *c != child);
-                if let Some(ref_id) = ref_child
-                    && let Some(pos) = pw.children.iter().position(|c| *c == ref_id)
-                {
-                    pw.children.insert(pos, child);
-                } else {
-                    pw.children.push(child);
-                }
+                Self::reorder_logical_child_before(&mut pw.children, child, ref_child);
             }
             self.sync_dialog_transient_and_present(child);
             return;
         }
         if child_w.kind == GtkWidgetType::Popover {
             if let Some(pw) = self.widgets.get_mut(&parent) {
-                pw.children.retain(|c| *c != child);
-                if let Some(ref_id) = ref_child
-                    && let Some(pos) = pw.children.iter().position(|c| *c == ref_id)
-                {
-                    pw.children.insert(pos, child);
-                } else {
-                    pw.children.push(child);
-                }
+                Self::reorder_logical_child_before(&mut pw.children, child, ref_child);
             }
             self.sync_popover_anchor(child, Some(parent));
             return;
@@ -249,6 +255,8 @@ impl GtkLinuxBackend {
             return;
         };
 
+        let stack_page_name = child_w.dom_id.clone();
+        let active_stack_page = parent_w.active_stack_page.clone();
         let was_existing = parent_w.children.contains(&child);
         if parent_kind != GtkWidgetType::Paned
             && parent_kind != GtkWidgetType::Grid
@@ -264,19 +272,14 @@ impl GtkLinuxBackend {
                 prev_real_sibling,
                 target_idx,
                 None,
+                stack_page_name.as_deref(),
+                active_stack_page.as_deref(),
                 was_existing,
             );
         }
 
         if let Some(pw) = self.widgets.get_mut(&parent) {
-            pw.children.retain(|c| *c != child);
-            if let Some(ref_id) = ref_child
-                && let Some(pos) = pw.children.iter().position(|c| *c == ref_id)
-            {
-                pw.children.insert(pos, child);
-            } else {
-                pw.children.push(child);
-            }
+            Self::reorder_logical_child_before(&mut pw.children, child, ref_child);
         }
         if parent_kind == GtkWidgetType::Paned {
             self.sync_paned_children(parent);
@@ -296,6 +299,8 @@ impl GtkLinuxBackend {
         prev_real_sibling: Option<GtkHandle>,
         target_idx: i32,
         grid_cell: Option<(i32, i32)>,
+        stack_page_name: Option<&str>,
+        active_stack_page: Option<&str>,
         is_existing_child: bool,
     ) {
         match parent_kind {
@@ -342,7 +347,14 @@ impl GtkLinuxBackend {
                 let (col, row) = grid_cell.unwrap_or((target_idx % 2, target_idx / 2));
                 gtk.grid_attach(p_h, c_h, col, row);
             }
-            GtkWidgetType::Stack => gtk.stack_add_named(p_h, c_h, &format!("page_{target_idx}")),
+            GtkWidgetType::Stack => {
+                let fallback = format!("page_{target_idx}");
+                let page_name = stack_page_name.unwrap_or(&fallback);
+                gtk.stack_add_named(p_h, c_h, page_name);
+                if active_stack_page == Some(page_name) {
+                    gtk.set_stack_visible_child_name(p_h, page_name);
+                }
+            }
             _ => {}
         }
     }
