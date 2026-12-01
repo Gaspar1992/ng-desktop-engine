@@ -34,9 +34,13 @@ export const PIPELINE_STAGES: readonly PipelineStage[] = [
     title: 'Dual JS Engine (JavaScriptCore / QuickJS-NG)',
     summary:
       'Embeds OS JavaScriptCore or QuickJS-NG in minimal RAM — no Chromium or Node child process required.',
-    modules: ['src/runtime/quickjs_engine.rs', 'src/runtime/jsc_sys.rs'],
+    modules: [
+      'src/runtime/host_bridge/',
+      'src/runtime/quickjs_engine.rs',
+      'src/runtime/jsc_sys.rs',
+    ],
     detail:
-      'Native host functions cross cleanly from JS into bounded Rust queues with microtask draining per frame.',
+      'Native host functions and unified HostEvent OS push streams (kernel FS watch, OS theme, clipboard, network, DPI scale, shortcuts, menu/tray) cross cleanly from Rust into Angular Signals with DestroyRef auto-cleanup.',
   },
   {
     id: 'arena-queue',
