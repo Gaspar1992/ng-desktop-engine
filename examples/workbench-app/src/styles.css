@@ -30,6 +30,11 @@
   border-radius: 8px;
 }
 
+.wb-flex-grow {
+  flex: 1;
+  min-width: 240px;
+}
+
 .wb-sidebar {
   display: flex;
   flex-direction: column;

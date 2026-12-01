@@ -153,7 +153,102 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(wb.inspectorOpen()).toBe(false);
     expect(desktop.triggerShortcut('Ctrl+I')).toBe(true);
     expect(wb.inspectorOpen()).toBe(true);
+    wb.closeInspector();
+    expect(wb.inspectorOpen()).toBe(false);
     expect(desktop.triggerShortcut('Ctrl+Shift+L')).toBe(true);
     expect(wb.activeTab()).toBe('logs');
+    wb.setTab('preferences');
+    expect(wb.activeTab()).toBe('preferences');
+    wb.setTab('editor');
+    expect(wb.activeTab()).toBe('editor');
+  });
+
+  it('switches documents without marking clean files dirty and wires popover anchor & flex inputs', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    expect(wb.dirty()).toBe(false);
+    expect(fixture.componentInstance.windowTitle()).toBe('NgDesktop Workbench — README.md');
+
+    wb.selectFile('config');
+    fixture.detectChanges();
+    expect(wb.activeFile().name).toBe('workbench.json');
+    expect(wb.dirty()).toBe(false);
+    expect(fixture.componentInstance.windowTitle()).toBe('NgDesktop Workbench — workbench.json');
+
+    wb.selectFile('readme');
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    expect(wb.activeFile().name).toBe('README.md');
+    expect(wb.dirty()).toBe(false);
+
+    const queue = ensureNgNativeBridge().__drainQueue();
+    expect(queue).toContain('anchor btn_quick_actions');
+    expect(queue).toContain('id btn_quick_actions');
+    expect(queue).toContain('wb-flex-grow');
+  });
+
+  it('creates new disk-backed files, opens via native dialog, and saves as a new path', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const desktop = TestBed.inject(NativeDesktopService);
+    const fs = TestBed.inject(NativeFileSystemService);
+
+    const created = wb.createNewFile();
+    expect(created.name).toBe('untitled-1.md');
+    expect(wb.activeFile().id).toBe(created.id);
+    expect(wb.dirty()).toBe(false);
+
+    const externalPath = '/tmp/workbench-opened-via-dialog.md';
+    fs.writeText(externalPath, '# Opened via dialog\n');
+    vi.spyOn(desktop, 'openFileDialog').mockReturnValue(externalPath);
+    wb.openFileFromDialog();
+    expect(wb.activeFile().path).toBe(externalPath);
+    expect(wb.activeFile().content).toBe('# Opened via dialog\n');
+
+    wb.updateActiveContent('# Renamed & saved\n');
+    expect(wb.dirty()).toBe(true);
+    const saveAsPath = '/tmp/workbench-saved-as.md';
+    vi.spyOn(desktop, 'saveFileDialog').mockReturnValue(saveAsPath);
+    expect(wb.saveActiveFileAs()).toBe(true);
+    expect(wb.activeFile().path).toBe(saveAsPath);
+    expect(wb.activeFile().name).toBe('workbench-saved-as.md');
+    expect(wb.dirty()).toBe(false);
+    expect(fs.readText(saveAsPath)).toBe('# Renamed & saved\n');
+  });
+
+  it('auto-syncs clean files on pushed fs-changed events and preserves unsaved local edits', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    const fs = TestBed.inject(NativeFileSystemService);
+    const bridge = ensureNgNativeBridge();
+
+    const readmePath = wb.activeFile().path;
+    const diskStore = new Map<string, string>([[readmePath, '# Updated on disk\n']]);
+    vi.spyOn(bridge, 'fsReadText').mockImplementation((p) => diskStore.get(p) ?? null);
+    vi.spyOn(fs, 'readText').mockImplementation((p) => diskStore.get(p) ?? null);
+
+    bridge.__dispatchEvent('__host__', 'fs-changed', {
+      value: JSON.stringify([readmePath]),
+    });
+    expect(wb.activeFile().content).toBe('# Updated on disk\n');
+    expect(wb.dirty()).toBe(false);
+    expect(wb.statusMessage()).toContain('Auto-synced');
+
+    // Dirty local buffer should be preserved when disk changes externally.
+    wb.updateActiveContent('# Local unsaved draft\n');
+    expect(wb.dirty()).toBe(true);
+    diskStore.set(readmePath, '# Concurrent external write\n');
+    bridge.__dispatchEvent('__host__', 'fs-changed', {
+      value: JSON.stringify([readmePath]),
+    });
+    expect(wb.activeFile().content).toBe('# Local unsaved draft\n');
+    expect(wb.activeFile().savedContent).toBe('# Concurrent external write\n');
+    expect(wb.statusMessage()).toContain('local unsaved edits kept');
   });
 });

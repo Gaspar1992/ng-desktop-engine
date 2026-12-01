@@ -25,6 +25,7 @@ export class WorkbenchService {
   private readonly compute = inject(NativeComputeService);
   private readonly desktop = inject(NativeDesktopService);
   private readonly watchedRefs = new Map<string, NativeWatchedFileRef<string>>();
+  private nextUntitledIndex = 1;
 
   readonly files = signal<WorkbenchFile[]>(createSeedFiles());
   readonly activeFileId = signal<string>('readme');
@@ -77,6 +78,111 @@ export class WorkbenchService {
       )
       .map((match) => match.item);
   });
+
+  constructor() {
+    this.initWorkspaceFiles();
+    this.fs.onFilesChanged((paths) => {
+      this.applyExternalFileChanges(paths);
+    });
+  }
+
+  private initWorkspaceFiles(): void {
+    const hydrated = this.files().map((file) => {
+      let realPath = file.path;
+      let content = file.content;
+      try {
+        realPath = this.fs.resolveXdgPath('data', file.path);
+        const existing = this.fs.readText(realPath);
+        if (existing !== null) {
+          content = existing;
+        } else {
+          this.fs.writeText(realPath, content);
+        }
+        const ref = this.fs.watchFile(realPath, content);
+        this.watchedRefs.set(realPath, ref);
+      } catch {
+        // Fallback to in-memory seed when filesystem sandbox restricts XDG access
+      }
+      return { ...file, path: realPath, content, savedContent: content };
+    });
+    this.files.set(hydrated);
+    this.recordEvent(`Synced ${hydrated.length} workspace file(s) with disk`);
+  }
+
+  createNewFile(): WorkbenchFile {
+    const index = this.nextUntitledIndex++;
+    const name = `untitled-${index}.md`;
+    const id = `untitled-${index}`;
+    const initialContent = `# ${name}\n\n`;
+    let realPath = `workspace/${name}`;
+    try {
+      realPath = this.fs.resolveXdgPath('data', realPath);
+      this.fs.writeText(realPath, initialContent);
+      const ref = this.fs.watchFile(realPath, initialContent);
+      this.watchedRefs.set(realPath, ref);
+    } catch {
+      // Keep relative fallback path when XDG storage is unavailable
+    }
+
+    const entry: WorkbenchFile = {
+      id,
+      name,
+      path: realPath,
+      content: initialContent,
+      savedContent: initialContent,
+      updatedAt: new Date().toTimeString().slice(0, 8),
+      source: 'workspace',
+    };
+    this.files.update((list) => [...list, entry]);
+    this.activeFileId.set(id);
+    this.activeTab.set('editor');
+    this.statusMessage.set(`Created ${name}`);
+    this.recordEvent(`Created ${realPath}`);
+    return entry;
+  }
+
+  openFileFromDialog(): void {
+    const selected = this.desktop.openFileDialog({ title: 'Open File in Workbench' }).trim();
+    if (selected) {
+      this.handleFileDrop([selected]);
+    }
+  }
+
+  saveActiveFileAs(): boolean {
+    const current = this.activeFile();
+    const targetPath = this.desktop
+      .saveFileDialog({ title: 'Save File As', suggestedName: current.name })
+      .trim();
+    if (!targetPath) {
+      return false;
+    }
+
+    const persisted = this.fs.writeText(targetPath, current.content);
+    try {
+      const ref = this.fs.watchFile(targetPath, current.content);
+      this.watchedRefs.set(targetPath, ref);
+    } catch {
+      // Watch registration is best-effort
+    }
+
+    const name = targetPath.split(/[\\/]/).pop() || current.name;
+    this.files.update((list) =>
+      list.map((file) =>
+        file.id === current.id
+          ? {
+              ...file,
+              name,
+              path: targetPath,
+              savedContent: file.content,
+              updatedAt: new Date().toTimeString().slice(0, 8),
+            }
+          : file,
+      ),
+    );
+    this.statusMessage.set(persisted ? `Saved as ${name}` : `Updated ${name} in memory`);
+    this.recordEvent(`Saved as ${targetPath} (${this.contentHash()})`);
+    return true;
+  }
 
   selectFile(id: string): void {
     if (this.files().some((f) => f.id === id)) {
@@ -198,29 +304,67 @@ export class WorkbenchService {
       this.statusMessage.set('Watcher poll: no external changes');
       return [];
     }
+    return changed;
+  }
+
+  private applyExternalFileChanges(changed: readonly string[]): void {
+    let syncedCount = 0;
+    let lastSyncedName = '';
 
     for (const path of changed) {
       const ref = this.watchedRefs.get(path);
       const latest = ref ? ref.value() : (this.fs.readText(path) ?? null);
-      if (latest !== null) {
+      if (latest === null) {
+        continue;
+      }
+
+      const existing = this.files().find((file) => file.path === path);
+      if (existing && latest === existing.content && latest === existing.savedContent) {
+        continue;
+      }
+
+      if (existing && existing.content !== existing.savedContent) {
         this.files.update((list) =>
           list.map((file) =>
             file.path === path
               ? {
                   ...file,
-                  content: latest,
                   savedContent: latest,
                   source: 'watched',
-                  updatedAt: new Date().toTimeString().slice(0, 8),
                 }
               : file,
           ),
         );
+        this.recordEvent(`External change detected (local unsaved edits kept): ${path}`);
+        this.statusMessage.set(`External change on ${existing.name} (local unsaved edits kept)`);
+        continue;
       }
-      this.recordEvent(`Watcher detected change: ${path}`);
+
+      this.files.update((list) =>
+        list.map((file) =>
+          file.path === path
+            ? {
+                ...file,
+                content: latest,
+                savedContent: latest,
+                source: 'watched',
+                updatedAt: new Date().toTimeString().slice(0, 8),
+              }
+            : file,
+        ),
+      );
+      syncedCount += 1;
+      lastSyncedName = existing?.name ?? path;
+      this.recordEvent(`Auto-synced external change: ${path}`);
     }
-    this.statusMessage.set(`Synced ${changed.length} watched file(s)`);
-    return changed;
+
+    if (syncedCount > 0) {
+      this.statusMessage.set(
+        syncedCount === 1
+          ? `Auto-synced ${lastSyncedName} from disk`
+          : `Synced ${syncedCount} watched file(s)`,
+      );
+    }
   }
 
   requestClose(): void {
@@ -253,6 +397,10 @@ export class WorkbenchService {
 
   toggleInspector(): void {
     this.inspectorOpen.update((open) => !open);
+  }
+
+  closeInspector(): void {
+    this.inspectorOpen.set(false);
   }
 
   togglePopover(): void {

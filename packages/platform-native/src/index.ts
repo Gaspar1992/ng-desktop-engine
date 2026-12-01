@@ -61,12 +61,8 @@ export {
   type NativeElementEvent,
   type NativeEventListener,
 } from './native-element';
-export {
-  HTML_TO_NATIVE_TAG,
-  NativeRenderer2,
-  NativeRendererFactory2,
-  resolveNativeTag,
-} from './native-renderer';
+export { HTML_TO_NATIVE_TAG, NativeRenderer2, resolveNativeTag } from './native-renderer';
+export { NativeRendererFactory2 } from './native-renderer-factory';
 export { NATIVE_WINDOW_NODE_ID, NativeTitleService, provideNativeTitle } from './native-title';
 export {
   bootstrapNativeApplication,

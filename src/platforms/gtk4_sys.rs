@@ -66,9 +66,12 @@ pub struct Gtk4Sys {
     pub(super) gtk_scrolled_window_new: unsafe extern "C" fn() -> *mut c_void,
     pub(super) gtk_scrolled_window_set_child: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub(super) gtk_scrolled_window_set_min_content_height: unsafe extern "C" fn(*mut c_void, c_int),
+    pub(super) gtk_scrolled_window_get_hadjustment:
+        unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub(super) gtk_scrolled_window_get_vadjustment:
         unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub(super) gtk_adjustment_get_value: unsafe extern "C" fn(*mut c_void) -> f64,
+    pub(super) gtk_adjustment_set_value: unsafe extern "C" fn(*mut c_void, f64),
     pub(super) gtk_adjustment_get_upper: unsafe extern "C" fn(*mut c_void) -> f64,
     pub(super) gtk_adjustment_get_page_size: unsafe extern "C" fn(*mut c_void) -> f64,
     pub(super) gtk_box_new: unsafe extern "C" fn(c_int, c_int) -> *mut c_void,
@@ -129,6 +132,7 @@ pub struct Gtk4Sys {
     pub(super) gtk_widget_set_visible: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_widget_get_width: unsafe extern "C" fn(*mut c_void) -> c_int,
     pub(super) gtk_widget_get_height: unsafe extern "C" fn(*mut c_void) -> c_int,
+    pub(super) gtk_widget_get_scale_factor: Option<unsafe extern "C" fn(*mut c_void) -> c_int>,
     pub(super) gtk_widget_add_controller: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub(super) gtk_gesture_click_new: unsafe extern "C" fn() -> *mut c_void,
     pub(super) gtk_gesture_single_set_button: unsafe extern "C" fn(*mut c_void, c_uint),
@@ -218,6 +222,8 @@ pub struct Gtk4Sys {
     pub(super) gtk_widget_set_parent: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub(super) gtk_widget_unparent: unsafe extern "C" fn(*mut c_void),
     pub(super) gtk_widget_get_parent: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+    pub(super) gtk_widget_queue_draw: unsafe extern "C" fn(*mut c_void),
+    pub(super) gtk_widget_queue_resize: unsafe extern "C" fn(*mut c_void),
     pub(super) g_main_context_iteration: unsafe extern "C" fn(*mut c_void, c_int) -> c_int,
     pub(super) g_set_prgname: unsafe extern "C" fn(*const c_char),
     pub(super) g_set_application_name: unsafe extern "C" fn(*const c_char),
@@ -390,11 +396,16 @@ impl Gtk4Sys {
                     gtk_lib,
                     c"gtk_scrolled_window_set_min_content_height",
                 )?,
+                gtk_scrolled_window_get_hadjustment: Self::load_fn(
+                    gtk_lib,
+                    c"gtk_scrolled_window_get_hadjustment",
+                )?,
                 gtk_scrolled_window_get_vadjustment: Self::load_fn(
                     gtk_lib,
                     c"gtk_scrolled_window_get_vadjustment",
                 )?,
                 gtk_adjustment_get_value: Self::load_fn(gtk_lib, c"gtk_adjustment_get_value")?,
+                gtk_adjustment_set_value: Self::load_fn(gtk_lib, c"gtk_adjustment_set_value")?,
                 gtk_adjustment_get_upper: Self::load_fn(gtk_lib, c"gtk_adjustment_get_upper")?,
                 gtk_adjustment_get_page_size: Self::load_fn(
                     gtk_lib,
@@ -493,6 +504,7 @@ impl Gtk4Sys {
                 gtk_widget_set_visible: Self::load_fn(gtk_lib, c"gtk_widget_set_visible")?,
                 gtk_widget_get_width: Self::load_fn(gtk_lib, c"gtk_widget_get_width")?,
                 gtk_widget_get_height: Self::load_fn(gtk_lib, c"gtk_widget_get_height")?,
+                gtk_widget_get_scale_factor: Self::load_fn(gtk_lib, c"gtk_widget_get_scale_factor"),
                 gtk_widget_add_controller: Self::load_fn(gtk_lib, c"gtk_widget_add_controller")?,
                 gtk_gesture_click_new: Self::load_fn(gtk_lib, c"gtk_gesture_click_new")?,
                 gtk_gesture_single_set_button: Self::load_fn(
@@ -656,6 +668,8 @@ impl Gtk4Sys {
                 gtk_widget_set_parent: Self::load_fn(gtk_lib, c"gtk_widget_set_parent")?,
                 gtk_widget_unparent: Self::load_fn(gtk_lib, c"gtk_widget_unparent")?,
                 gtk_widget_get_parent: Self::load_fn(gtk_lib, c"gtk_widget_get_parent")?,
+                gtk_widget_queue_draw: Self::load_fn(gtk_lib, c"gtk_widget_queue_draw")?,
+                gtk_widget_queue_resize: Self::load_fn(gtk_lib, c"gtk_widget_queue_resize")?,
                 g_main_context_iteration: Self::load_fn(glib_lib, c"g_main_context_iteration")?,
                 g_set_prgname,
                 g_set_application_name: Self::load_fn(glib_lib, c"g_set_application_name")?,

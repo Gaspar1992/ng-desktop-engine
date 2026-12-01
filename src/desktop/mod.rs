@@ -21,7 +21,10 @@ pub use http_native::{
     NativeHttpCallKind, NativeHttpConfig, NativeHttpEngine, NativeHttpRequest, NativeHttpResponse,
     OsHttpPlatform,
 };
-pub use os_portals::{OsDesktopPortalBackend, detect_os_theme, probe_os_portal_driver};
+pub use os_portals::{
+    OsDesktopPortalBackend, detect_live_os_theme, detect_os_theme, probe_os_portal_driver,
+    read_os_clipboard, write_os_clipboard,
+};
 pub use sqlite_sys::{NativeSqliteDatabase, OsSqliteBackend};
 pub use system_env::{NativeSystemEnv, OsSystemEnvBackend};
 

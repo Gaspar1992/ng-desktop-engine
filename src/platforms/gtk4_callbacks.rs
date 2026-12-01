@@ -2,7 +2,7 @@
 
 use crate::engine::{EventPayload, NativeEvent, NodeId, coalesce_frame_events};
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::ffi::{c_int, c_uint, c_void};
 #[cfg(target_os = "linux")]
@@ -22,6 +22,25 @@ pub(super) fn set_list_box_row_index_fn(func: ListBoxRowGetIndexFn) {
 thread_local! {
     static PENDING_EVENTS: RefCell<Vec<NativeEvent>> = const { RefCell::new(Vec::new()) };
     static PREVENT_CLOSE_WINDOWS: RefCell<HashSet<usize>> = RefCell::new(HashSet::new());
+    static SUPPRESS_PROGRAMMATIC_INPUT: Cell<u32> = const { Cell::new(0) };
+}
+
+struct ProgrammaticInputGuard;
+
+impl Drop for ProgrammaticInputGuard {
+    fn drop(&mut self) {
+        SUPPRESS_PROGRAMMATIC_INPUT.with(|depth| {
+            depth.set(depth.get().saturating_sub(1));
+        });
+    }
+}
+
+pub(super) fn with_suppressed_programmatic_input<R>(f: impl FnOnce() -> R) -> R {
+    SUPPRESS_PROGRAMMATIC_INPUT.with(|depth| {
+        depth.set(depth.get().saturating_add(1));
+    });
+    let _guard = ProgrammaticInputGuard;
+    f()
 }
 
 pub fn set_window_prevent_close(packed: usize, prevent: bool) {
@@ -76,10 +95,16 @@ pub(super) unsafe extern "C" fn on_gtk_button_clicked(_btn: *mut c_void, user_da
 }
 
 pub(super) unsafe extern "C" fn on_gtk_entry_changed(_entry: *mut c_void, user_data: *mut c_void) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "input");
 }
 
 pub(super) unsafe extern "C" fn on_gtk_check_toggled(_chk: *mut c_void, user_data: *mut c_void) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "toggled");
 }
 
@@ -87,6 +112,9 @@ pub(super) unsafe extern "C" fn on_gtk_scale_value_changed(
     _scale: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "value-changed");
 }
 
@@ -95,6 +123,9 @@ pub(super) unsafe extern "C" fn on_gtk_switch_active_notify(
     _pspec: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "toggled");
 }
 
@@ -103,6 +134,9 @@ pub(super) unsafe extern "C" fn on_gtk_drop_down_selected_notify(
     _pspec: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "value-changed");
 }
 
@@ -136,6 +170,9 @@ pub(super) unsafe extern "C" fn on_gtk_scroll_value_changed(
     _adj: *mut c_void,
     user_data: *mut c_void,
 ) {
+    if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
+        return;
+    }
     enqueue_event(user_data as usize, "scroll");
 }
 
@@ -399,5 +436,43 @@ mod tests {
             EventPayload::Text(String::from(r#"{"preventable":true}"#))
         );
         set_window_prevent_close(packed, false);
+    }
+
+    #[test]
+    fn suppresses_programmatic_entry_changed_events_with_panic_safe_guard() {
+        let id = NodeId {
+            index: 7,
+            generation: 1,
+        };
+        let packed = pack_node_id(id);
+        let _ = drain_pending_events();
+
+        with_suppressed_programmatic_input(|| unsafe {
+            on_gtk_entry_changed(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_check_toggled(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_scale_value_changed(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_switch_active_notify(
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                packed as *mut c_void,
+            );
+            on_gtk_drop_down_selected_notify(
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                packed as *mut c_void,
+            );
+        });
+        assert_eq!(drain_pending_events(), Vec::<NativeEvent>::new());
+
+        unsafe {
+            on_gtk_entry_changed(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_check_toggled(std::ptr::null_mut(), packed as *mut c_void);
+            on_gtk_scale_value_changed(std::ptr::null_mut(), packed as *mut c_void);
+        }
+        let drained = drain_pending_events();
+        assert_eq!(drained.len(), 3);
+        assert_eq!(drained[0].event_name, "input");
+        assert_eq!(drained[1].event_name, "toggled");
+        assert_eq!(drained[2].event_name, "value-changed");
     }
 }

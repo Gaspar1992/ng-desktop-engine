@@ -4,11 +4,11 @@ Build native desktop apps from an existing or new **Angular 22+** application (`
 
 ---
 
-## 1. Platform Support & Prerequisites (`v0.7.0`)
+## 1. Platform Support & Prerequisites (`v0.7.1+`)
 
 Before adding `@ng-desktop/*` to an external project, check the current runtime maturity per operating system (see [`ROADMAP.md`](../ROADMAP.md) for the full roadmap):
 
-| Target OS                 | Runtime Status (`v0.7.0`)                                          | What Works Today                                                                                                                  |
+| Target OS                 | Runtime Status (`v0.7.1+`)                                         | What Works Today                                                                                                                  |
 | :------------------------ | :----------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
 | **Linux (`linux-gtk4`)**  | **Full Ivy Runtime** (`GTK4 / Libadwaita` + `JavaScriptCore`)      | Compiled Angular 22+ apps, CSS vars/media/emulated scoping, 2D virtual grid, SQLite, XDG + `inotify`, `.deb`/`AppImage`/`Flatpak` |
 | **Windows (`win32-x64`)** | **Full Ivy Runtime** (`Win32 / WinUI 3 FFI` + `QuickJS-NG`)        | Compiled Angular 22+ apps, shared layout solver, registry theme, HTTP/SQLite/FS watcher portals, `.msix` installers               |
@@ -460,7 +460,14 @@ Supported capability tokens: `network`, `sqlite`, `filesystem:xdg`, `filesystem:
 | Permission denied at runtime (`mode: 'strict'`)                     | Run `npx ng-desktop permissions` to inspect inferred capabilities and add required tokens to `permissions.allow`.                          |
 | Missing platform packages or prebuilt binary                        | Use `@ng-desktop/engine-*` optional dependencies matching your OS/CPU or pass `NG_DESKTOP_ENGINE_BIN=/path/to/ng-native-engine`.           |
 
+### Built-in Monorepo Showcase Applications
+
+Inside this repository, two reference Angular 22 applications exercise complementary engine capabilities:
+
+- **Pokédex (`examples/counter-app`, `ng-linux-counter`):** 2D `<ng-virtual-grid>`, SQLite persistence, `@ng-desktop/http`, `@ng-desktop/server` local API routes, and `@ng-desktop/router` (`pnpm run dev`, `pnpm run build`, `pnpm run test`).
+- **Desktop Workbench (`examples/workbench-app`, `ng-desktop-workbench`):** Multi-window (`<ng-window>`), modal `<ng-dialog [transientFor]>` + `(closeRequest)`/`[preventClose]`, drag-and-drop (`ngNativeDropTarget`) + kernel FS watcher, 10,000-row variable-height `<ng-virtual-list>` (`FenwickOffsetTree`) + `NativeComputeService`, `<ng-popover>`, `<ng-stack>`, and range/select/password widgets (`pnpm run workbench:dev`, `pnpm run workbench:build:native`, `pnpm run workbench:test`).
+
 ### Further Reading
 
 - [**Ecosystem Compatibility Guide**](./ECOSYSTEM_COMPATIBILITY.md) — Integrating NgRx, Angular Aria, Angular CDK, and Nx (plus why Material MDC templates are incompatible).
-- [**Architectural Roadmap**](./../ROADMAP.md) — Full `v0.7.0` maturity matrix and Phase 17/18 milestones.
+- [**Architectural Roadmap**](./../ROADMAP.md) — Full `v0.7.1+` / `v0.8.0` maturity matrix and Phase 17–19 milestones.

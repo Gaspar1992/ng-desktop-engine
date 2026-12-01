@@ -5,121 +5,87 @@ import {
   Injectable,
   makeEnvironmentProviders,
   provideEnvironmentInitializer,
+  Signal,
   signal,
   WritableSignal,
 } from '@angular/core';
 import {
   ensureNgNativeBridge,
-  type NativeConfirmDialogOptions,
   type NativeMenuItem,
   type NativeShortcutBinding,
   type NativeTrayState,
   type NativeWindowGeometry,
 } from '@ng-desktop/platform';
+import {
+  bindDestroyRefCleanup,
+  formatKeyEventAccelerator,
+  parseBridgePayloadObject,
+} from './bridge-events';
 import { NativeComputeService } from './compute-service';
+import {
+  type ConfirmDialogOptions,
+  DEFAULT_WINDOW_GEOMETRY,
+  type NativeCloseRequestEvent,
+  type NativeDisplayEvent,
+  type NativeResizeEvent,
+  type NativeScrollEvent,
+  type NativeThemeMode,
+  type OpenFileDialogOptions,
+  type ProvideNativeDesktopOptions,
+  type SaveFileDialogOptions,
+  WINDOW_STATE_FILE,
+} from './desktop-types';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
 import { NativeSqliteService } from './sqlite-service';
 
-export type NativeThemeMode = 'dark' | 'light';
-
-export type {
-  NativeMenuItem,
-  NativeShortcutBinding,
-  NativeTrayState,
-  NativeWindowGeometry,
-} from '@ng-desktop/platform';
-
-const WINDOW_STATE_FILE = 'window-state.json';
-const DEFAULT_WINDOW_GEOMETRY: NativeWindowGeometry = {
-  width: 1020,
-  height: 720,
-  x: null,
-  y: null,
-  maximized: false,
-};
-
-export type ConfirmDialogOptions = NativeConfirmDialogOptions;
-
-export interface OpenFileDialogOptions {
-  title?: string;
-  defaultPath?: string;
-}
-
-export interface SaveFileDialogOptions {
-  title?: string;
-  suggestedName?: string;
-}
-
-export interface NativeScrollEvent {
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-  atTop: boolean;
-  atBottom: boolean;
-  progress: number;
-}
-
-export interface NativeResizeEvent {
-  width: number;
-  height: number;
-  maximized: boolean;
-}
-
-export interface NativeCloseRequestEvent {
-  preventable: boolean;
-}
-
-function parseBridgePayloadObject(raw: unknown): Record<string, unknown> {
-  const tryParse = (candidate: unknown): Record<string, unknown> | null => {
-    if (typeof candidate !== 'string') return null;
-    const trimmed = candidate.trim();
-    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  };
-  const direct = tryParse(raw);
-  if (direct) return direct;
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const obj = raw as Record<string, unknown>;
-    const nested = tryParse(obj['value']);
-    return nested ? { ...obj, ...nested } : obj;
-  }
-  return {};
-}
+export * from './desktop-types';
 
 /**
  * Injectable Angular service providing reactive access to native Desktop OS capabilities:
  * - System Dark/Light theme (`theme` signal synchronized with `GtkSettings` / `AdwStyleManager`)
- * - Native Clipboard (`GdkClipboard`)
+ * - Native Clipboard (`GdkClipboard` / `wl-copy` / `xclip` / `pbcopy`)
  * - Desktop Notifications (`GNotification`)
  * - Native File Dialogs (`GtkFileDialog` open/save)
+ * - Window geometry, focus, DPI scale, application menu, tray, and keyboard shortcuts
  */
 @Injectable({ providedIn: 'root' })
 export class NativeDesktopService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly actionHandlers = new Map<string, () => void>();
   private readonly windowEventMasks = new Map<string, Set<string>>();
-  readonly theme: WritableSignal<NativeThemeMode>;
-  readonly windowGeometry: WritableSignal<NativeWindowGeometry>;
-  readonly appMenu: WritableSignal<readonly NativeMenuItem[]>;
-  readonly trayState: WritableSignal<NativeTrayState>;
-  readonly shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
-  readonly windowFocused: WritableSignal<boolean> = signal(true);
+  private readonly themeListeners = new Set<(theme: NativeThemeMode) => void>();
+  private readonly clipboardListeners = new Set<(text: string) => void>();
+  private readonly displayListeners = new Set<(event: NativeDisplayEvent) => void>();
+  private readonly menuActionListeners = new Set<(actionId: string) => void>();
+  private readonly trayActionListeners = new Set<(actionId: string) => void>();
+
+  private readonly _theme: WritableSignal<NativeThemeMode>;
+  private readonly _clipboardText: WritableSignal<string>;
+  private readonly _displayScaleFactor: WritableSignal<number> = signal(1);
+  private readonly _windowGeometry: WritableSignal<NativeWindowGeometry>;
+  private readonly _appMenu: WritableSignal<readonly NativeMenuItem[]>;
+  private readonly _trayState: WritableSignal<NativeTrayState>;
+  private readonly _shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
+  private readonly _windowFocused: WritableSignal<boolean> = signal(true);
+
+  readonly theme: Signal<NativeThemeMode>;
+  readonly clipboardText: Signal<string>;
+  readonly displayScaleFactor: Signal<number>;
+  readonly windowGeometry: Signal<NativeWindowGeometry>;
+  readonly appMenu: Signal<readonly NativeMenuItem[]>;
+  readonly trayState: Signal<NativeTrayState>;
+  readonly shortcuts: Signal<readonly NativeShortcutBinding[]>;
+  readonly windowFocused: Signal<boolean>;
 
   constructor() {
-    this.theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
-    this.windowGeometry = signal<NativeWindowGeometry>(
+    this._theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
+    this._clipboardText = signal<string>(this.bridge.getClipboard());
+    this._windowGeometry = signal<NativeWindowGeometry>(
       this.bridge.getWindowGeometry?.() ?? { ...DEFAULT_WINDOW_GEOMETRY },
     );
-    this.appMenu = signal<readonly NativeMenuItem[]>(this.bridge.getAppMenu?.() ?? []);
-    this.trayState = signal<NativeTrayState>(
+    this._appMenu = signal<readonly NativeMenuItem[]>(this.bridge.getAppMenu?.() ?? []);
+    this._trayState = signal<NativeTrayState>(
       this.bridge.getTrayState?.() ?? {
         visible: false,
         icon: '',
@@ -127,18 +93,149 @@ export class NativeDesktopService {
         menuItems: [],
       },
     );
-    this.shortcuts = signal<readonly NativeShortcutBinding[]>(
+    this._shortcuts = signal<readonly NativeShortcutBinding[]>(
       this.bridge.getRegisteredShortcuts?.() ?? [],
     );
+
+    this.theme = this._theme.asReadonly();
+    this.clipboardText = this._clipboardText.asReadonly();
+    this.displayScaleFactor = this._displayScaleFactor.asReadonly();
+    this.windowGeometry = this._windowGeometry.asReadonly();
+    this.appMenu = this._appMenu.asReadonly();
+    this.trayState = this._trayState.asReadonly();
+    this.shortcuts = this._shortcuts.asReadonly();
+    this.windowFocused = this._windowFocused.asReadonly();
+
+    this.bindHostAndWindowListeners();
+  }
+
+  private bindHostAndWindowListeners(): void {
+    this.bridge.listen?.('win', 'resize', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const current = this._windowGeometry();
+      this._windowGeometry.set({
+        ...current,
+        width: Number(parsed['width'] ?? current.width),
+        height: Number(parsed['height'] ?? current.height),
+        maximized: Boolean(parsed['maximized'] ?? current.maximized),
+      });
+    });
+    this.bridge.listen?.('win', 'focus', () => {
+      this._windowFocused.set(true);
+    });
+    this.bridge.listen?.('win', 'blur', () => {
+      this._windowFocused.set(false);
+    });
+    this.bridge.listen?.('win', 'keydown', (raw) => {
+      if (this._shortcuts().length === 0) {
+        return;
+      }
+      const accelerator = formatKeyEventAccelerator(raw);
+      if (accelerator) {
+        this.triggerShortcut(accelerator);
+      }
+    });
+    this.bridge.listen?.('__host__', 'theme-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const next: NativeThemeMode = parsed['theme'] === 'light' ? 'light' : 'dark';
+      this._theme.set(next);
+      for (const handler of Array.from(this.themeListeners)) {
+        handler(next);
+      }
+    });
+    this.bridge.listen?.('__host__', 'clipboard-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const text = typeof parsed['text'] === 'string' ? parsed['text'] : '';
+      this._clipboardText.set(text);
+      for (const handler of Array.from(this.clipboardListeners)) {
+        handler(text);
+      }
+    });
+    this.bridge.listen?.('__host__', 'menu-action', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const actionId = typeof parsed['actionId'] === 'string' ? parsed['actionId'] : '';
+      if (!actionId) return;
+      this.triggerMenuAction(actionId);
+      for (const handler of Array.from(this.menuActionListeners)) {
+        handler(actionId);
+      }
+    });
+    this.bridge.listen?.('__host__', 'tray-action', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const actionId = typeof parsed['actionId'] === 'string' ? parsed['actionId'] : '';
+      if (!actionId) return;
+      this.triggerMenuAction(actionId);
+      for (const handler of Array.from(this.trayActionListeners)) {
+        handler(actionId);
+      }
+    });
+    this.bridge.listen?.('win', 'display-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const scaleFactor = Number(parsed['scaleFactor'] ?? this._displayScaleFactor()) || 1;
+      const current = this._windowGeometry();
+      const event: NativeDisplayEvent = {
+        scaleFactor,
+        width: Number(parsed['width'] ?? current.width),
+        height: Number(parsed['height'] ?? current.height),
+      };
+      this._displayScaleFactor.set(scaleFactor);
+      for (const handler of Array.from(this.displayListeners)) {
+        handler(event);
+      }
+    });
+  }
+
+  onThemeChange(handler: (theme: NativeThemeMode) => void, destroyRef?: DestroyRef): () => void {
+    this.themeListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.themeListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onClipboardChange(handler: (text: string) => void, destroyRef?: DestroyRef): () => void {
+    if (this.clipboardListeners.size === 0) {
+      this.bridge.watchClipboard?.(true);
+    }
+    this.clipboardListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.clipboardListeners.delete(handler);
+      if (this.clipboardListeners.size === 0) {
+        this.bridge.watchClipboard?.(false);
+      }
+    }, destroyRef);
+  }
+
+  onDisplayChange(
+    handler: (event: NativeDisplayEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    this.displayListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.displayListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onMenuAction(handler: (actionId: string) => void, destroyRef?: DestroyRef): () => void {
+    this.menuActionListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.menuActionListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onTrayAction(handler: (actionId: string) => void, destroyRef?: DestroyRef): () => void {
+    this.trayActionListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.trayActionListeners.delete(handler);
+    }, destroyRef);
   }
 
   setTheme(mode: NativeThemeMode): void {
     this.bridge.setSystemTheme(mode);
-    this.theme.set(mode);
+    this._theme.set(mode);
   }
 
   toggleTheme(): NativeThemeMode {
-    const next: NativeThemeMode = this.theme() === 'dark' ? 'light' : 'dark';
+    const next: NativeThemeMode = this._theme() === 'dark' ? 'light' : 'dark';
     this.setTheme(next);
     return next;
   }
@@ -149,6 +246,7 @@ export class NativeDesktopService {
 
   setClipboardText(text: string): void {
     this.bridge.setClipboard(text);
+    this._clipboardText.set(text);
   }
 
   notify(title: string, body: string, icon?: string): void {
@@ -186,16 +284,16 @@ export class NativeDesktopService {
     } catch {
       // Keep current bridge geometry when XDG storage is unavailable or invalid
     }
-    this.windowGeometry.set(geometry);
+    this._windowGeometry.set(geometry);
     return geometry;
   }
 
   saveWindowGeometry(patch: Partial<NativeWindowGeometry>): NativeWindowGeometry {
     const next = this.bridge.setWindowGeometry?.(patch) ?? {
-      ...this.windowGeometry(),
+      ...this._windowGeometry(),
       ...patch,
     };
-    this.windowGeometry.set(next);
+    this._windowGeometry.set(next);
     try {
       const statePath = this.bridge.fsResolvePath('config', WINDOW_STATE_FILE);
       this.bridge.fsWriteText(statePath, JSON.stringify(next));
@@ -218,7 +316,7 @@ export class NativeDesktopService {
     const updated =
       this.bridge.setAppMenu?.(items) ??
       items.map((item) => ({ ...item, enabled: item.enabled !== false }));
-    this.appMenu.set(updated);
+    this._appMenu.set(updated);
     if (options?.registerShortcuts) {
       for (const item of updated) {
         if (item.accelerator?.trim() && item.enabled !== false) {
@@ -230,7 +328,7 @@ export class NativeDesktopService {
   }
 
   triggerMenuAction(actionId: string): boolean {
-    const menuItem = this.appMenu().find((item) => item.id === actionId);
+    const menuItem = this._appMenu().find((item) => item.id === actionId);
     if (menuItem?.enabled === false) {
       return false;
     }
@@ -244,10 +342,10 @@ export class NativeDesktopService {
 
   setTray(patch: Partial<NativeTrayState>): NativeTrayState {
     const next = this.bridge.setTrayState?.(patch) ?? {
-      ...this.trayState(),
+      ...this._trayState(),
       ...patch,
     };
-    this.trayState.set(next);
+    this._trayState.set(next);
     return next;
   }
 
@@ -260,18 +358,18 @@ export class NativeDesktopService {
       this.actionHandlers.set(actionId, handler);
     }
     const next = this.bridge.registerShortcut?.(accelerator, actionId) ?? [
-      ...this.shortcuts().filter((item) => item.accelerator !== accelerator.trim()),
+      ...this._shortcuts().filter((item) => item.accelerator !== accelerator.trim()),
       { accelerator: accelerator.trim(), actionId: actionId.trim() },
     ];
-    this.shortcuts.set(next);
+    this._shortcuts.set(next);
     return next;
   }
 
   unregisterShortcut(accelerator: string): readonly NativeShortcutBinding[] {
     const next =
       this.bridge.unregisterShortcut?.(accelerator) ??
-      this.shortcuts().filter((item) => item.accelerator !== accelerator.trim());
-    this.shortcuts.set(next);
+      this._shortcuts().filter((item) => item.accelerator !== accelerator.trim());
+    this._shortcuts.set(next);
     return next;
   }
 
@@ -286,29 +384,14 @@ export class NativeDesktopService {
     destroyRef?: DestroyRef,
   ): () => void {
     this.registerShortcut(accelerator, actionId, handler);
-    let disposed = false;
-    const dispose = () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
+    return bindDestroyRefCleanup(() => {
       this.unregisterShortcut(accelerator);
-    };
-    let resolvedDestroyRef = destroyRef ?? null;
-    if (!resolvedDestroyRef) {
-      try {
-        resolvedDestroyRef = inject(DestroyRef, { optional: true });
-      } catch {
-        resolvedDestroyRef = null;
-      }
-    }
-    resolvedDestroyRef?.onDestroy(dispose);
-    return dispose;
+    }, destroyRef);
   }
 
   triggerShortcut(accelerator: string): boolean {
     const normalized = accelerator.trim().toLowerCase();
-    const binding = this.shortcuts().find(
+    const binding = this._shortcuts().find(
       (item) => item.accelerator.trim().toLowerCase() === normalized,
     );
     if (!binding) {
@@ -322,37 +405,50 @@ export class NativeDesktopService {
     return true;
   }
 
-  onWindowResize(handler: (event: NativeResizeEvent) => void, windowNodeId = 'win'): () => void {
-    return this.bridge.listen(windowNodeId, 'resize', (raw) => {
+  onWindowResize(
+    handler: (event: NativeResizeEvent) => void,
+    windowNodeId = 'win',
+    destroyRef?: DestroyRef,
+  ): () => void {
+    const unlisten = this.bridge.listen(windowNodeId, 'resize', (raw) => {
       const parsed = parseBridgePayloadObject(raw);
-      const current = this.windowGeometry();
+      const current = this._windowGeometry();
       const event: NativeResizeEvent = {
         width: Number(parsed['width'] ?? current.width),
         height: Number(parsed['height'] ?? current.height),
         maximized: Boolean(parsed['maximized'] ?? current.maximized),
       };
-      this.windowGeometry.set({ ...current, ...event });
+      this._windowGeometry.set({ ...current, ...event });
       handler(event);
     });
+    return bindDestroyRefCleanup(unlisten, destroyRef);
   }
 
-  onWindowFocusChange(handler: (focused: boolean) => void, windowNodeId = 'win'): () => void {
+  onWindowFocusChange(
+    handler: (focused: boolean) => void,
+    windowNodeId = 'win',
+    destroyRef?: DestroyRef,
+  ): () => void {
     const unFocus = this.bridge.listen(windowNodeId, 'focus', () => {
-      this.windowFocused.set(true);
+      this._windowFocused.set(true);
       handler(true);
     });
     const unBlur = this.bridge.listen(windowNodeId, 'blur', () => {
-      this.windowFocused.set(false);
+      this._windowFocused.set(false);
       handler(false);
     });
-    return () => {
+    return bindDestroyRefCleanup(() => {
       unFocus();
       unBlur();
-    };
+    }, destroyRef);
   }
 
-  onScroll(scrollNodeId: string, handler: (event: NativeScrollEvent) => void): () => void {
-    return this.bridge.listen(scrollNodeId, 'scroll', (raw) => {
+  onScroll(
+    scrollNodeId: string,
+    handler: (event: NativeScrollEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    const unlisten = this.bridge.listen(scrollNodeId, 'scroll', (raw) => {
       const parsed = parseBridgePayloadObject(raw);
       handler({
         scrollTop: Number(parsed['scrollTop'] ?? 0),
@@ -363,12 +459,14 @@ export class NativeDesktopService {
         progress: Number(parsed['progress'] ?? 0),
       });
     });
+    return bindDestroyRefCleanup(unlisten, destroyRef);
   }
 
-  onScrollBottom(scrollNodeId: string, handler: () => void): () => void {
-    return this.bridge.listen(scrollNodeId, 'scroll-bottom', () => {
+  onScrollBottom(scrollNodeId: string, handler: () => void, destroyRef?: DestroyRef): () => void {
+    const unlisten = this.bridge.listen(scrollNodeId, 'scroll-bottom', () => {
       handler();
     });
+    return bindDestroyRefCleanup(unlisten, destroyRef);
   }
 
   setPreventClose(prevent: boolean, windowNodeId = 'win'): void {
@@ -381,7 +479,7 @@ export class NativeDesktopService {
 
   onWindowCloseRequest(
     handler: (event: NativeCloseRequestEvent) => void,
-    options?: { preventClose?: boolean; windowNodeId?: string },
+    options?: { preventClose?: boolean; windowNodeId?: string; destroyRef?: DestroyRef },
   ): () => void {
     const windowNodeId = options?.windowNodeId ?? 'win';
     if (options?.preventClose !== undefined) {
@@ -396,18 +494,13 @@ export class NativeDesktopService {
       const parsed = parseBridgePayloadObject(raw);
       handler({ preventable: Boolean(parsed['preventable']) });
     });
-    return () => {
+    return bindDestroyRefCleanup(() => {
       if (options?.preventClose) {
         this.setPreventClose(false, windowNodeId);
       }
       unlisten();
-    };
+    }, options?.destroyRef);
   }
-}
-
-export interface ProvideNativeDesktopOptions {
-  /** Automatically restore window geometry at startup and save it on `beforeunload`. */
-  persistWindowGeometry?: boolean;
 }
 
 export function provideNativeDesktop(options?: ProvideNativeDesktopOptions): EnvironmentProviders {

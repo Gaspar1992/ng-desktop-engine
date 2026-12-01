@@ -5,6 +5,12 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+- **GtkGrid reflow & virtual scroll (`PR #59`):** fix `GtkGrid` dynamic child reflow (`sync_grid_children` with `g_object_ref`/`g_object_unref`), emit `clientWidth` in `scroll_metrics_json`, and queue `pendingLoadMore` in `PokedexService`.
+- **CI actions & devDependencies (`PR #70`):** consolidate Dependabot devDependency updates and upgrade `docs-pages.yml` and `docker-e2e.yml` actions.
+- **Desktop Workbench (`v0.8.0`, `PR #71`):** add `examples/workbench-app` (`ng-desktop-workbench`) exercising multi-window, modal `<ng-dialog>` close guards, drag-and-drop + kernel FS watcher, 10k variable-height `<ng-virtual-list>`, `NativeComputeService` fuzzy search, `<ng-popover>`, `<ng-stack>`, range/select/password widgets, and Vitest specs.
+- **Workbench native bundling & Rust E2E (`PR #72`):** support `--project`/`--config` in `dev-server.mjs`, add `workbench:build:native` and `workbench:dev`, and add `tests/test_workbench_e2e.rs` across Linux, Windows, macOS, and Docker E2E CI.
+- **Rust core modularization (`PR #73`):** extract `ng_native_bootstrap.js` via `include_str!` and split `host_bridge` and `linux_gtk` into focused `<700` LOC submodules alongside `v0.8.0` docs/roadmap sync.
+
 ## [0.7.1] - 2026-11-26
 
 ### Developer Experience, JSON Schemas & Angular 22 Signal Directives (`v0.7.1`)

@@ -1,0 +1,434 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::desktop::fs_watcher::XdgDirKind;
+use crate::desktop::http_codec::{
+    escape_json, extract_json_bool, extract_json_raw_value, extract_json_string,
+    extract_json_string_array, extract_json_u64,
+};
+use crate::desktop::http_native::NativeHttpEngine;
+use crate::desktop::sqlite_sys::{NativeSqliteDatabase, SqlParam, parse_json_params};
+
+use super::super::server_worker::is_local_api_url;
+use super::HostBridge;
+
+impl HostBridge {
+    pub(super) fn handle_server_resolve(&self, req_json: &str) -> String {
+        let Some(request_id) = extract_json_u64(req_json, "requestId") else {
+            return Self::err_json("Missing requestId for serverResolve");
+        };
+        let Some(response_json) = extract_json_raw_value(req_json, "response") else {
+            return Self::err_json("Missing response payload for serverResolve");
+        };
+        let Ok(guard) = self.server_resolve.lock() else {
+            return Self::err_json("Server resolve lock poisoned");
+        };
+        let Some(slot) = guard.as_ref() else {
+            return Self::err_json("No server resolve slot attached");
+        };
+        if let Ok(mut pending) = slot.0.lock() {
+            *pending = Some((request_id, response_json));
+            slot.1.notify_one();
+        }
+        String::from(r#"{"ok":true}"#)
+    }
+
+    pub(super) fn handle_http_sync(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.network) {
+            return String::from(
+                r#"{"status":403,"statusText":"Forbidden","body":"Permission denied: network","headers":{},"transport":"host-denied","callKind":"json","cached":false}"#,
+            );
+        }
+        let payload =
+            extract_json_raw_value(req_json, "request").unwrap_or_else(|| req_json.to_string());
+        NativeHttpEngine::execute_bridge_detached(&self.http_engine, &payload)
+    }
+
+    pub(super) fn handle_http_async(&self, req_json: &str) -> String {
+        let Some(callback_id) = extract_json_u64(req_json, "callbackId") else {
+            return Self::err_json("Missing callbackId for httpAsync");
+        };
+        let payload =
+            extract_json_raw_value(req_json, "request").unwrap_or_else(|| req_json.to_string());
+        let target_url = extract_json_string(&payload, "url")
+            .or_else(|| extract_json_string(req_json, "url"))
+            .unwrap_or_default();
+
+        if is_local_api_url(&target_url)
+            && let Ok(guard) = self.server_worker.lock()
+            && let Some(worker) = guard.as_ref().cloned()
+        {
+            drop(guard);
+            if let Err(err) =
+                worker.dispatch_async(payload, callback_id, Arc::clone(&self.async_completions))
+            {
+                return Self::err_json(&err);
+            }
+            return String::from(r#"{"ok":true,"queued":true,"localServer":true}"#);
+        }
+
+        if !self.has_permission(self.permissions.network) {
+            Self::push_completion(
+                &self.async_completions,
+                callback_id,
+                r#"{"status":403,"statusText":"Forbidden","body":"Permission denied: network","headers":{},"transport":"host-denied","callKind":"json","cached":false}"#.to_string(),
+            );
+            return String::from(r#"{"ok":true,"queued":true,"denied":true}"#);
+        }
+
+        let engine = Arc::clone(&self.http_engine);
+        let completions = Arc::clone(&self.async_completions);
+        self.io_pool.submit(move || {
+            let result_json = NativeHttpEngine::execute_bridge_detached(&engine, &payload);
+            Self::push_completion(&completions, callback_id, result_json);
+        });
+        String::from(r#"{"ok":true,"queued":true}"#)
+    }
+
+    pub(super) fn handle_http_batch_async(&self, req_json: &str) -> String {
+        let Some(callback_id) = extract_json_u64(req_json, "callbackId") else {
+            return Self::err_json("Missing callbackId for httpBatchAsync");
+        };
+        if !self.has_permission(self.permissions.network) {
+            Self::push_completion(
+                &self.async_completions,
+                callback_id,
+                r#"[{"status":403,"statusText":"Forbidden","body":"Permission denied: network","headers":{},"transport":"host-denied","callKind":"json","cached":false}]"#.to_string(),
+            );
+            return String::from(r#"{"ok":true,"queued":true,"denied":true}"#);
+        }
+
+        let Some(requests_json) = extract_json_raw_value(req_json, "requests") else {
+            return Self::err_json("Missing requests array for httpBatchAsync");
+        };
+        let engine = Arc::clone(&self.http_engine);
+        let completions = Arc::clone(&self.async_completions);
+        self.io_pool.submit(move || {
+            let result_json = NativeHttpEngine::execute_bridge_detached(&engine, &requests_json);
+            Self::push_completion(&completions, callback_id, result_json);
+        });
+        String::from(r#"{"ok":true,"queued":true}"#)
+    }
+
+    pub(super) fn handle_download_image_async(&self, req_json: &str) -> String {
+        let callback_id = extract_json_u64(req_json, "callbackId");
+        if !self.has_permission(self.permissions.network) {
+            if let Some(cb) = callback_id {
+                Self::push_completion(
+                    &self.async_completions,
+                    cb,
+                    String::from(r#"{"ok":false,"path":"","error":"Permission denied: network"}"#),
+                );
+                return String::from(
+                    r#"{"ok":false,"cached":false,"queued":true,"denied":true,"error":"Permission denied: network"}"#,
+                );
+            }
+            return String::from(
+                r#"{"ok":false,"cached":false,"denied":true,"error":"Permission denied: network"}"#,
+            );
+        }
+
+        let url = extract_json_string(req_json, "url")
+            .or_else(|| extract_json_string(req_json, "src"))
+            .unwrap_or_default();
+        let trimmed = url.trim();
+        if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+            return String::from(
+                r#"{"ok":false,"cached":false,"path":"","error":"Blocked unsafe image URL scheme"}"#,
+            );
+        }
+
+        let width = extract_json_u64(req_json, "width").and_then(|v| u32::try_from(v).ok());
+        let resolved = self
+            .system_env
+            .lock()
+            .map_or_else(|_| url.clone(), |env| env.resolve_image_asset(&url, width));
+        let clean_path = resolved.split('?').next().unwrap_or(&resolved).to_string();
+        let dest = PathBuf::from(&clean_path);
+        if fs::metadata(&dest).is_ok_and(|meta| meta.len() > 0) {
+            return format!(
+                r#"{{"ok":true,"cached":true,"path":"{}"}}"#,
+                escape_json(&clean_path)
+            );
+        }
+
+        let Some(callback_id) = callback_id else {
+            return format!(
+                r#"{{"ok":false,"cached":false,"path":"{}","error":"Missing callbackId"}}"#,
+                escape_json(&clean_path)
+            );
+        };
+
+        let (max_conn, timeout_ms) = self.http_engine.lock().map_or((24_u16, 15_000_u32), |eng| {
+            let cfg = eng.config();
+            (cfg.max_parallel_connections, cfg.timeout_ms)
+        });
+        let completions = Arc::clone(&self.async_completions);
+        self.io_pool.submit(move || {
+            let trimmed = url.trim();
+            let downloaded = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+                let pairs = [(trimmed.to_string(), dest)];
+                NativeHttpEngine::download_files_parallel_with(max_conn, timeout_ms, &pairs)
+                    .into_iter()
+                    .next()
+                    .unwrap_or(false)
+            } else {
+                false
+            };
+            let payload = if downloaded {
+                format!(r#"{{"ok":true,"path":"{}"}}"#, escape_json(&clean_path))
+            } else {
+                format!(
+                    r#"{{"ok":false,"path":"{}","error":"Image download failed"}}"#,
+                    escape_json(&clean_path)
+                )
+            };
+            Self::push_completion(&completions, callback_id, payload);
+        });
+        String::from(r#"{"ok":true,"cached":false,"queued":true}"#)
+    }
+
+    fn parse_sqlite_params(req_json: &str) -> Result<Vec<SqlParam>, String> {
+        extract_json_raw_value(req_json, "params")
+            .map_or_else(|| Ok(Vec::new()), |raw| parse_json_params(&raw))
+    }
+
+    pub(super) fn handle_sqlite(&self, action: &str, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.sqlite) {
+            return Self::err_json("Permission denied: sqlite");
+        }
+        match action {
+            "sqliteExecute" => {
+                let sql = extract_json_string(req_json, "sql").unwrap_or_default();
+                let params = match Self::parse_sqlite_params(req_json) {
+                    Ok(p) => p,
+                    Err(e) => return Self::err_json(&e),
+                };
+                let Ok(mut db) = self.sqlite.lock() else {
+                    return Self::err_json("SQLite mutex poisoned");
+                };
+                match db.execute_params(&sql, &params) {
+                    Ok(()) => String::from(r#"{"ok":true}"#),
+                    Err(e) => Self::err_json(&e),
+                }
+            }
+            "sqliteQuery" => {
+                let sql = extract_json_string(req_json, "sql").unwrap_or_default();
+                let params = match Self::parse_sqlite_params(req_json) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        return format!(
+                            r#"{{"ok":false,"rows":[],"error":"{}"}}"#,
+                            escape_json(&e)
+                        );
+                    }
+                };
+                let Ok(db) = self.sqlite.lock() else {
+                    return String::from(
+                        r#"{"ok":false,"rows":[],"error":"SQLite mutex poisoned"}"#,
+                    );
+                };
+                match db.query_json_params(&sql, &params) {
+                    Ok(rows_json) => format!(r#"{{"ok":true,"rows":{rows_json}}}"#),
+                    Err(e) => {
+                        format!(r#"{{"ok":false,"rows":[],"error":"{}"}}"#, escape_json(&e))
+                    }
+                }
+            }
+            "sqliteOpen" => self.handle_sqlite_open(req_json),
+            _ => Self::err_json("Unsupported sqlite action"),
+        }
+    }
+
+    pub(super) fn handle_sqlite_open(&self, req_json: &str) -> String {
+        let rel_or_mem = extract_json_string(req_json, "path").unwrap_or_default();
+        if rel_or_mem.trim() == ":memory:" {
+            let Ok(mut db) = self.sqlite.lock() else {
+                return Self::err_json("SQLite mutex poisoned");
+            };
+            *db = NativeSqliteDatabase::new_in_memory();
+            return String::from(r#"{"ok":true,"path":":memory:"}"#);
+        }
+        if !self.has_permission(self.permissions.filesystem_xdg) {
+            return Self::err_json("Permission denied: filesystem_xdg");
+        }
+        let resolved = {
+            let Ok(fs_mgr) = self.fs_manager.lock() else {
+                return Self::err_json("Filesystem mutex poisoned");
+            };
+            match fs_mgr.resolve_xdg_path(XdgDirKind::Data, &rel_or_mem) {
+                Ok(p) => p,
+                Err(e) => return Self::err_json(&e),
+            }
+        };
+        if let Some(parent) = resolved.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let resolved_str = resolved.to_string_lossy().into_owned();
+        let opened = NativeSqliteDatabase::open_path(&resolved_str);
+        if let Some(err) = opened.open_error() {
+            return Self::err_json(err);
+        }
+        let Ok(mut db) = self.sqlite.lock() else {
+            return Self::err_json("SQLite mutex poisoned");
+        };
+        *db = opened;
+        format!(r#"{{"ok":true,"path":"{}"}}"#, escape_json(&resolved_str))
+    }
+
+    pub(super) fn handle_filesystem(&self, action: &str, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.filesystem_xdg) {
+            return Self::err_json("Permission denied: filesystem_xdg");
+        }
+        let Ok(mut fs_mgr) = self.fs_manager.lock() else {
+            return Self::err_json("Filesystem mutex poisoned");
+        };
+        match action {
+            "fsResolvePath" => {
+                let kind_raw =
+                    extract_json_string(req_json, "kind").unwrap_or_else(|| String::from("config"));
+                let rel_path = extract_json_string(req_json, "relPath").unwrap_or_default();
+                let kind = XdgDirKind::from_str_lossy(&kind_raw);
+                match fs_mgr.resolve_xdg_path(kind, &rel_path) {
+                    Ok(path) => format!(
+                        r#"{{"ok":true,"path":"{}"}}"#,
+                        escape_json(&path.to_string_lossy())
+                    ),
+                    Err(e) => Self::err_json(&e),
+                }
+            }
+            "fsReadText" => {
+                let path = extract_json_string(req_json, "path").unwrap_or_default();
+                if Self::has_parent_dir(&path) {
+                    return Self::err_json("Path traversal '..' is not allowed");
+                }
+                let candidate = Path::new(&path);
+                if !fs_mgr.is_within_xdg_sandbox(candidate) {
+                    return Self::err_json("Permission denied: path is outside XDG sandbox");
+                }
+                match fs_mgr.read_text(candidate) {
+                    Ok(content) => {
+                        format!(r#"{{"ok":true,"content":"{}"}}"#, escape_json(&content))
+                    }
+                    Err(e) => format!(
+                        r#"{{"ok":false,"content":null,"error":"{}"}}"#,
+                        escape_json(&e)
+                    ),
+                }
+            }
+            "fsWriteText" => {
+                let path = extract_json_string(req_json, "path").unwrap_or_default();
+                if Self::has_parent_dir(&path) {
+                    return Self::err_json("Path traversal '..' is not allowed");
+                }
+                let candidate = Path::new(&path);
+                if !fs_mgr.is_within_xdg_sandbox(candidate) {
+                    return Self::err_json("Permission denied: path is outside XDG sandbox");
+                }
+                let content = extract_json_string(req_json, "content").unwrap_or_default();
+                match fs_mgr.write_text_atomic(candidate, &content) {
+                    Ok(()) => String::from(r#"{"ok":true}"#),
+                    Err(e) => Self::err_json(&e),
+                }
+            }
+            "fsWatchFile" => {
+                let path = extract_json_string(req_json, "path").unwrap_or_default();
+                if Self::has_parent_dir(&path) {
+                    return Self::err_json("Path traversal '..' is not allowed");
+                }
+                let candidate = Path::new(&path);
+                if !fs_mgr.is_within_xdg_sandbox(candidate) {
+                    return Self::err_json("Permission denied: path is outside XDG sandbox");
+                }
+                match fs_mgr.watch_file(candidate) {
+                    Ok(()) => String::from(r#"{"ok":true}"#),
+                    Err(e) => Self::err_json(&e),
+                }
+            }
+            "fsPollChangedFiles" => {
+                let changed = fs_mgr.poll_changed_paths();
+                let encoded: Vec<String> = changed
+                    .iter()
+                    .map(|p| format!(r#""{}""#, escape_json(&p.to_string_lossy())))
+                    .collect();
+                format!(r#"{{"ok":true,"paths":[{}]}}"#, encoded.join(","))
+            }
+            _ => Self::err_json("Unsupported filesystem action"),
+        }
+    }
+
+    /// Drains kernel-detected filesystem change paths for the runtime push loop.
+    #[must_use]
+    pub fn poll_fs_changed_paths(&self) -> Vec<String> {
+        if !self.has_permission(self.permissions.filesystem_xdg) {
+            return Vec::new();
+        }
+        let Ok(mut fs_mgr) = self.fs_manager.lock() else {
+            return Vec::new();
+        };
+        fs_mgr
+            .poll_changed_paths()
+            .into_iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    pub(super) fn handle_compute(&self, action: &str, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.compute_threads) {
+            return Self::err_json("Permission denied: compute_threads");
+        }
+        match action {
+            "computeFuzzyFilter" => {
+                let items = extract_json_string_array(req_json, "items");
+                let query = extract_json_string(req_json, "query").unwrap_or_default();
+                let limit = extract_json_u64(req_json, "limit")
+                    .and_then(|v| usize::try_from(v).ok())
+                    .unwrap_or(50);
+                let matches = self.compute.fuzzy_filter_json(&items, &query, limit);
+                format!(r#"{{"ok":true,"matches":{matches}}}"#)
+            }
+            "computeHash" => {
+                let input = extract_json_string(req_json, "input").unwrap_or_default();
+                let hash = self.compute.fnv1a_hex(&input);
+                format!(r#"{{"ok":true,"hash":"{hash}"}}"#)
+            }
+            _ => Self::err_json("Unsupported compute action"),
+        }
+    }
+
+    pub(super) fn handle_system_env(&self, req_json: &str) -> String {
+        let Ok(mut env) = self.system_env.lock() else {
+            return Self::err_json("SystemEnv mutex poisoned");
+        };
+        if let Some(online) = extract_json_bool(req_json, "online") {
+            let metered = extract_json_bool(req_json, "metered").unwrap_or(false);
+            env.set_network_status(online, metered);
+        } else if extract_json_bool(req_json, "refresh").unwrap_or(false) {
+            env.refresh_network();
+        }
+        let resolved_field = extract_json_string(req_json, "src").map_or_else(String::new, |src| {
+            let width = extract_json_u64(req_json, "width").and_then(|v| u32::try_from(v).ok());
+            let resolved = env.resolve_image_asset(&src, width);
+            format!(r#","resolvedImage":"{}""#, escape_json(&resolved))
+        });
+        format!(
+            r#"{{"ok":true,"appId":"{}","online":{},"metered":{},"connectivity":"{}","locale":"{}","timezone":"{}","cacheDir":"{}"{resolved_field}}}"#,
+            escape_json(&self.app_id),
+            env.is_online(),
+            env.is_metered(),
+            env.connectivity(),
+            escape_json(env.locale()),
+            escape_json(env.timezone()),
+            escape_json(&env.cache_dir().to_string_lossy()),
+        )
+    }
+
+    pub(super) fn handle_log_error(&self, req_json: &str) -> String {
+        let message = extract_json_string(req_json, "message").unwrap_or_default();
+        if let Ok(mut env) = self.system_env.lock() {
+            env.log_error(&message);
+        }
+        String::from(r#"{"ok":true}"#)
+    }
+}

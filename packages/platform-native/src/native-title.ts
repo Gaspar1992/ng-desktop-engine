@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { ensureNgNativeBridge } from './bridge';
-import { NativeRendererFactory2 } from './native-renderer';
+import { NativeRendererFactory2 } from './native-renderer-factory';
 
 function injectOptionalRendererFactory(): NativeRendererFactory2 | null {
   try {

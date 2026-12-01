@@ -487,7 +487,11 @@ function applyRuntimeGridColumns(rule: ParsedStyleRule, val: string): void {
 
 function applyRuntimeLayoutDeclaration(rule: ParsedStyleRule, prop: string, val: string): void {
   const lower = val.trim().toLowerCase();
-  if (prop === 'flex-direction') {
+  if (prop === 'display') {
+    if (lower === 'flex' || lower === 'inline-flex') {
+      rule.orientation ??= 'horizontal';
+    }
+  } else if (prop === 'flex-direction') {
     if (lower.startsWith('row')) rule.orientation = 'horizontal';
     else if (lower.startsWith('column')) rule.orientation = 'vertical';
   } else if (prop === 'flex-wrap' && lower.startsWith('wrap')) {

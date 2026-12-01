@@ -1,7 +1,7 @@
 import { ViewportScroller } from '@angular/common';
 import { EnvironmentProviders, inject, Injectable, makeEnvironmentProviders } from '@angular/core';
 import { ensureNgNativeBridge } from './bridge';
-import { NativeRendererFactory2 } from './native-renderer';
+import { NativeRendererFactory2 } from './native-renderer-factory';
 
 function injectOptionalRendererFactory(): NativeRendererFactory2 | null {
   try {

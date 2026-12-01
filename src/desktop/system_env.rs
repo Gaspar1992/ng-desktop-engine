@@ -361,6 +361,18 @@ impl NativeSystemEnv {
         }
     }
 
+    /// Probes the OS network monitor and returns `Some((online, metered))` only when state changed.
+    pub fn probe_live_network_status(&mut self) -> Option<(bool, bool)> {
+        let (online, metered) = probe_os_network_monitor()?;
+        if online != self.online || metered != self.metered {
+            self.online = online;
+            self.metered = metered;
+            Some((online, metered))
+        } else {
+            None
+        }
+    }
+
     pub const fn set_network_status(&mut self, online: bool, metered: bool) {
         self.online = online;
         self.metered = metered;

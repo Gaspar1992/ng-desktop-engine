@@ -13,7 +13,7 @@
       <button id="btn_prefs_tab" type="button" (click)="wb.setTab('preferences')">
         Preferences
       </button>
-      <button type="button" (click)="wb.toggleInspector()">
+      <button id="btn_inspector_toggle" type="button" (click)="wb.toggleInspector()">
         {{ wb.inspectorOpen() ? 'Hide Inspector' : 'Inspector' }}
       </button>
     </div>
@@ -31,8 +31,17 @@
         <button type="button" (click)="wb.pollWatchedFiles()">Refresh Watchers</button>
       </div>
 
-      <ng-button label="Quick Actions" (click)="wb.togglePopover()"></ng-button>
-      <ng-popover [open]="wb.popoverOpen()" placement="bottom" [autohide]="true">
+      <ng-button
+        id="btn_quick_actions"
+        label="Quick Actions"
+        (click)="wb.togglePopover()"
+      ></ng-button>
+      <ng-popover
+        anchor="btn_quick_actions"
+        [open]="wb.popoverOpen()"
+        placement="bottom"
+        [autohide]="true"
+      >
         <ng-box orientation="vertical" [spacing]="6">
           <ng-button label="Format Document" (click)="wb.formatActiveDocument()"></ng-button>
           <ng-button label="Save (Ctrl+S)" (click)="wb.saveActiveFile()"></ng-button>
@@ -40,8 +49,14 @@
         </ng-box>
       </ng-popover>
 
+      <div class="wb-toolbar">
+        <button id="btn_new_file" type="button" (click)="wb.createNewFile()">New</button>
+        <button id="btn_open_file" type="button" (click)="wb.openFileFromDialog()">Open...</button>
+      </div>
+
       @for (file of wb.files(); track file.id) {
       <button
+        [attr.id]="'wb_file_' + file.id"
         type="button"
         class="wb-file-item"
         [class.is-active]="file.id === wb.activeFile().id"
@@ -56,28 +71,35 @@
       <ng-box id="editor" orientation="vertical" [spacing]="10" [hexpand]="true" [vexpand]="true">
         <div class="wb-toolbar">
           <input
+            id="wb_path_input"
+            class="wb-flex-grow"
             type="text"
             [value]="wb.activeFile().path"
             readonly
             aria-label="Active file path"
           />
           <button type="button" (click)="wb.saveActiveFile()">Save</button>
+          <button id="btn_save_as" type="button" (click)="wb.saveActiveFileAs()">Save As...</button>
           <button type="button" (click)="wb.discardActiveChanges()">Discard</button>
         </div>
 
-        <ng-text-view
-          id="editor_view"
-          [text]="wb.activeFile().content"
-          [monospace]="true"
-          [hexpand]="true"
-          [vexpand]="true"
-          (input)="onEditorInput($event)"
-        ></ng-text-view>
+        <ng-scroll [hexpand]="true" [vexpand]="true">
+          <ng-text-view
+            id="editor_view"
+            [text]="wb.activeFile().content"
+            [monospace]="true"
+            [hexpand]="true"
+            [vexpand]="true"
+            (input)="onEditorInput($event)"
+          ></ng-text-view>
+        </ng-scroll>
       </ng-box>
 
       <ng-box id="logs" orientation="vertical" [spacing]="10" [hexpand]="true" [vexpand]="true">
         <div class="wb-toolbar">
           <input
+            id="wb_log_search"
+            class="wb-flex-grow"
             type="text"
             placeholder="Fuzzy filter 10,000 log rows..."
             [value]="wb.logQuery()"
@@ -185,8 +207,10 @@
   id="inspector_win"
   title="Workbench Inspector"
   [visible]="wb.inspectorOpen()"
+  [preventClose]="true"
   [width]="460"
   [height]="380"
+  (closeRequest)="wb.closeInspector()"
 >
   <ng-box orientation="vertical" [spacing]="8" [margin]="12">
     <ng-label [text]="'Active Hash: ' + wb.contentHash()"></ng-label>

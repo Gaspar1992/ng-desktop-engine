@@ -149,6 +149,158 @@ pub fn detect_os_theme() -> DesktopTheme {
     })
 }
 
+/// Probes the live desktop color scheme (including `AdwStyleManager:dark` on Linux).
+#[must_use]
+pub fn detect_live_os_theme() -> DesktopTheme {
+    if let Ok(val) = env::var("NG_DESKTOP_THEME")
+        && !val.trim().is_empty()
+    {
+        return detect_os_theme();
+    }
+
+    #[cfg(target_os = "linux")]
+    if (env::var_os("WAYLAND_DISPLAY").is_some() || env::var_os("DISPLAY").is_some())
+        && let Some(theme) = probe_linux_adwaita_dark()
+    {
+        return theme;
+    }
+
+    detect_os_theme()
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_adwaita_dark() -> Option<DesktopTheme> {
+    use std::ffi::{c_int, c_void};
+
+    type GtkIsInitializedFn = unsafe extern "C" fn() -> c_int;
+    type AdwDefaultFn = unsafe extern "C" fn() -> *mut c_void;
+    type AdwGetDarkFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+
+    unsafe {
+        let gtk = DynLib::open(c"libgtk-4.so.1")?;
+        let gtk_is_init: GtkIsInitializedFn = gtk.sym(c"gtk_is_initialized")?;
+        if gtk_is_init() == 0 {
+            return None;
+        }
+        let adw = DynLib::open(c"libadwaita-1.so.0")?;
+        let get_default: AdwDefaultFn = adw.sym(c"adw_style_manager_get_default")?;
+        let get_dark: AdwGetDarkFn = adw.sym(c"adw_style_manager_get_dark")?;
+        let mgr = get_default();
+        if mgr.is_null() {
+            return None;
+        }
+        Some(if get_dark(mgr) != 0 {
+            DesktopTheme::Dark
+        } else {
+            DesktopTheme::Light
+        })
+    }
+}
+
+/// Reads UTF-8 text from the active OS clipboard when a display session is available.
+#[must_use]
+pub fn read_os_clipboard() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let has_wayland = env::var_os("WAYLAND_DISPLAY").is_some();
+        let has_x11 = env::var_os("DISPLAY").is_some();
+        if !has_wayland && !has_x11 {
+            return None;
+        }
+        let candidates: &[(&str, &[&str])] = if has_wayland {
+            &[
+                ("wl-paste", &["--no-newline"]),
+                ("xclip", &["-selection", "clipboard", "-o"]),
+                ("xsel", &["--clipboard", "--output"]),
+            ]
+        } else {
+            &[
+                ("xclip", &["-selection", "clipboard", "-o"]),
+                ("xsel", &["--clipboard", "--output"]),
+            ]
+        };
+        for (bin, args) in candidates {
+            if let Ok(output) = std::process::Command::new(bin).args(*args).output()
+                && output.status.success()
+                && let Ok(text) = String::from_utf8(output.stdout)
+            {
+                return Some(text);
+            }
+        }
+        None
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("pbpaste")
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// Writes UTF-8 text to the active OS clipboard when a display session is available.
+#[must_use]
+pub fn write_os_clipboard(text: &str) -> bool {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let pipe_to = |bin: &str, args: &[&str]| -> bool {
+        let Ok(mut child) = Command::new(bin)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(text.as_bytes());
+        }
+        child.wait().is_ok_and(|status| status.success())
+    };
+
+    #[cfg(target_os = "linux")]
+    {
+        let has_wayland = env::var_os("WAYLAND_DISPLAY").is_some();
+        let has_x11 = env::var_os("DISPLAY").is_some();
+        if !has_wayland && !has_x11 {
+            return false;
+        }
+        let candidates: &[(&str, &[&str])] = if has_wayland {
+            &[
+                ("wl-copy", &[]),
+                ("xclip", &["-selection", "clipboard"]),
+                ("xsel", &["--clipboard", "--input"]),
+            ]
+        } else {
+            &[
+                ("xclip", &["-selection", "clipboard"]),
+                ("xsel", &["--clipboard", "--input"]),
+            ]
+        };
+        candidates.iter().any(|(bin, args)| pipe_to(bin, args))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        pipe_to("pbcopy", &[])
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (pipe_to, text);
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

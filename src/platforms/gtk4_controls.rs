@@ -4,6 +4,7 @@ use super::gtk4_callbacks::{
     on_gtk_context_menu_released, on_gtk_focus_enter, on_gtk_focus_leave, on_gtk_gesture_pressed,
     on_gtk_gesture_released, on_gtk_key_pressed, on_gtk_key_released, on_gtk_motion_enter,
     on_gtk_motion_leave, on_gtk_motion_move, on_gtk_wheel_scroll, on_gtk_window_close_request,
+    with_suppressed_programmatic_input,
 };
 use super::gtk4_sys::{
     Gtk4Sys, GtkClickCallback, GtkCloseRequestCallback, GtkEdgeReachedCallback,
@@ -30,10 +31,13 @@ impl Gtk4Sys {
     }
 
     pub fn set_entry_text(&self, entry: GtkHandle, text: &str) {
+        if self.get_entry_text(entry) == text {
+            return;
+        }
         if let Ok(c_str) = CString::new(text) {
-            unsafe {
+            with_suppressed_programmatic_input(|| unsafe {
                 (self.gtk_editable_set_text)(entry.0, c_str.as_ptr());
-            }
+            });
         }
     }
 
@@ -57,9 +61,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_switch_active(&self, sw: GtkHandle, active: bool) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_switch_set_active)(sw.0, i32::from(active));
-        }
+        });
     }
 
     pub fn get_switch_active(&self, sw: GtkHandle) -> bool {
@@ -75,9 +79,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_check_button_active(&self, chk: GtkHandle, active: bool) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_check_button_set_active)(chk.0, i32::from(active));
-        }
+        });
     }
 
     pub fn get_check_button_active(&self, chk: GtkHandle) -> bool {
@@ -85,9 +89,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_slider_value(&self, scale: GtkHandle, val: f64) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_range_set_value)(scale.0, val);
-        }
+        });
     }
 
     #[allow(clippy::cast_possible_truncation)]
@@ -114,9 +118,9 @@ impl Gtk4Sys {
     }
 
     pub fn set_drop_down_selected(&self, dd: GtkHandle, idx: u32) {
-        unsafe {
+        with_suppressed_programmatic_input(|| unsafe {
             (self.gtk_drop_down_set_selected)(dd.0, idx);
-        }
+        });
     }
 
     pub fn get_drop_down_selected(&self, dd: GtkHandle) -> i64 {
@@ -335,6 +339,12 @@ impl Gtk4Sys {
                 (self.gtk_widget_get_height)(widget.0),
             )
         }
+    }
+
+    #[must_use]
+    pub fn widget_scale_factor(&self, widget: GtkHandle) -> i32 {
+        self.gtk_widget_get_scale_factor
+            .map_or(1, |get_scale| unsafe { get_scale(widget.0).max(1) })
     }
 
     #[must_use]

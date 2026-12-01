@@ -335,6 +335,11 @@ function applyGridTemplateColumns(rule, value) {
 function applyLayoutDeclaration(rule, prop, value) {
   const lower = String(value).trim().toLowerCase();
   switch (prop) {
+    case 'display':
+      if (lower === 'flex' || lower === 'inline-flex') {
+        rule.orientation ??= 'horizontal';
+      }
+      break;
     case 'flex-direction':
       if (lower.startsWith('row')) rule.orientation = 'horizontal';
       else if (lower.startsWith('column')) rule.orientation = 'vertical';
