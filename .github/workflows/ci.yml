@@ -137,6 +137,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
+          pnpm run workbench:build:native
 
       - name: Run Angular & TypeScript unit tests (Vitest - ${{ matrix.label }})
         run: pnpm run test --watch=false

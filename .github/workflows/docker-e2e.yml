@@ -7,6 +7,7 @@ on:
       - 'tests/**'
       - 'packages/**'
       - 'examples/counter-app/**'
+      - 'examples/workbench-app/**'
       - 'docker/**'
       - 'scripts/test-containers.sh'
       - '.github/workflows/docker-e2e.yml'
