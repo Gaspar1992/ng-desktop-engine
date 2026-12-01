@@ -719,4 +719,79 @@ mod tests {
             assert_eq!(gtk.get_text_view_text(handle), "{\n  \"ok\": true\n}");
         }
     }
+
+    #[test]
+    fn popover_anchors_to_explicit_dom_id_and_entry_skips_redundant_writes() {
+        let mut backend = GtkLinuxBackend::new();
+        let box_id = NodeId {
+            index: 1,
+            generation: 0,
+        };
+        let btn_id = NodeId {
+            index: 2,
+            generation: 0,
+        };
+        let pop_id = NodeId {
+            index: 3,
+            generation: 0,
+        };
+        let entry_id = NodeId {
+            index: 4,
+            generation: 0,
+        };
+
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: box_id,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::CreateWidget {
+                id: btn_id,
+                tag: String::from("ng-button"),
+            },
+            RenderCommand::SetAttribute {
+                node: btn_id,
+                key: String::from("id"),
+                value: String::from("btn_quick_actions"),
+            },
+            RenderCommand::CreateWidget {
+                id: pop_id,
+                tag: String::from("ng-popover"),
+            },
+            RenderCommand::SetAttribute {
+                node: pop_id,
+                key: String::from("anchor"),
+                value: String::from("btn_quick_actions"),
+            },
+            RenderCommand::AppendChild {
+                parent: box_id,
+                child: btn_id,
+            },
+            RenderCommand::AppendChild {
+                parent: box_id,
+                child: pop_id,
+            },
+            RenderCommand::CreateWidget {
+                id: entry_id,
+                tag: String::from("ng-entry"),
+            },
+            RenderCommand::SetText {
+                id: entry_id,
+                text: String::from("workspace/workbench.json"),
+            },
+            RenderCommand::SetText {
+                id: entry_id,
+                text: String::from("workspace/workbench.json"),
+            },
+        ]);
+
+        assert_eq!(backend.popover_anchor(pop_id), Some("btn_quick_actions"));
+        assert_eq!(
+            backend.dom_id_to_node.get("btn_quick_actions"),
+            Some(&btn_id)
+        );
+        if let (Some(gtk), Some(handle)) = (&backend.gtk, backend.widgets[&entry_id].handle) {
+            assert_eq!(gtk.get_entry_text(handle), "workspace/workbench.json");
+        }
+    }
 }

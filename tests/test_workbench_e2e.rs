@@ -245,3 +245,56 @@ fn workbench_dirty_close_request_drop_and_10k_virtual_list_e2e() {
     client.quit();
     clean_xdg_app_data(&app_id);
 }
+
+#[test]
+fn workbench_popover_anchor_clean_switch_and_flex_toolbars_e2e() {
+    if !ensure_workbench_bundle_ready() {
+        return;
+    }
+    let app_id = format!("e2e-workbench-polish-{}", std::process::id());
+    clean_xdg_app_data(&app_id);
+
+    let mut client = spawn_workbench_harness(&app_id);
+    client.send_ok(r#"{"cmd":"wait_for","text":"README.md","timeoutMs":6000}"#);
+
+    // 1. Switch cleanly to workbench.json and verify prevent-close remains false (not falsely dirty)
+    client.send_ok(r#"{"cmd":"dispatch","target":"wb_file_config","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"wait_for","text":"Opened workbench.json","timeoutMs":4000}"#);
+    client.send_ok(r#"{"cmd":"tick","steps":4,"sleepMs":10}"#);
+
+    let snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    assert!(
+        snap.contains(r#""text":"NgDesktop Workbench — workbench.json""#),
+        "Expected clean window title without '*': {snap}"
+    );
+    assert!(
+        snap.contains(r#""prevent-close":"false""#),
+        "Expected prevent-close=false after clean file switch: {snap}"
+    );
+    assert!(
+        snap.contains(r#""anchor":"btn_quick_actions""#),
+        "Expected ng-popover anchored to btn_quick_actions: {snap}"
+    );
+    assert!(
+        snap.contains(r#""id":"wb_path_input""#) && snap.contains(r#""wb-flex-grow""#),
+        "Expected expanding wb_path_input with wb-flex-grow: {snap}"
+    );
+
+    // 2. Toggle Quick Actions popover open via btn_quick_actions
+    client.send_ok(r#"{"cmd":"dispatch","target":"btn_quick_actions","event":"clicked"}"#);
+    client.send_ok(r#"{"cmd":"tick","steps":3,"sleepMs":10}"#);
+    let pop_snap = client.send_ok(r#"{"cmd":"snapshot"}"#);
+    assert!(
+        pop_snap.contains(r#""open":"true""#),
+        "Expected ng-popover open=true after clicking btn_quick_actions: {pop_snap}"
+    );
+
+    let final_errs = client.eval_ok("JSON.stringify(__NG_NATIVE__.getSystemErrors())");
+    assert!(
+        final_errs.contains(r#""result":"[]""#),
+        "Final Angular runtime errors: {final_errs}"
+    );
+
+    client.quit();
+    clean_xdg_app_data(&app_id);
+}

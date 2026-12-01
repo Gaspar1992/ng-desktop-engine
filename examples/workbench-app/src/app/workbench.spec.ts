@@ -156,4 +156,30 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(desktop.triggerShortcut('Ctrl+Shift+L')).toBe(true);
     expect(wb.activeTab()).toBe('logs');
   });
+
+  it('switches documents without marking clean files dirty and wires popover anchor & flex inputs', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+
+    const wb = TestBed.inject(WorkbenchService);
+    expect(wb.dirty()).toBe(false);
+    expect(fixture.componentInstance.windowTitle()).toBe('NgDesktop Workbench — README.md');
+
+    wb.selectFile('config');
+    fixture.detectChanges();
+    expect(wb.activeFile().name).toBe('workbench.json');
+    expect(wb.dirty()).toBe(false);
+    expect(fixture.componentInstance.windowTitle()).toBe('NgDesktop Workbench — workbench.json');
+
+    wb.selectFile('readme');
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    expect(wb.activeFile().name).toBe('README.md');
+    expect(wb.dirty()).toBe(false);
+
+    const queue = ensureNgNativeBridge().__drainQueue();
+    expect(queue).toContain('anchor btn_quick_actions');
+    expect(queue).toContain('id btn_quick_actions');
+    expect(queue).toContain('wb-flex-grow');
+  });
 });
