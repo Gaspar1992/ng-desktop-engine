@@ -31,6 +31,8 @@ globalThis.__NG_NATIVE__ = (() => {
   let fsWatched = new Set();
   let fsChanged = new Set();
   let secretsStore = new Map();
+  let wakeLocks = new Set();
+  let nextWakeLockId = 1;
   let windowGeometry = { width: 1020, height: 720, x: null, y: null, maximized: false };
   let appMenuItems = [];
   let trayState = { visible: false, icon: '', tooltip: '', menuItems: [] };
@@ -380,6 +382,57 @@ globalThis.__NG_NATIVE__ = (() => {
         }
       }
       return { onBattery: false, batteryPercent: null, charging: false };
+    },
+    listMonitors() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'monitorsList' });
+        if (res && res.ok && Array.isArray(res.monitors)) {
+          return res.monitors;
+        }
+      }
+      return [
+        {
+          id: 'primary',
+          name: 'Primary Display',
+          x: 0,
+          y: 0,
+          width: 1920,
+          height: 1080,
+          workX: 0,
+          workY: 0,
+          workWidth: 1920,
+          workHeight: 1080,
+          scaleFactor: 1,
+          primary: true,
+        },
+      ];
+    },
+    acquireWakeLock(kind = 'display', reason = 'Application activity') {
+      if (hasHostService()) {
+        const res = callHostService({
+          action: 'wakeLockAcquire',
+          kind: String(kind || 'display'),
+          reason: String(reason || 'Application activity'),
+        });
+        return res && res.ok ? Number(res.lockId || 0) : 0;
+      }
+      const id = nextWakeLockId++;
+      wakeLocks.add(id);
+      return id;
+    },
+    releaseWakeLock(lockId) {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'wakeLockRelease', lockId: Number(lockId) });
+        return Boolean(res && res.ok && res.released);
+      }
+      return wakeLocks.delete(Number(lockId));
+    },
+    getWakeLockCount() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'wakeLockStatus' });
+        return res && res.ok ? Number(res.activeCount || 0) : 0;
+      }
+      return wakeLocks.size;
     },
     sendNotification(title, body, icon = resolveAppId()) {
       emit(

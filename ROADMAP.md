@@ -325,13 +325,13 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain & Resource-Efficient Runtime (In Progress 🚧)
+### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain & Resource-Efficient Runtime (Completed ✅)
 
 - [x] **Scoped Capability Permissions (`PR #75`):** Upgraded binary permissions into host/port allowlists (`networkAllowHosts`) for HTTP/WebSockets and directory scopes (`fsAllowPaths`) for filesystem I/O.
 - [x] **OS Keychain & Encrypted Storage (`PR #76` — `NativeSecureStorageService`):** Bound `libsecret` (`secret-tool` / KWallet) on Linux, `Keychain` (`security`) on macOS, and Windows Credential Manager / DPAPI with in-memory test/headless isolation.
 - [x] **Event-Driven 0%-CPU Idle Loop (`PR #75`):** Replaced the fixed polling loop with an adaptive idle event loop (`50ms`–`150ms` sleep when idle, `2ms`–`4ms` active burst).
-- [x] **Streaming Network, WebSockets & Cancellation:** Added cooperative `AbortSignal` cancellation (`IoWorkerPool`), chunked HTTP/SSE/file streaming (`http_stream.rs`, `streamHttp()`), and native RFC 6455 WebSockets (`websocket.rs`, `NativeWebSocketService`, `globalThis.WebSocket`).
-- [ ] **Power, Battery & Multi-Monitor Awareness:** Live OS `power-changed` push events & `powerGetStatus` shipped (`PR #76`); wake-lock guards and monitor work-area/DPI enumeration with safe off-screen window recovery remain.
+- [x] **Streaming Network, WebSockets & Cancellation (`PR #77`):** Added cooperative `AbortSignal` cancellation (`IoWorkerPool`), chunked HTTP/SSE/file streaming (`http_stream.rs`, `streamHttp()`), and native RFC 6455 WebSockets (`websocket.rs`, `NativeWebSocketService`, `globalThis.WebSocket`).
+- [x] **Power, Battery & Multi-Monitor Awareness (`PR #76` + Wake-Lock & Display Recovery):** Live OS `power-changed` push events & `powerGetStatus`, cross-OS `WakeLockManager` (`acquireWakeLock`), multi-monitor work-area/DPI enumeration (`listMonitors`), and automatic off-screen `window-state.json` recovery (`clamp_window_geometry_to_monitors`).
 
 ---
 

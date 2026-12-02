@@ -4,9 +4,11 @@ export type NativeThemeMode = 'dark' | 'light';
 
 export type {
   NativeMenuItem,
+  NativeMonitorInfo,
   NativePowerStatus,
   NativeShortcutBinding,
   NativeTrayState,
+  NativeWakeLockKind,
   NativeWindowGeometry,
 } from '@ng-desktop/platform';
 

@@ -18,6 +18,7 @@ impl WorkbenchIpcClient {
         let mut child = Command::new(env!("CARGO_BIN_EXE_ng-native-engine"))
             .args(args)
             .env("NG_DESKTOP_KEYCHAIN_MEMORY", "1")
+            .env("NG_DESKTOP_WAKELOCK_MEMORY", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -470,6 +471,18 @@ fn workbench_exercises_phase20_keychain_power_streaming_and_websockets() {
         "wsClose: {ws_closed}"
     );
     ws_server.join().expect("ws server join");
+
+    // 4. Multi-monitor enumeration & Wake-Lock roundtrip.
+    let display_and_wakelock = client.eval_ok(
+        "(() => { const mons = __NG_NATIVE__.listMonitors(); const lockId = __NG_NATIVE__.acquireWakeLock('display', 'e2e'); const active1 = __NG_NATIVE__.getWakeLockCount(); const rel = __NG_NATIVE__.releaseWakeLock(lockId); const active0 = __NG_NATIVE__.getWakeLockCount(); return JSON.stringify({ monCount: mons.length, monWidth: mons[0]?.width ?? 0, lockId, active1, rel, active0 }); })()",
+    );
+    assert!(
+        display_and_wakelock.contains(r#"\"monCount\":1"#)
+            && display_and_wakelock.contains(r#"\"active1\":1"#)
+            && display_and_wakelock.contains(r#"\"rel\":true"#)
+            && display_and_wakelock.contains(r#"\"active0\":0"#),
+        "Unexpected monitors/wakelock result: {display_and_wakelock}"
+    );
 
     client.quit();
     clean_xdg_app_data(&app_id);

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 pub mod compute_pool;
+pub mod display_and_power;
 pub mod fs_watcher;
 pub mod http_codec;
 pub mod http_native;
@@ -19,6 +20,10 @@ pub mod system_env;
 pub mod websocket;
 
 pub use compute_pool::{ComputeMatch, NativeComputePool};
+pub use display_and_power::{
+    MonitorInfo, WakeLockKind, WakeLockManager, clamp_window_geometry_to_monitors,
+    enumerate_monitors,
+};
 pub use fs_watcher::{NativeFsManager, OsFileWatcherBackend, XdgDirKind};
 pub use http_native::{
     NativeHttpCallKind, NativeHttpConfig, NativeHttpEngine, NativeHttpRequest, NativeHttpResponse,

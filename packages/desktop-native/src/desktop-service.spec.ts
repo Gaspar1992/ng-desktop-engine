@@ -444,4 +444,36 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     });
     expect(powerEvents.length).toBe(1);
   });
+
+  it('enumerates monitors and manages idempotent/DestroyRef wake-lock guards', () => {
+    const desktop = TestBed.inject(NativeDesktopService);
+
+    const monitors = desktop.listMonitors();
+    expect(monitors.length).toBeGreaterThanOrEqual(1);
+    expect(monitors[0]?.width).toBeGreaterThan(0);
+
+    const destroyCallbacks: Array<() => void> = [];
+    const mockDestroyRef = {
+      onDestroy(cb: () => void) {
+        destroyCallbacks.push(cb);
+        return () => {};
+      },
+    } as unknown as DestroyRef;
+
+    const release1 = desktop.acquireWakeLock('display', 'Presentation');
+    expect(desktop.wakeLockCount()).toBe(1);
+    const release2 = desktop.acquireWakeLock('system', 'Background sync', mockDestroyRef);
+    expect(desktop.wakeLockCount()).toBe(2);
+
+    release1();
+    release1(); // idempotent
+    expect(desktop.wakeLockCount()).toBe(1);
+
+    for (const cb of destroyCallbacks) {
+      cb();
+    }
+    expect(desktop.wakeLockCount()).toBe(0);
+    release2();
+    expect(desktop.wakeLockCount()).toBe(0);
+  });
 });

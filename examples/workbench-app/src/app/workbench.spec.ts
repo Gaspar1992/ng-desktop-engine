@@ -346,4 +346,17 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(closeSpy).toHaveBeenCalledWith(88, 1000, 'workbench-disconnect');
     expect(wb.wsState()).toBe('closed');
   });
+
+  it('enumerates displays and toggles display wake locks', () => {
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+    const wb = TestBed.inject(WorkbenchService);
+
+    expect(wb.monitors().length).toBeGreaterThanOrEqual(1);
+    expect(wb.wakeLockActive()).toBe(false);
+    expect(wb.toggleWakeLock()).toBe(true);
+    expect(wb.wakeLockActive()).toBe(true);
+    expect(wb.toggleWakeLock()).toBe(false);
+    expect(wb.wakeLockActive()).toBe(false);
+  });
 });

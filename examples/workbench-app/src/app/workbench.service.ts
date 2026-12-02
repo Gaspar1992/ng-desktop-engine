@@ -3,6 +3,7 @@ import {
   NativeComputeService,
   NativeDesktopService,
   NativeFileSystemService,
+  type NativeMonitorInfo,
   NativeSecureStorageService,
   type NativeWatchedFileRef,
 } from '@ng-desktop/desktop';
@@ -42,9 +43,12 @@ export class WorkbenchService {
   private wsConn: NativeWebSocketConnection | null = null;
   private wsSub: Subscription | null = null;
   private wsEventsSub: Subscription | null = null;
+  private releaseWakeLockFn: (() => void) | null = null;
   private nextUntitledIndex = 1;
 
   readonly powerStatus = this.desktop.powerStatus;
+  readonly monitors = signal<NativeMonitorInfo[]>(this.desktop.listMonitors());
+  readonly wakeLockActive = computed<boolean>(() => this.desktop.wakeLockCount() > 0);
   readonly streamStatus = signal<'idle' | 'streaming' | 'completed' | 'cancelled' | 'error'>(
     'idle',
   );
@@ -560,6 +564,20 @@ export class WorkbenchService {
       this.wsConn = null;
     }
     this.wsState.set('closed');
+  }
+
+  toggleWakeLock(): boolean {
+    if (this.releaseWakeLockFn) {
+      this.releaseWakeLockFn();
+      this.releaseWakeLockFn = null;
+      this.statusMessage.set('Released display wake lock');
+      this.recordEvent('Released display wake lock');
+      return false;
+    }
+    this.releaseWakeLockFn = this.desktop.acquireWakeLock('display', 'Workbench active session');
+    this.statusMessage.set('Acquired display wake lock');
+    this.recordEvent('Acquired display wake lock');
+    return true;
   }
 
   private recordEvent(message: string): void {

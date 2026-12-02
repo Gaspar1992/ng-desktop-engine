@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::config::AppPermissions;
 use crate::desktop::compute_pool::NativeComputePool;
+use crate::desktop::display_and_power::WakeLockManager;
 use crate::desktop::fs_watcher::NativeFsManager;
 use crate::desktop::http_codec::{escape_json, extract_json_string};
 use crate::desktop::http_native::NativeHttpEngine;
@@ -56,6 +57,7 @@ pub struct HostBridge {
     server_resolve: Mutex<Option<ServerResolveSlot>>,
     io_pool: IoWorkerPool,
     websockets: Mutex<NativeWebSocketManager>,
+    wake_locks: Mutex<WakeLockManager>,
     next_stream_id: AtomicU64,
 }
 
@@ -90,6 +92,7 @@ impl HostBridge {
             server_resolve: Mutex::new(None),
             io_pool: IoWorkerPool::new(),
             websockets: Mutex::new(NativeWebSocketManager::new()),
+            wake_locks: Mutex::new(WakeLockManager::new()),
             next_stream_id: AtomicU64::new(1),
             app_id,
         }
@@ -167,6 +170,10 @@ impl HostBridge {
             "secretSet" => self.handle_secret_set(req_json),
             "secretDelete" => self.handle_secret_delete(req_json),
             "powerGetStatus" => self.handle_power_get_status(),
+            "monitorsList" => Self::handle_monitors_list(),
+            "wakeLockAcquire" => self.handle_wake_lock_acquire(req_json),
+            "wakeLockRelease" => self.handle_wake_lock_release(req_json),
+            "wakeLockStatus" => self.handle_wake_lock_status(),
             _ => Self::err_json("Unsupported host service action"),
         }
     }
@@ -756,5 +763,28 @@ mod tests {
         let ws_close_missing =
             bridge.handle_service_call(r#"{"action":"wsClose","socketId":9999}"#);
         assert!(ws_close_missing.contains(r#""closed":false"#));
+
+        let monitors = bridge.handle_service_call(r#"{"action":"monitorsList"}"#);
+        assert!(
+            monitors.contains(r#""ok":true"#) && monitors.contains(r#""monitors":["Workspace" "#)
+                || monitors.contains(r#""monitors":[{"#),
+            "{monitors}"
+        );
+        let acq = bridge.handle_service_call(
+            r#"{"action":"wakeLockAcquire","kind":"display","reason":"test"}"#,
+        );
+        assert!(
+            acq.contains(r#""ok":true"#) && acq.contains(r#""lockId":1"#),
+            "{acq}"
+        );
+        let status = bridge.handle_service_call(r#"{"action":"wakeLockStatus"}"#);
+        assert!(status.contains(r#""activeCount":1"#), "{status}");
+        let rel = bridge.handle_service_call(r#"{"action":"wakeLockRelease","lockId":1}"#);
+        assert!(rel.contains(r#""released":true"#), "{rel}");
+        let status_after = bridge.handle_service_call(r#"{"action":"wakeLockStatus"}"#);
+        assert!(
+            status_after.contains(r#""activeCount":0"#),
+            "{status_after}"
+        );
     }
 }

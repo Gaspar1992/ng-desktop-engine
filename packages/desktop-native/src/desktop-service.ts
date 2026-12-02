@@ -12,9 +12,11 @@ import {
 import {
   ensureNgNativeBridge,
   type NativeMenuItem,
+  type NativeMonitorInfo,
   type NativePowerStatus,
   type NativeShortcutBinding,
   type NativeTrayState,
+  type NativeWakeLockKind,
   type NativeWindowGeometry,
 } from '@ng-desktop/platform';
 import {
@@ -35,6 +37,25 @@ import {
   type ProvideNativeDesktopOptions,
   type SaveFileDialogOptions,
   WINDOW_STATE_FILE,
+} from './desktop-types';
+
+export type {
+  ConfirmDialogOptions,
+  NativeCloseRequestEvent,
+  NativeDisplayEvent,
+  NativeMenuItem,
+  NativeMonitorInfo,
+  NativePowerStatus,
+  NativeResizeEvent,
+  NativeScrollEvent,
+  NativeShortcutBinding,
+  NativeThemeMode,
+  NativeTrayState,
+  NativeWakeLockKind,
+  NativeWindowGeometry,
+  OpenFileDialogOptions,
+  ProvideNativeDesktopOptions,
+  SaveFileDialogOptions,
 } from './desktop-types';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
@@ -72,6 +93,7 @@ export class NativeDesktopService {
   private readonly _shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
   private readonly _windowFocused: WritableSignal<boolean> = signal(true);
   private readonly _powerStatus: WritableSignal<NativePowerStatus>;
+  private readonly _wakeLockCount: WritableSignal<number>;
 
   readonly theme: Signal<NativeThemeMode>;
   readonly clipboardText: Signal<string>;
@@ -82,6 +104,7 @@ export class NativeDesktopService {
   readonly shortcuts: Signal<readonly NativeShortcutBinding[]>;
   readonly windowFocused: Signal<boolean>;
   readonly powerStatus: Signal<NativePowerStatus>;
+  readonly wakeLockCount: Signal<number>;
 
   constructor() {
     this._theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
@@ -108,6 +131,7 @@ export class NativeDesktopService {
         charging: false,
       },
     );
+    this._wakeLockCount = signal<number>(this.bridge.getWakeLockCount?.() ?? 0);
 
     this.theme = this._theme.asReadonly();
     this.clipboardText = this._clipboardText.asReadonly();
@@ -118,6 +142,7 @@ export class NativeDesktopService {
     this.shortcuts = this._shortcuts.asReadonly();
     this.windowFocused = this._windowFocused.asReadonly();
     this.powerStatus = this._powerStatus.asReadonly();
+    this.wakeLockCount = this._wakeLockCount.asReadonly();
 
     this.bindHostAndWindowListeners();
   }
@@ -533,6 +558,38 @@ export class NativeDesktopService {
       }
       unlisten();
     }, options?.destroyRef);
+  }
+
+  /** Enumerates connected OS displays, work areas, and DPI scale factors. */
+  listMonitors(): NativeMonitorInfo[] {
+    return this.bridge.listMonitors?.() ?? [];
+  }
+
+  /**
+   * Acquires an OS display/system wake lock and returns an idempotent release callback.
+   * When `destroyRef` is provided, the wake lock is automatically released on destroy.
+   */
+  acquireWakeLock(
+    kind: NativeWakeLockKind = 'display',
+    reason = 'Application activity',
+    destroyRef?: DestroyRef,
+  ): () => void {
+    const lockId = this.bridge.acquireWakeLock?.(kind, reason) ?? 0;
+    if (lockId > 0) {
+      this._wakeLockCount.set(this.bridge.getWakeLockCount?.() ?? this._wakeLockCount() + 1);
+    }
+    let released = false;
+    const release = () => {
+      if (released || lockId <= 0) {
+        return;
+      }
+      released = true;
+      this.bridge.releaseWakeLock?.(lockId);
+      this._wakeLockCount.set(
+        this.bridge.getWakeLockCount?.() ?? Math.max(0, this._wakeLockCount() - 1),
+      );
+    };
+    return bindDestroyRefCleanup(release, destroyRef);
   }
 }
 
