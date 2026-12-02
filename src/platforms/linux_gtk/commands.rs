@@ -1,6 +1,8 @@
 #![allow(unsafe_code)]
 
-use super::super::gtk4_callbacks::{pack_node_id, set_window_prevent_close};
+use super::super::gtk4_callbacks::{
+    clear_window_destroyed, is_window_destroyed, pack_node_id, set_window_prevent_close,
+};
 use super::{
     DialogConfig, GtkLinuxBackend, GtkWidgetType, NativeGtkWidget, PopoverConfig, WidgetVisibility,
 };
@@ -13,6 +15,9 @@ impl GtkLinuxBackend {
             return;
         };
         let Some(handle) = widget.handle else { return };
+        if widget.kind.is_toplevel() && is_window_destroyed(pack_node_id(id)) {
+            return;
+        }
         match widget.kind {
             GtkWidgetType::Window | GtkWidgetType::Dialog => gtk.set_window_title(handle, text),
             GtkWidgetType::HeaderBar => {
@@ -218,7 +223,8 @@ impl GtkLinuxBackend {
         self.parent_of.remove(&id);
         self.node_classes.remove(&id);
         self.dom_id_to_node.retain(|_, node| *node != id);
-        set_window_prevent_close(pack_node_id(id), false);
+        let packed = pack_node_id(id);
+        set_window_prevent_close(packed, false);
         if let Some(widget) = self.widgets.remove(&id)
             && let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle)
         {
@@ -226,10 +232,13 @@ impl GtkLinuxBackend {
                 gtk.popover_detach(handle);
             }
             if widget.kind.is_toplevel() {
-                gtk.destroy_window(handle);
+                if !is_window_destroyed(packed) {
+                    gtk.destroy_window(handle);
+                }
             } else {
                 gtk.unref_widget(handle);
             }
         }
+        clear_window_destroyed(packed);
     }
 }

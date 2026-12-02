@@ -5,7 +5,10 @@ mod hierarchy;
 mod widget_factory;
 
 use super::PlatformBackend;
-use super::gtk4_callbacks::{drain_pending_events, pack_node_id, set_window_prevent_close};
+use super::gtk4_callbacks::{
+    clear_window_destroyed, drain_pending_events, is_window_destroyed, pack_node_id,
+    set_window_prevent_close,
+};
 use super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use crate::desktop::DesktopTheme;
 use crate::engine::{
@@ -195,13 +198,16 @@ impl Drop for GtkLinuxBackend {
             }
         }
         let has_open_windows = gtk.open_window_count() > 0;
-        if has_open_windows {
-            for (_, widget) in &drained {
-                if widget.kind.is_toplevel()
+        for &(id, ref widget) in &drained {
+            if widget.kind.is_toplevel() {
+                let packed = pack_node_id(id);
+                if has_open_windows
+                    && !is_window_destroyed(packed)
                     && let Some(handle) = widget.handle
                 {
                     gtk.destroy_window(handle);
                 }
+                clear_window_destroyed(packed);
             }
         }
         for (_, widget) in &drained {
@@ -293,7 +299,28 @@ impl GtkLinuxBackend {
     }
 
     pub fn open_window_count(&self) -> u32 {
-        self.gtk.as_ref().map_or(0, Gtk4Sys::open_window_count)
+        let Some(gtk) = &self.gtk else {
+            return 0;
+        };
+        let raw_count = gtk.open_window_count();
+        if raw_count == 0 {
+            return 0;
+        }
+        let has_tracked_toplevels = self.widgets.values().any(|w| w.kind.is_toplevel());
+        if !has_tracked_toplevels {
+            return raw_count;
+        }
+        let visible_count = self
+            .widgets
+            .iter()
+            .filter(|(id, widget)| {
+                widget.kind.is_toplevel()
+                    && widget.handle.is_some_and(|handle| {
+                        !is_window_destroyed(pack_node_id(**id)) && gtk.widget_is_visible(handle)
+                    })
+            })
+            .count();
+        u32::try_from(visible_count).unwrap_or(u32::MAX)
     }
 
     pub fn widget_count(&self) -> usize {
@@ -459,6 +486,10 @@ impl GtkLinuxBackend {
         let mut prev_states = self.window_states.borrow_mut();
         for (&id, widget) in &self.widgets {
             if !widget.kind.is_toplevel() {
+                continue;
+            }
+            if is_window_destroyed(pack_node_id(id)) {
+                prev_states.remove(&id);
                 continue;
             }
             let Some(handle) = widget.handle else {
