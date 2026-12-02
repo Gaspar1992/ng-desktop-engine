@@ -372,9 +372,13 @@ impl AppPermissions {
 }
 
 fn extract_url_host_port(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?;
+    let rest = ["https://", "http://", "wss://", "ws://"]
+        .iter()
+        .find_map(|prefix| {
+            url.get(..prefix.len())
+                .filter(|head| head.eq_ignore_ascii_case(prefix))
+                .map(|_| &url[prefix.len()..])
+        })?;
     let authority = rest.split(['/', '?', '#']).next()?.trim();
     if authority.is_empty() {
         return None;
@@ -489,8 +493,11 @@ mod tests {
         assert!(perms.allows_network_url("https://api.github.com/repos/a/b"));
         assert!(perms.allows_network_url("https://cdn.example.org/data.json"));
         assert!(perms.allows_network_url("http://127.0.0.1:8080/health"));
+        assert!(perms.allows_network_url("ws://127.0.0.1:8080/ws"));
+        assert!(perms.allows_network_url("wss://api.github.com/live"));
         assert!(perms.allows_network_url("/api/pokemon"));
         assert!(!perms.allows_network_url("https://evil.com/steal"));
+        assert!(!perms.allows_network_url("ws://evil.com/socket"));
         assert!(!perms.allows_network_url("http://127.0.0.1:9090/admin"));
 
         assert!(perms.allows_fs_path(std::path::Path::new("/tmp/ng-desktop-shared/notes.md")));

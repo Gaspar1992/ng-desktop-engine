@@ -1,10 +1,11 @@
 #![allow(unsafe_code)]
 
 use super::super::gtk4_callbacks::{
-    on_gtk_button_clicked, on_gtk_check_toggled, on_gtk_drop_down_selected_notify,
-    on_gtk_entry_activate, on_gtk_entry_changed, on_gtk_list_box_row_activated,
-    on_gtk_popover_closed, on_gtk_scale_value_changed, on_gtk_scroll_edge_reached,
-    on_gtk_scroll_value_changed, on_gtk_search_stop, on_gtk_switch_active_notify, pack_node_id,
+    clear_window_destroyed, on_gtk_button_clicked, on_gtk_check_toggled,
+    on_gtk_drop_down_selected_notify, on_gtk_entry_activate, on_gtk_entry_changed,
+    on_gtk_list_box_row_activated, on_gtk_popover_closed, on_gtk_scale_value_changed,
+    on_gtk_scroll_edge_reached, on_gtk_scroll_value_changed, on_gtk_search_stop,
+    on_gtk_switch_active_notify, on_gtk_window_destroy, pack_node_id,
 };
 use super::super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::{
@@ -72,8 +73,11 @@ impl GtkLinuxBackend {
         };
         let (handle, kind) = match tag {
             "ng-window" | "adw-window" => {
+                let packed = pack_node_id(id);
+                clear_window_destroyed(packed);
                 let win = gtk.create_window();
-                gtk.attach_key_controller(win, pack_node_id(id));
+                gtk.attach_key_controller(win, packed);
+                gtk.connect_signal(win, c"destroy", on_gtk_window_destroy, packed);
                 (Some(win), GtkWidgetType::Window)
             }
             "ng-header-bar" | "adw-header-bar" | "gtk-header-bar" => {
@@ -225,7 +229,11 @@ impl GtkLinuxBackend {
             }
             "ng-clamp" | "adw-clamp" => (Some(gtk.create_clamp()), GtkWidgetType::Clamp),
             "ng-dialog" | "gtk-dialog" | "adw-dialog" => {
-                (Some(gtk.create_dialog()), GtkWidgetType::Dialog)
+                let packed = pack_node_id(id);
+                clear_window_destroyed(packed);
+                let dlg = gtk.create_dialog();
+                gtk.connect_signal(dlg, c"destroy", on_gtk_window_destroy, packed);
+                (Some(dlg), GtkWidgetType::Dialog)
             }
             "ng-list" | "ng-table" | "gtk-list-box" | "gtk-list-view" => {
                 let list_box = gtk.create_list_box();

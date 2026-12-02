@@ -3,6 +3,7 @@ mod io_pool;
 mod net_and_data;
 
 use std::path::{Component, Path};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,7 @@ use crate::desktop::http_codec::{escape_json, extract_json_string};
 use crate::desktop::http_native::NativeHttpEngine;
 use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
+use crate::desktop::websocket::NativeWebSocketManager;
 use crate::desktop::{
     DesktopServices, NativeSecureStorage, detect_live_os_theme, read_os_clipboard,
 };
@@ -49,10 +51,12 @@ pub struct HostBridge {
     secure_storage: Mutex<NativeSecureStorage>,
     ui_state: Mutex<DesktopUiState>,
     async_completions: Arc<Mutex<Vec<HostAsyncCompletion>>>,
-    pending_host_events: Mutex<Vec<HostEvent>>,
+    pending_host_events: Arc<Mutex<Vec<HostEvent>>>,
     server_worker: Mutex<Option<Arc<NativeServerWorker>>>,
     server_resolve: Mutex<Option<ServerResolveSlot>>,
     io_pool: IoWorkerPool,
+    websockets: Mutex<NativeWebSocketManager>,
+    next_stream_id: AtomicU64,
 }
 
 impl HostBridge {
@@ -81,10 +85,12 @@ impl HostBridge {
                 last_os_poll: None,
             }),
             async_completions: Arc::new(Mutex::new(Vec::new())),
-            pending_host_events: Mutex::new(Vec::new()),
+            pending_host_events: Arc::new(Mutex::new(Vec::new())),
             server_worker: Mutex::new(None),
             server_resolve: Mutex::new(None),
             io_pool: IoWorkerPool::new(),
+            websockets: Mutex::new(NativeWebSocketManager::new()),
+            next_stream_id: AtomicU64::new(1),
             app_id,
         }
     }
@@ -125,9 +131,15 @@ impl HostBridge {
         let action = extract_json_string(req_json, "action").unwrap_or_default();
         match action.as_str() {
             "httpAsync" => self.handle_http_async(req_json),
+            "httpCancel" => self.handle_http_cancel(req_json),
+            "httpStreamStart" => self.handle_http_stream_start(req_json),
+            "httpStreamCancel" => self.handle_http_stream_cancel(req_json),
             "httpSync" => self.handle_http_sync(req_json),
             "httpBatchAsync" => self.handle_http_batch_async(req_json),
             "downloadImageAsync" => self.handle_download_image_async(req_json),
+            "wsConnect" => self.handle_ws_connect(req_json),
+            "wsSend" => self.handle_ws_send(req_json),
+            "wsClose" => self.handle_ws_close(req_json),
             "serverResolve" => self.handle_server_resolve(req_json),
             "sqliteExecute" | "sqliteQuery" | "sqliteOpen" => self.handle_sqlite(&action, req_json),
             "fsResolvePath" | "fsReadText" | "fsWriteText" | "fsWatchFile"
@@ -713,5 +725,36 @@ mod tests {
         );
         let power = bridge.handle_service_call(r#"{"action":"powerGetStatus"}"#);
         assert!(power.contains(r#""onBattery":"#), "{power}");
+    }
+
+    #[test]
+    fn enforces_permissions_and_cancellation_for_streaming_and_websockets() {
+        let denied_desktop =
+            DesktopServices::with_app_config("ng-stream-denied", AppPermissions::minimal());
+        let denied_bridge = HostBridge::new(&denied_desktop);
+        assert!(
+            denied_bridge
+                .handle_service_call(
+                    r#"{"action":"httpStreamStart","url":"https://example.com/events"}"#
+                )
+                .contains("Permission denied: network")
+        );
+        assert!(
+            denied_bridge
+                .handle_service_call(r#"{"action":"wsConnect","url":"ws://127.0.0.1:9000/ws"}"#)
+                .contains("Permission denied: network")
+        );
+
+        let allowed_desktop = DesktopServices::with_app_config(
+            "ng-stream-allowed",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&allowed_desktop);
+        let cancel_missing =
+            bridge.handle_service_call(r#"{"action":"httpCancel","callbackId":9999}"#);
+        assert!(cancel_missing.contains(r#""cancelled":false"#));
+        let ws_close_missing =
+            bridge.handle_service_call(r#"{"action":"wsClose","socketId":9999}"#);
+        assert!(ws_close_missing.contains(r#""closed":false"#));
     }
 }

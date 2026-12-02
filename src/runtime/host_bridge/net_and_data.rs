@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use crate::desktop::fs_watcher::XdgDirKind;
 use crate::desktop::http_codec::{
@@ -8,10 +9,13 @@ use crate::desktop::http_codec::{
     extract_json_string_array, extract_json_u64,
 };
 use crate::desktop::http_native::NativeHttpEngine;
+use crate::desktop::http_stream::{HttpStreamRequest, execute_http_stream};
 use crate::desktop::sqlite_sys::{NativeSqliteDatabase, SqlParam, parse_json_params};
 
 use super::super::server_worker::is_local_api_url;
-use super::HostBridge;
+use super::{HostBridge, HostEvent};
+
+const STREAM_JOB_BIT: u64 = 1_u64 << 63;
 
 impl HostBridge {
     pub(super) fn handle_server_resolve(&self, req_json: &str) -> String {
@@ -86,11 +90,144 @@ impl HostBridge {
 
         let engine = Arc::clone(&self.http_engine);
         let completions = Arc::clone(&self.async_completions);
-        self.io_pool.submit(move || {
-            let result_json = NativeHttpEngine::execute_bridge_detached(&engine, &payload);
-            Self::push_completion(&completions, callback_id, result_json);
-        });
+        self.io_pool
+            .submit_cancellable(callback_id, move |cancelled| {
+                if cancelled.load(Ordering::SeqCst) {
+                    return;
+                }
+                let result_json = NativeHttpEngine::execute_bridge_detached(&engine, &payload);
+                if !cancelled.load(Ordering::SeqCst) {
+                    Self::push_completion(&completions, callback_id, result_json);
+                }
+            });
         String::from(r#"{"ok":true,"queued":true}"#)
+    }
+
+    pub(super) fn handle_http_cancel(&self, req_json: &str) -> String {
+        let Some(callback_id) = extract_json_u64(req_json, "callbackId") else {
+            return Self::err_json("Missing callbackId for httpCancel");
+        };
+        let cancelled = self.io_pool.cancel(callback_id);
+        format!(r#"{{"ok":true,"cancelled":{cancelled}}}"#)
+    }
+
+    pub(super) fn handle_http_stream_start(&self, req_json: &str) -> String {
+        let url = extract_json_string(req_json, "url").unwrap_or_default();
+        if !self.allows_network_url(&url) {
+            return Self::err_json("Permission denied: network");
+        }
+        let dest_path = extract_json_string(req_json, "destPath").map(PathBuf::from);
+        if let Some(ref path) = dest_path {
+            if !self.has_permission(self.permissions.filesystem_xdg) {
+                return Self::err_json("Permission denied: filesystem_xdg");
+            }
+            if !self.permissions.fs_allow_paths.is_empty() && !self.permissions.allows_fs_path(path)
+            {
+                return Self::err_json("Permission denied: fs_allow_paths");
+            }
+        }
+
+        let method = extract_json_string(req_json, "method").unwrap_or_else(|| String::from("GET"));
+        let body = extract_json_string(req_json, "body");
+        let sse = extract_json_bool(req_json, "sse").unwrap_or(false);
+        let mut headers = Vec::new();
+        if let Some(headers_raw) = extract_json_raw_value(req_json, "headers")
+            && let Ok(crate::desktop::json::JsonValue::Object(map)) =
+                crate::desktop::json::parse_json(&headers_raw)
+        {
+            for (k, v) in map {
+                if let Some(s) = v.as_str() {
+                    headers.push((k, s.to_string()));
+                }
+            }
+        }
+
+        let stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
+        let job_id = stream_id | STREAM_JOB_BIT;
+        let stream_req = HttpStreamRequest {
+            stream_id,
+            method,
+            url,
+            headers,
+            body,
+            sse,
+            dest_path,
+        };
+        let host_events = Arc::clone(&self.pending_host_events);
+        self.io_pool.submit_cancellable(job_id, move |cancel_flag| {
+            execute_http_stream(&stream_req, &cancel_flag, |payload_json| {
+                if let Ok(mut queue) = host_events.lock() {
+                    queue.push(HostEvent {
+                        event_name: String::from("http-stream-event"),
+                        payload_json,
+                    });
+                }
+            });
+        });
+
+        format!(r#"{{"ok":true,"streamId":{stream_id}}}"#)
+    }
+
+    pub(super) fn handle_http_stream_cancel(&self, req_json: &str) -> String {
+        let Some(stream_id) = extract_json_u64(req_json, "streamId") else {
+            return Self::err_json("Missing streamId for httpStreamCancel");
+        };
+        let cancelled = self.io_pool.cancel(stream_id | STREAM_JOB_BIT);
+        format!(r#"{{"ok":true,"cancelled":{cancelled}}}"#)
+    }
+
+    pub(super) fn handle_ws_connect(&self, req_json: &str) -> String {
+        let url = extract_json_string(req_json, "url").unwrap_or_default();
+        if !self.allows_network_url(&url) {
+            return Self::err_json("Permission denied: network");
+        }
+        let protocols = extract_json_string_array(req_json, "protocols");
+        let host_events = Arc::clone(&self.pending_host_events);
+        let on_event: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |payload_json| {
+            if let Ok(mut queue) = host_events.lock() {
+                queue.push(HostEvent {
+                    event_name: String::from("ws-event"),
+                    payload_json,
+                });
+            }
+        });
+
+        let Ok(mut mgr) = self.websockets.lock() else {
+            return Self::err_json("WebSocket mutex poisoned");
+        };
+        match mgr.connect(&url, &protocols, on_event) {
+            Ok(socket_id) => format!(r#"{{"ok":true,"socketId":{socket_id}}}"#),
+            Err(err) => Self::err_json(&err),
+        }
+    }
+
+    pub(super) fn handle_ws_send(&self, req_json: &str) -> String {
+        let Some(socket_id) = extract_json_u64(req_json, "socketId") else {
+            return Self::err_json("Missing socketId for wsSend");
+        };
+        let data = extract_json_string(req_json, "data").unwrap_or_default();
+        let Ok(mgr) = self.websockets.lock() else {
+            return Self::err_json("WebSocket mutex poisoned");
+        };
+        match mgr.send(socket_id, &data) {
+            Ok(()) => String::from(r#"{"ok":true}"#),
+            Err(err) => Self::err_json(&err),
+        }
+    }
+
+    pub(super) fn handle_ws_close(&self, req_json: &str) -> String {
+        let Some(socket_id) = extract_json_u64(req_json, "socketId") else {
+            return Self::err_json("Missing socketId for wsClose");
+        };
+        let code = extract_json_u64(req_json, "code")
+            .and_then(|v| u16::try_from(v).ok())
+            .unwrap_or(1000);
+        let reason = extract_json_string(req_json, "reason").unwrap_or_default();
+        let Ok(mut mgr) = self.websockets.lock() else {
+            return Self::err_json("WebSocket mutex poisoned");
+        };
+        let closed = mgr.close(socket_id, code, &reason);
+        format!(r#"{{"ok":true,"closed":{closed}}}"#)
     }
 
     pub(super) fn handle_http_batch_async(&self, req_json: &str) -> String {

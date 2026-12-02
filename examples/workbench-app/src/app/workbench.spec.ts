@@ -1,6 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { NativeDesktopService, NativeFileSystemService } from '@ng-desktop/desktop';
-import { ensureNgNativeBridge, provideNativePlatform } from '@ng-desktop/platform';
+import {
+  NativeDesktopService,
+  NativeFileSystemService,
+  NativeSecureStorageService,
+} from '@ng-desktop/desktop';
+import {
+  ensureNgNativeBridge,
+  type NativeHttpStreamEvent,
+  type NativeWsEvent,
+  provideNativePlatform,
+} from '@ng-desktop/platform';
 import { vi } from 'vitest';
 import { WorkbenchApp } from './workbench.app';
 import { workbenchConfig } from './workbench.config';
@@ -250,5 +259,91 @@ describe('WorkbenchApp (v0.8.0 Desktop Workbench)', () => {
     expect(wb.activeFile().content).toBe('# Local unsaved draft\n');
     expect(wb.activeFile().savedContent).toBe('# Concurrent external write\n');
     expect(wb.statusMessage()).toContain('local unsaved edits kept');
+  });
+
+  it('persists and clears telemetry tokens via NativeSecureStorageService and reacts to powerStatus', () => {
+    const secureStorage = TestBed.inject(NativeSecureStorageService);
+    secureStorage.setSecret('telemetry_api_token', 'hydrated-secret-99');
+
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+    const wb = TestBed.inject(WorkbenchService);
+    expect(wb.preferences().apiToken).toBe('hydrated-secret-99');
+
+    wb.updatePreference('apiToken', 'updated-secret-42');
+    expect(wb.saveApiTokenToKeychain()).toBe(true);
+    expect(secureStorage.getSecret('telemetry_api_token')).toBe('updated-secret-42');
+
+    expect(wb.clearApiTokenFromKeychain()).toBe(true);
+    expect(wb.preferences().apiToken).toBe('');
+    expect(secureStorage.getSecret('telemetry_api_token')).toBeNull();
+
+    const bridge = ensureNgNativeBridge();
+    bridge.__dispatchEvent('__host__', 'power-changed', {
+      onBattery: true,
+      batteryPercent: 55,
+      charging: false,
+    });
+    expect(wb.powerStatus().onBattery).toBe(true);
+    expect(wb.powerStatus().batteryPercent).toBe(55);
+  });
+
+  it('streams logs via streamHttp and cancels cooperatively via cancelLogStream', () => {
+    const bridge = ensureNgNativeBridge();
+    vi.spyOn(bridge, 'httpStreamStart').mockReturnValue({ ok: true, streamId: 501 });
+    const cancelSpy = vi.spyOn(bridge, 'httpStreamCancel').mockReturnValue(true);
+
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+    const wb = TestBed.inject(WorkbenchService);
+
+    wb.startLogStream('http://127.0.0.1:8080/logs', true);
+    expect(wb.streamStatus()).toBe('streaming');
+
+    bridge.__dispatchEvent('__host__', 'http-stream-event', {
+      streamId: 501,
+      kind: 'chunk',
+      data: 'line-one',
+    } satisfies NativeHttpStreamEvent);
+    expect(wb.streamChunks()).toEqual(['line-one']);
+
+    wb.cancelLogStream();
+    expect(cancelSpy).toHaveBeenCalledWith(501);
+    expect(wb.streamStatus()).toBe('cancelled');
+  });
+
+  it('connects, sends, receives, and disconnects telemetry WebSockets', () => {
+    const bridge = ensureNgNativeBridge();
+    vi.spyOn(bridge, 'wsConnect').mockReturnValue({ ok: true, socketId: 88 });
+    const sendSpy = vi.spyOn(bridge, 'wsSend').mockReturnValue(true);
+    const closeSpy = vi.spyOn(bridge, 'wsClose').mockReturnValue(true);
+
+    const fixture = TestBed.createComponent(WorkbenchApp);
+    fixture.detectChanges();
+    const wb = TestBed.inject(WorkbenchService);
+
+    wb.connectTelemetrySocket('ws://127.0.0.1:9090/telemetry');
+    expect(wb.wsState()).toBe('connecting');
+
+    bridge.__dispatchEvent('__host__', 'ws-event', {
+      socketId: 88,
+      kind: 'open',
+      url: 'ws://127.0.0.1:9090/telemetry',
+    } satisfies NativeWsEvent);
+    expect(wb.wsState()).toBe('open');
+
+    expect(wb.sendTelemetryMessage('hello-telemetry')).toBe(true);
+    expect(sendSpy).toHaveBeenCalledWith(88, 'hello-telemetry');
+
+    bridge.__dispatchEvent('__host__', 'ws-event', {
+      socketId: 88,
+      kind: 'message',
+      data: 'ack-telemetry',
+    } satisfies NativeWsEvent);
+    expect(wb.wsMessages()).toEqual(['ack-telemetry']);
+
+    wb.disconnectTelemetrySocket();
+    expect(closeSpy).toHaveBeenCalledWith(88, 1000, 'workbench-disconnect');
+    expect(wb.wsState()).toBe('closed');
   });
 });

@@ -521,9 +521,49 @@ globalThis.__NG_NATIVE__ = (() => {
         .trim()
         .toUpperCase();
       const cleanUrl = String(url || '').trim();
+      const signal = options?.signal;
+      const makeAbortError = () => {
+        const err = new Error('The operation was aborted.');
+        err.name = 'AbortError';
+        return err;
+      };
+      if (signal?.aborted) {
+        return Promise.reject(makeAbortError());
+      }
       if (hasHostService()) {
         return new Promise((resolve, reject) => {
-          const callbackId = registerHostCallback(resolve, reject);
+          let settled = false;
+          let onAbort = null;
+          const cleanup = () => {
+            if (signal && onAbort && typeof signal.removeEventListener === 'function') {
+              signal.removeEventListener('abort', onAbort);
+            }
+          };
+          const callbackId = registerHostCallback(
+            (res) => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resolve(res);
+            },
+            (err) => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              reject(err);
+            },
+          );
+          if (signal && typeof signal.addEventListener === 'function') {
+            onAbort = () => {
+              if (settled) return;
+              settled = true;
+              hostCallbacks.delete(callbackId);
+              callHostService({ action: 'httpCancel', callbackId });
+              cleanup();
+              reject(makeAbortError());
+            };
+            signal.addEventListener('abort', onAbort, { once: true });
+          }
           const request = {
             method: cleanMethod,
             url: cleanUrl,
@@ -539,12 +579,83 @@ globalThis.__NG_NATIVE__ = (() => {
           }
           const ack = callHostService({ action: 'httpAsync', callbackId, request });
           if (!ack || ack.ok !== true) {
-            hostCallbacks.delete(callbackId);
-            reject(new Error((ack && ack.error) || 'httpRequestAsync failed'));
+            if (!settled) {
+              settled = true;
+              hostCallbacks.delete(callbackId);
+              cleanup();
+              reject(new Error((ack && ack.error) || 'httpRequestAsync failed'));
+            }
           }
         });
       }
       return Promise.resolve(bridge.httpRequest(cleanMethod, cleanUrl, body, options));
+    },
+    httpStreamStart(url, options = {}) {
+      const cleanUrl = String(url || '').trim();
+      if (!hasHostService()) {
+        return { ok: false, streamId: 0, error: 'Host streaming requires native host service' };
+      }
+      const res = callHostService({
+        action: 'httpStreamStart',
+        method: String(options?.method || 'GET')
+          .trim()
+          .toUpperCase(),
+        url: cleanUrl,
+        headers: options?.headers || {},
+        ...(options?.body !== undefined && options?.body !== null
+          ? { body: String(options.body) }
+          : {}),
+        sse: Boolean(options?.sse),
+        ...(options?.destPath ? { destPath: String(options.destPath) } : {}),
+      });
+      if (!res || res.ok !== true) {
+        return { ok: false, streamId: 0, error: (res && res.error) || 'httpStreamStart failed' };
+      }
+      return { ok: true, streamId: Number(res.streamId || 0) };
+    },
+    httpStreamCancel(streamId) {
+      if (!hasHostService()) {
+        return false;
+      }
+      const res = callHostService({ action: 'httpStreamCancel', streamId: Number(streamId) });
+      return Boolean(res && res.ok && res.cancelled);
+    },
+    wsConnect(url, protocols = []) {
+      if (!hasHostService()) {
+        return { ok: false, socketId: 0, error: 'WebSocket requires native host service' };
+      }
+      const res = callHostService({
+        action: 'wsConnect',
+        url: String(url || '').trim(),
+        protocols: Array.isArray(protocols) ? protocols.map(String) : [],
+      });
+      if (!res || res.ok !== true) {
+        return { ok: false, socketId: 0, error: (res && res.error) || 'wsConnect failed' };
+      }
+      return { ok: true, socketId: Number(res.socketId || 0) };
+    },
+    wsSend(socketId, data) {
+      if (!hasHostService()) {
+        return false;
+      }
+      const res = callHostService({
+        action: 'wsSend',
+        socketId: Number(socketId),
+        data: String(data ?? ''),
+      });
+      return Boolean(res && res.ok);
+    },
+    wsClose(socketId, code = 1000, reason = '') {
+      if (!hasHostService()) {
+        return false;
+      }
+      const res = callHostService({
+        action: 'wsClose',
+        socketId: Number(socketId),
+        code: Number(code) || 1000,
+        reason: String(reason ?? ''),
+      });
+      return Boolean(res && res.ok && res.closed);
     },
     httpBatchRequestAsync(requests = []) {
       if (hasHostService()) {
@@ -1034,12 +1145,51 @@ globalThis.__NG_NATIVE__ = (() => {
     },
   };
 
+  if (typeof globalThis.AbortController !== 'function') {
+    class NativeAbortSignal {
+      constructor() {
+        this.aborted = false;
+        this.reason = undefined;
+        this._listeners = new Set();
+      }
+      addEventListener(type, listener) {
+        if (type === 'abort' && typeof listener === 'function') {
+          this._listeners.add(listener);
+        }
+      }
+      removeEventListener(type, listener) {
+        if (type === 'abort') {
+          this._listeners.delete(listener);
+        }
+      }
+      _trigger(reason) {
+        if (this.aborted) return;
+        this.aborted = true;
+        this.reason = reason;
+        for (const listener of Array.from(this._listeners)) {
+          listener({ type: 'abort', target: this });
+        }
+        this._listeners.clear();
+      }
+    }
+    globalThis.AbortSignal = NativeAbortSignal;
+    globalThis.AbortController = class NativeAbortController {
+      constructor() {
+        this.signal = new NativeAbortSignal();
+      }
+      abort(reason) {
+        this.signal._trigger(reason);
+      }
+    };
+  }
+
   if (typeof globalThis.fetch !== 'function') {
     globalThis.fetch = (input, init = {}) => {
       const url = typeof input === 'string' ? input : String(input?.url ?? '');
       return bridge
         .httpRequestAsync(init.method || 'GET', url, init.body, {
           headers: init.headers || {},
+          signal: init.signal,
         })
         .then((res) => ({
           ok: res.status >= 200 && res.status < 300,
@@ -1051,6 +1201,67 @@ globalThis.__NG_NATIVE__ = (() => {
           arrayBuffer: () =>
             Promise.resolve(new TextEncoder().encode(String(res.body ?? '')).buffer),
         }));
+    };
+  }
+
+  if (typeof globalThis.WebSocket !== 'function') {
+    globalThis.WebSocket = class NativeWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      constructor(url, protocols = []) {
+        this.url = String(url || '');
+        this.readyState = 0;
+        this.onopen = null;
+        this.onmessage = null;
+        this.onerror = null;
+        this.onclose = null;
+        const list = Array.isArray(protocols) ? protocols : protocols ? [protocols] : [];
+        const res = bridge.wsConnect(this.url, list);
+        this._socketId = res.socketId || 0;
+        this._unlisten = bridge.listen('__host__', 'ws-event', (raw) => {
+          let ev = raw;
+          if (ev && typeof ev.value === 'string') {
+            try {
+              ev = JSON.parse(ev.value);
+            } catch {
+              return;
+            }
+          }
+          if (!ev || ev.socketId !== this._socketId) return;
+          if (ev.kind === 'open') {
+            this.readyState = 1;
+            if (typeof this.onopen === 'function') this.onopen(ev);
+          } else if (ev.kind === 'message') {
+            if (typeof this.onmessage === 'function') this.onmessage({ data: ev.data });
+          } else if (ev.kind === 'error') {
+            if (typeof this.onerror === 'function') this.onerror(ev);
+          } else if (ev.kind === 'close') {
+            this.readyState = 3;
+            this._unlisten?.();
+            if (typeof this.onclose === 'function') {
+              this.onclose({ code: ev.code ?? 1000, reason: ev.reason ?? '' });
+            }
+          }
+        });
+        if (!res.ok) {
+          this.readyState = 3;
+          queueMicrotask(() => {
+            if (typeof this.onerror === 'function') this.onerror({ error: res.error });
+            if (typeof this.onclose === 'function')
+              this.onclose({ code: 1006, reason: res.error || '' });
+          });
+        }
+      }
+      send(data) {
+        return bridge.wsSend(this._socketId, String(data ?? ''));
+      }
+      close(code = 1000, reason = '') {
+        if (this.readyState >= 2) return;
+        this.readyState = 2;
+        bridge.wsClose(this._socketId, code, reason);
+      }
     };
   }
 

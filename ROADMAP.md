@@ -325,13 +325,13 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain & Resource-Efficient Runtime (Planned 🎯)
+### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain & Resource-Efficient Runtime (In Progress 🚧)
 
-- [ ] **Scoped Capability Permissions:** Upgrade binary permissions into host/port allowlists for HTTP, glob/directory scopes for filesystem I/O, and persistent user-granted file access (XDG Desktop Portals / macOS Security-Scoped Bookmarks).
-- [ ] **OS Keychain & Encrypted Storage (`NativeSecureStorageService`):** Bind `libsecret` / KWallet (Linux), `Keychain` (macOS), and Windows `DPAPI` / Credential Manager for secrets and tokens, plus optional at-rest encryption for `NativeSqliteService`.
-- [ ] **Event-Driven 0%-CPU Idle Loop & VSync:** Replace the fixed `16ms` polling sleep in `src/main.rs` with native toolkit wakeups (`GMainContext`, `NSRunLoop`, `MsgWaitForMultipleObjects`) + VSync frame pacing for 60/120/144 Hz displays.
-- [ ] **Streaming Network, WebSockets & Cancellation:** Add chunked HTTP streaming, SSE, native WebSockets, large-file streaming without full-body RAM buffering, and `AbortSignal` cancellation propagated to `IoWorkerPool`.
-- [ ] **Power, Battery & Multi-Monitor Awareness:** Expose OS suspend/resume events, battery/charging state, wake-lock guards, and monitor work-area/DPI enumeration with safe off-screen window recovery.
+- [x] **Scoped Capability Permissions (`PR #75`):** Upgraded binary permissions into host/port allowlists (`networkAllowHosts`) for HTTP/WebSockets and directory scopes (`fsAllowPaths`) for filesystem I/O.
+- [x] **OS Keychain & Encrypted Storage (`PR #76` — `NativeSecureStorageService`):** Bound `libsecret` (`secret-tool` / KWallet) on Linux, `Keychain` (`security`) on macOS, and Windows Credential Manager / DPAPI with in-memory test/headless isolation.
+- [x] **Event-Driven 0%-CPU Idle Loop (`PR #75`):** Replaced the fixed polling loop with an adaptive idle event loop (`50ms`–`150ms` sleep when idle, `2ms`–`4ms` active burst).
+- [x] **Streaming Network, WebSockets & Cancellation:** Added cooperative `AbortSignal` cancellation (`IoWorkerPool`), chunked HTTP/SSE/file streaming (`http_stream.rs`, `streamHttp()`), and native RFC 6455 WebSockets (`websocket.rs`, `NativeWebSocketService`, `globalThis.WebSocket`).
+- [ ] **Power, Battery & Multi-Monitor Awareness:** Live OS `power-changed` push events & `powerGetStatus` shipped (`PR #76`); wake-lock guards and monitor work-area/DPI enumeration with safe off-screen window recovery remain.
 
 ---
 

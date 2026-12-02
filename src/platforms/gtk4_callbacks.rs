@@ -5,8 +5,31 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::ffi::{c_int, c_uint, c_void};
-#[cfg(target_os = "linux")]
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+
+static DESTROYED_WINDOWS: OnceLock<Mutex<HashSet<usize>>> = OnceLock::new();
+
+fn destroyed_windows_set() -> &'static Mutex<HashSet<usize>> {
+    DESTROYED_WINDOWS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+pub(super) fn mark_window_destroyed(packed: usize) {
+    if let Ok(mut set) = destroyed_windows_set().lock() {
+        set.insert(packed);
+    }
+}
+
+pub(super) fn is_window_destroyed(packed: usize) -> bool {
+    destroyed_windows_set()
+        .lock()
+        .is_ok_and(|set| set.contains(&packed))
+}
+
+pub(super) fn clear_window_destroyed(packed: usize) {
+    if let Ok(mut set) = destroyed_windows_set().lock() {
+        set.remove(&packed);
+    }
+}
 
 #[cfg(target_os = "linux")]
 type ListBoxRowGetIndexFn = unsafe extern "C" fn(*mut c_void) -> c_int;
@@ -356,6 +379,10 @@ pub(super) unsafe extern "C" fn on_gtk_window_close_request(
     c_int::from(preventable)
 }
 
+pub(super) unsafe extern "C" fn on_gtk_window_destroy(_win: *mut c_void, user_data: *mut c_void) {
+    mark_window_destroyed(user_data as usize);
+}
+
 pub(super) unsafe extern "C" fn on_gtk_list_box_row_activated(
     _list_box: *mut c_void,
     row: *mut c_void,
@@ -474,5 +501,22 @@ mod tests {
         assert_eq!(drained[0].event_name, "input");
         assert_eq!(drained[1].event_name, "toggled");
         assert_eq!(drained[2].event_name, "value-changed");
+    }
+
+    #[test]
+    fn tracks_and_clears_destroyed_windows_on_destroy_signal() {
+        let id = NodeId {
+            index: 99,
+            generation: 2,
+        };
+        let packed = pack_node_id(id);
+        clear_window_destroyed(packed);
+        assert!(!is_window_destroyed(packed));
+        unsafe {
+            on_gtk_window_destroy(std::ptr::null_mut(), packed as *mut c_void);
+        }
+        assert!(is_window_destroyed(packed));
+        clear_window_destroyed(packed);
+        assert!(!is_window_destroyed(packed));
     }
 }

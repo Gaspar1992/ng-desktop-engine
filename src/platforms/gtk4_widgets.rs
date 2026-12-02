@@ -199,6 +199,11 @@ impl Gtk4Sys {
         }
     }
 
+    #[must_use]
+    pub fn widget_is_visible(&self, widget: GtkHandle) -> bool {
+        unsafe { (self.gtk_widget_get_visible)(widget.0) != 0 }
+    }
+
     pub fn create_level_bar(&self) -> GtkHandle {
         unsafe {
             let bar = (self.gtk_level_bar_new)();

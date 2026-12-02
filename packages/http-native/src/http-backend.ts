@@ -323,8 +323,13 @@ export class NativeHttpBackend implements HttpBackend {
             .__NG_NATIVE_HOST_SERVICE__ === 'function';
 
         if (hasHostService && typeof bridge.httpRequestAsync === 'function') {
+          const abortController =
+            typeof AbortController === 'function' ? new AbortController() : undefined;
           bridge
-            .httpRequestAsync(req.method, req.urlWithParams, bodyStr, options)
+            .httpRequestAsync(req.method, req.urlWithParams, bodyStr, {
+              ...options,
+              signal: abortController?.signal,
+            })
             .then(emitResponse)
             .catch((err) => {
               if (!cancelled) {
@@ -333,6 +338,7 @@ export class NativeHttpBackend implements HttpBackend {
             });
           return () => {
             cancelled = true;
+            abortController?.abort();
           };
         }
 
