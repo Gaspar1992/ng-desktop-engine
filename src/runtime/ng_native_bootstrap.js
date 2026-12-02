@@ -597,7 +597,9 @@ globalThis.__NG_NATIVE__ = (() => {
       }
       const res = callHostService({
         action: 'httpStreamStart',
-        method: String(options?.method || 'GET').trim().toUpperCase(),
+        method: String(options?.method || 'GET')
+          .trim()
+          .toUpperCase(),
         url: cleanUrl,
         headers: options?.headers || {},
         ...(options?.body !== undefined && options?.body !== null
@@ -1239,7 +1241,8 @@ globalThis.__NG_NATIVE__ = (() => {
           this.readyState = 3;
           queueMicrotask(() => {
             if (typeof this.onerror === 'function') this.onerror({ error: res.error });
-            if (typeof this.onclose === 'function') this.onclose({ code: 1006, reason: res.error || '' });
+            if (typeof this.onclose === 'function')
+              this.onclose({ code: 1006, reason: res.error || '' });
           });
         }
       }

@@ -86,7 +86,12 @@ describe('HTTP Cancellation, Streaming & WebSockets', () => {
     const sendSpy = vi.spyOn(bridge, 'wsSend').mockReturnValue(true);
     const closeSpy = vi.spyOn(bridge, 'wsClose').mockImplementation(() => {
       for (const listener of listeners) {
-        listener({ socketId: 12, kind: 'close', code: 1000, reason: 'bye' } satisfies NativeWsEvent);
+        listener({
+          socketId: 12,
+          kind: 'close',
+          code: 1000,
+          reason: 'bye',
+        } satisfies NativeWsEvent);
       }
       return true;
     });
@@ -100,7 +105,11 @@ describe('HTTP Cancellation, Streaming & WebSockets', () => {
     conn.messages$.subscribe((msg) => messages.push(msg));
 
     for (const listener of listeners) {
-      listener({ socketId: 12, kind: 'open', url: 'ws://127.0.0.1:9000/ws' } satisfies NativeWsEvent);
+      listener({
+        socketId: 12,
+        kind: 'open',
+        url: 'ws://127.0.0.1:9000/ws',
+      } satisfies NativeWsEvent);
       listener({ socketId: 12, kind: 'message', data: 'welcome' } satisfies NativeWsEvent);
     }
 
