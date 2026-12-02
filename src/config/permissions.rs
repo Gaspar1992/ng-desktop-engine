@@ -19,6 +19,11 @@ pub struct AppPermissions {
     /// Explicit escape hatch ONLY when an application legitimately requires unrestricted host trust.
     /// Defaults to `false` so installers never warn about requesting all system resources.
     pub full_system_access: bool,
+    /// Optional host/port allowlist (e.g. `api.github.com`, `*.example.com`, `127.0.0.1:8080`).
+    /// When empty and `network == true`, all HTTP/HTTPS hosts are permitted.
+    pub network_allow_hosts: Vec<String>,
+    /// Optional extra directory prefixes permitted outside the app's XDG sandbox.
+    pub fs_allow_paths: Vec<String>,
 }
 
 impl Default for AppPermissions {
@@ -41,6 +46,8 @@ impl AppPermissions {
             notifications: false,
             compute_threads: false,
             full_system_access: false,
+            network_allow_hosts: Vec::new(),
+            fs_allow_paths: Vec::new(),
         }
     }
 
@@ -57,6 +64,8 @@ impl AppPermissions {
             notifications: true,
             compute_threads: true,
             full_system_access: false,
+            network_allow_hosts: Vec::new(),
+            fs_allow_paths: Vec::new(),
         }
     }
 
@@ -99,6 +108,68 @@ impl AppPermissions {
             }
         }
         labels
+    }
+
+    /// Returns `true` when `url` is permitted under `network` + `network_allow_hosts`.
+    #[must_use]
+    pub fn allows_network_url(&self, url: &str) -> bool {
+        if self.full_system_access {
+            return true;
+        }
+        if !self.network {
+            return false;
+        }
+        if self.network_allow_hosts.is_empty() {
+            return true;
+        }
+        let trimmed = url.trim();
+        if trimmed.starts_with('/') {
+            return true;
+        }
+        let Some(host_with_port) = extract_url_host_port(trimmed) else {
+            return false;
+        };
+        let host_only = host_with_port
+            .split(':')
+            .next()
+            .unwrap_or(host_with_port.as_str());
+        self.network_allow_hosts.iter().any(|pattern| {
+            let pat = pattern.trim().to_ascii_lowercase();
+            if pat.is_empty() {
+                return false;
+            }
+            pat.strip_prefix("*.").map_or_else(
+                || host_with_port == pat || host_only == pat,
+                |suffix| host_only == suffix || host_only.ends_with(&format!(".{suffix}")),
+            )
+        })
+    }
+
+    /// Returns `true` when `candidate` is inside any configured `fs_allow_paths` prefix.
+    #[must_use]
+    pub fn allows_fs_path(&self, candidate: &std::path::Path) -> bool {
+        if self.full_system_access {
+            return true;
+        }
+        if self.fs_allow_paths.is_empty() {
+            return false;
+        }
+        let resolved_candidate = std::fs::canonicalize(candidate).unwrap_or_else(|_| {
+            candidate
+                .parent()
+                .and_then(|p| std::fs::canonicalize(p).ok())
+                .and_then(|p| candidate.file_name().map(|name| p.join(name)))
+                .unwrap_or_else(|| candidate.to_path_buf())
+        });
+        self.fs_allow_paths.iter().any(|allowed| {
+            let trimmed = allowed.trim();
+            if trimmed.is_empty() {
+                return false;
+            }
+            let base = std::path::Path::new(trimmed);
+            let resolved_base = std::fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
+            candidate.starts_with(base) || resolved_candidate.starts_with(&resolved_base)
+        })
     }
 
     /// Enables or disables a capability from a canonical token string.
@@ -207,6 +278,34 @@ impl AppPermissions {
                 }
             }
         }
+        if let Some(hosts) = cap_obj
+            .get_array("networkAllowHosts")
+            .or_else(|| cap_obj.get_array("network_allow_hosts"))
+            .or_else(|| perm_block.get_array("networkAllowHosts"))
+            .or_else(|| perm_block.get_array("network_allow_hosts"))
+        {
+            for item in hosts {
+                if let Some(host) = item.as_str()
+                    && !host.trim().is_empty()
+                {
+                    perms.network_allow_hosts.push(host.trim().to_string());
+                }
+            }
+        }
+        if let Some(paths) = cap_obj
+            .get_array("fsAllowPaths")
+            .or_else(|| cap_obj.get_array("fs_allow_paths"))
+            .or_else(|| perm_block.get_array("fsAllowPaths"))
+            .or_else(|| perm_block.get_array("fs_allow_paths"))
+        {
+            for item in paths {
+                if let Some(p) = item.as_str()
+                    && !p.trim().is_empty()
+                {
+                    perms.fs_allow_paths.push(p.trim().to_string());
+                }
+            }
+        }
 
         perms
     }
@@ -249,6 +348,22 @@ impl AppPermissions {
             self.compute_threads,
             self.full_system_access
         )
+    }
+}
+
+fn extract_url_host_port(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?.trim();
+    if authority.is_empty() {
+        return None;
+    }
+    let host_port = authority.rsplit('@').next()?.trim().to_ascii_lowercase();
+    if host_port.is_empty() {
+        None
+    } else {
+        Some(host_port)
     }
 }
 
@@ -337,5 +452,28 @@ mod tests {
         assert!(!perms.network);
         assert!(!perms.sqlite);
         assert!(!perms.full_system_access);
+    }
+
+    #[test]
+    fn enforces_scoped_network_allow_hosts_and_fs_allow_paths() {
+        let json = r#"{
+            "permissions": {
+                "capabilities": {
+                    "network": true,
+                    "networkAllowHosts": ["api.github.com", "*.example.org", "127.0.0.1:8080"],
+                    "fsAllowPaths": ["/tmp/ng-desktop-shared"]
+                }
+            }
+        }"#;
+        let perms = AppPermissions::from_json_str(json);
+        assert!(perms.allows_network_url("https://api.github.com/repos/a/b"));
+        assert!(perms.allows_network_url("https://cdn.example.org/data.json"));
+        assert!(perms.allows_network_url("http://127.0.0.1:8080/health"));
+        assert!(perms.allows_network_url("/api/pokemon"));
+        assert!(!perms.allows_network_url("https://evil.com/steal"));
+        assert!(!perms.allows_network_url("http://127.0.0.1:9090/admin"));
+
+        assert!(perms.allows_fs_path(std::path::Path::new("/tmp/ng-desktop-shared/notes.md")));
+        assert!(!perms.allows_fs_path(std::path::Path::new("/etc/passwd")));
     }
 }
