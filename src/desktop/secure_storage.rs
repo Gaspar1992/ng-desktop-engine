@@ -41,19 +41,19 @@ impl NativeSecureStorage {
 
     #[cfg(not(test))]
     fn use_os_keychain() -> bool {
-        if env::var_os("NG_DESKTOP_KEYCHAIN_MEMORY").is_some() {
-            return false;
-        }
+        let memory_override = env::var_os("NG_DESKTOP_KEYCHAIN_MEMORY").is_some();
         #[cfg(target_os = "linux")]
         {
-            env::var_os("WAYLAND_DISPLAY").is_some() || env::var_os("DISPLAY").is_some()
+            !memory_override
+                && (env::var_os("WAYLAND_DISPLAY").is_some() || env::var_os("DISPLAY").is_some())
         }
         #[cfg(target_os = "macos")]
         {
-            true
+            !memory_override
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
+            let _ = memory_override;
             false
         }
     }
