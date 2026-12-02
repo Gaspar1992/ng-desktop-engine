@@ -3,8 +3,16 @@ import {
   NativeComputeService,
   NativeDesktopService,
   NativeFileSystemService,
+  NativeSecureStorageService,
   type NativeWatchedFileRef,
 } from '@ng-desktop/desktop';
+import {
+  type NativeWebSocketConnection,
+  NativeWebSocketService,
+  type NativeWebSocketState,
+  streamHttp,
+} from '@ng-desktop/http';
+import type { Subscription } from 'rxjs';
 import {
   createSeedFiles,
   createSeedLogs,
@@ -14,18 +22,35 @@ import {
   type WorkbenchTab,
 } from './workbench.models';
 
+const KEYCHAIN_TOKEN_KEY = 'telemetry_api_token';
+
 /**
  * Central reactive state container for the NgDesktop Workbench showcase app.
  * Coordinates multi-window visibility, dirty close-guard dialogs, drag-and-drop file
- * ingestion, kernel file watchers, 10k variable-height log filtering, and preferences.
+ * ingestion, kernel file watchers, 10k variable-height log filtering, Keychain secrets,
+ * live OS power telemetry, HTTP/SSE streaming, and WebSockets.
  */
 @Injectable({ providedIn: 'root' })
 export class WorkbenchService {
   private readonly fs = inject(NativeFileSystemService);
   private readonly compute = inject(NativeComputeService);
   private readonly desktop = inject(NativeDesktopService);
+  private readonly secureStorage = inject(NativeSecureStorageService);
+  private readonly ws = inject(NativeWebSocketService);
   private readonly watchedRefs = new Map<string, NativeWatchedFileRef<string>>();
+  private streamSub: Subscription | null = null;
+  private wsConn: NativeWebSocketConnection | null = null;
+  private wsSub: Subscription | null = null;
+  private wsEventsSub: Subscription | null = null;
   private nextUntitledIndex = 1;
+
+  readonly powerStatus = this.desktop.powerStatus;
+  readonly streamStatus = signal<'idle' | 'streaming' | 'completed' | 'cancelled' | 'error'>(
+    'idle',
+  );
+  readonly streamChunks = signal<string[]>([]);
+  readonly wsState = signal<NativeWebSocketState>('closed');
+  readonly wsMessages = signal<string[]>([]);
 
   readonly files = signal<WorkbenchFile[]>(createSeedFiles());
   readonly activeFileId = signal<string>('readme');
@@ -81,9 +106,22 @@ export class WorkbenchService {
 
   constructor() {
     this.initWorkspaceFiles();
+    this.hydrateTokenFromKeychain();
     this.fs.onFilesChanged((paths) => {
       this.applyExternalFileChanges(paths);
     });
+  }
+
+  private hydrateTokenFromKeychain(): void {
+    try {
+      const saved = this.secureStorage.getSecret(KEYCHAIN_TOKEN_KEY);
+      if (saved) {
+        this.updatePreference('apiToken', saved);
+        this.recordEvent('Hydrated telemetry token from OS Keychain');
+      }
+    } catch {
+      // Skip when secure-storage permission is disabled
+    }
   }
 
   private initWorkspaceFiles(): void {
@@ -435,6 +473,93 @@ export class WorkbenchService {
     value: WorkbenchPreferences[K],
   ): void {
     this.preferences.update((prev) => ({ ...prev, [key]: value }));
+  }
+
+  saveApiTokenToKeychain(): boolean {
+    const token = this.preferences().apiToken;
+    const saved = this.secureStorage.setSecret(KEYCHAIN_TOKEN_KEY, token);
+    if (saved) {
+      this.statusMessage.set('Saved telemetry token to OS Keychain');
+      this.recordEvent('Saved telemetry token to OS Keychain');
+    } else {
+      this.statusMessage.set('Failed to save telemetry token to OS Keychain');
+    }
+    return saved;
+  }
+
+  clearApiTokenFromKeychain(): boolean {
+    const deleted = this.secureStorage.deleteSecret(KEYCHAIN_TOKEN_KEY);
+    this.updatePreference('apiToken', '');
+    this.statusMessage.set('Cleared telemetry token from OS Keychain');
+    this.recordEvent('Cleared telemetry token from OS Keychain');
+    return deleted;
+  }
+
+  startLogStream(url: string, sse = false): void {
+    this.cancelLogStream();
+    this.streamChunks.set([]);
+    this.streamStatus.set('streaming');
+    this.streamSub = streamHttp(url, { sse }).subscribe({
+      next: (ev) => {
+        if (ev.kind === 'chunk' && typeof ev.data === 'string') {
+          this.streamChunks.update((chunks) => [...chunks, ev.data!]);
+        } else if (ev.kind === 'cancelled') {
+          this.streamStatus.set('cancelled');
+        }
+      },
+      error: (err) => {
+        this.streamStatus.set('error');
+        this.recordEvent(`Stream error: ${String(err)}`);
+      },
+      complete: () => {
+        if (this.streamStatus() === 'streaming') {
+          this.streamStatus.set('completed');
+        }
+      },
+    });
+  }
+
+  cancelLogStream(): void {
+    if (this.streamSub) {
+      this.streamSub.unsubscribe();
+      this.streamSub = null;
+      if (this.streamStatus() === 'streaming') {
+        this.streamStatus.set('cancelled');
+      }
+    }
+  }
+
+  connectTelemetrySocket(url: string): void {
+    this.disconnectTelemetrySocket();
+    const conn = this.ws.connect(url);
+    this.wsConn = conn;
+    this.wsState.set(conn.state());
+    this.wsEventsSub = conn.events$.subscribe((ev) => {
+      if (ev.kind === 'open') {
+        this.wsState.set('open');
+      } else if (ev.kind === 'close') {
+        this.wsState.set('closed');
+      }
+    });
+    this.wsSub = conn.messages$.subscribe((msg) => {
+      this.wsMessages.update((list) => [...list, msg]);
+    });
+  }
+
+  sendTelemetryMessage(data: string): boolean {
+    return this.wsConn?.send(data) ?? false;
+  }
+
+  disconnectTelemetrySocket(): void {
+    this.wsSub?.unsubscribe();
+    this.wsSub = null;
+    this.wsEventsSub?.unsubscribe();
+    this.wsEventsSub = null;
+    if (this.wsConn) {
+      this.wsConn.close(1000, 'workbench-disconnect');
+      this.wsConn = null;
+    }
+    this.wsState.set('closed');
   }
 
   private recordEvent(message: string): void {

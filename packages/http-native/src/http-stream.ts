@@ -9,6 +9,28 @@ import { Observable, Subject } from 'rxjs';
 
 export type NativeWebSocketState = 'connecting' | 'open' | 'closing' | 'closed';
 
+function unwrapHostEventPayload<T>(raw: unknown): T | null {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj['value'] === 'string') {
+    try {
+      return JSON.parse(obj['value']) as T;
+    } catch {
+      return null;
+    }
+  }
+  return raw as T;
+}
+
 export interface NativeWebSocketConnection {
   readonly socketId: number;
   readonly state: Signal<NativeWebSocketState>;
@@ -39,11 +61,8 @@ export function streamHttp(
     let unlisten: (() => void) | undefined;
 
     unlisten = bridge.listen('__host__', 'http-stream-event', (raw) => {
-      if (!active || !raw || typeof raw !== 'object') {
-        return;
-      }
-      const ev = raw as NativeHttpStreamEvent;
-      if (streamId === 0 || ev.streamId !== streamId) {
+      const ev = active ? unwrapHostEventPayload<NativeHttpStreamEvent>(raw) : null;
+      if (!ev || streamId === 0 || ev.streamId !== streamId) {
         return;
       }
       observer.next(ev);
@@ -93,11 +112,8 @@ export class NativeWebSocketService {
     let unlisten: (() => void) | undefined;
 
     unlisten = bridge.listen('__host__', 'ws-event', (raw) => {
-      if (!raw || typeof raw !== 'object') {
-        return;
-      }
-      const ev = raw as NativeWsEvent;
-      if (socketId === 0 || ev.socketId !== socketId) {
+      const ev = unwrapHostEventPayload<NativeWsEvent>(raw);
+      if (!ev || socketId === 0 || ev.socketId !== socketId) {
         return;
       }
       eventsSubject.next(ev);

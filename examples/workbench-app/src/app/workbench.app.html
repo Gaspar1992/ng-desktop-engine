@@ -171,12 +171,31 @@
           ></ng-checkbox>
 
           <ng-label text="Telemetry Token"></ng-label>
-          <ng-password-entry
-            placeholder="Enter API token"
-            show-peek-icon="true"
-            [value]="wb.preferences().apiToken"
-            (input)="onApiTokenInput($event)"
-          ></ng-password-entry>
+          <ng-box orientation="vertical" [spacing]="6">
+            <ng-password-entry
+              placeholder="Enter API token"
+              show-peek-icon="true"
+              [value]="wb.preferences().apiToken"
+              (input)="onApiTokenInput($event)"
+            ></ng-password-entry>
+            <div class="wb-toolbar">
+              <button id="btn_save_keychain" type="button" (click)="wb.saveApiTokenToKeychain()">
+                Save to Keychain
+              </button>
+              <button
+                id="btn_clear_keychain"
+                type="button"
+                (click)="wb.clearApiTokenFromKeychain()"
+              >
+                Clear Keychain
+              </button>
+            </div>
+          </ng-box>
+
+          <ng-label text="OS Power State"></ng-label>
+          <ng-label
+            [text]="wb.powerStatus().onBattery ? 'On Battery (' + (wb.powerStatus().batteryPercent ?? '?') + '%)' : 'AC Power'"
+          ></ng-label>
 
           <ng-label text="Workspace Sync"></ng-label>
           <ng-progress-bar [value]="wb.preferences().syncProgress"></ng-progress-bar>
@@ -214,6 +233,9 @@
 >
   <ng-box orientation="vertical" [spacing]="8" [margin]="12">
     <ng-label [text]="'Active Hash: ' + wb.contentHash()"></ng-label>
+    <ng-label
+      [text]="'Power: ' + (wb.powerStatus().onBattery ? 'Battery' : 'AC') + ' | Stream: ' + wb.streamStatus() + ' | WS: ' + wb.wsState()"
+    ></ng-label>
     @if (wb.selectedLog(); as log) {
     <ng-label [text]="'Selected Log #' + log.seq + ': ' + log.message"></ng-label>
     } @for (evt of wb.watchedEvents(); track $index) {

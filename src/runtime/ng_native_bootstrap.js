@@ -1220,7 +1220,15 @@ globalThis.__NG_NATIVE__ = (() => {
         const list = Array.isArray(protocols) ? protocols : protocols ? [protocols] : [];
         const res = bridge.wsConnect(this.url, list);
         this._socketId = res.socketId || 0;
-        this._unlisten = bridge.listen('__host__', 'ws-event', (ev) => {
+        this._unlisten = bridge.listen('__host__', 'ws-event', (raw) => {
+          let ev = raw;
+          if (ev && typeof ev.value === 'string') {
+            try {
+              ev = JSON.parse(ev.value);
+            } catch {
+              return;
+            }
+          }
           if (!ev || ev.socketId !== this._socketId) return;
           if (ev.kind === 'open') {
             this.readyState = 1;

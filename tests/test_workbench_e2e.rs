@@ -1,8 +1,11 @@
+use ng_native_engine::desktop::websocket::compute_ws_accept;
 use ng_native_engine::desktop::{NativeFsManager, XdgDirKind};
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::thread;
 
 struct WorkbenchIpcClient {
     child: Child,
@@ -14,6 +17,7 @@ impl WorkbenchIpcClient {
     fn spawn(args: &[&str]) -> (Self, String) {
         let mut child = Command::new(env!("CARGO_BIN_EXE_ng-native-engine"))
             .args(args)
+            .env("NG_DESKTOP_KEYCHAIN_MEMORY", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -325,6 +329,147 @@ fn workbench_popover_anchor_clean_switch_and_flex_toolbars_e2e() {
         final_errs.contains(r#""result":"[]""#),
         "Final Angular runtime errors: {final_errs}"
     );
+
+    client.quit();
+    clean_xdg_app_data(&app_id);
+}
+
+fn spawn_loopback_ws_echo_server() -> (u16, thread::JoinHandle<()>) {
+    let ws_listener = TcpListener::bind("127.0.0.1:0").expect("bind ws loopback");
+    let ws_port = ws_listener.local_addr().expect("ws addr").port();
+    let handle = thread::spawn(move || {
+        let (mut conn, _) = ws_listener.accept().expect("accept ws");
+        let mut req_buf = [0_u8; 1024];
+        let n = conn.read(&mut req_buf).expect("read ws handshake");
+        let req_text = String::from_utf8_lossy(&req_buf[..n]);
+        let key = req_text
+            .lines()
+            .find_map(|line| {
+                line.split_once(':').and_then(|(k, v)| {
+                    k.trim()
+                        .eq_ignore_ascii_case("sec-websocket-key")
+                        .then(|| v.trim().to_string())
+                })
+            })
+            .expect("sec-websocket-key");
+        let accept = compute_ws_accept(&key);
+        let resp = format!(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+        );
+        conn.write_all(resp.as_bytes()).expect("write 101");
+
+        let mut hdr = [0_u8; 2];
+        conn.read_exact(&mut hdr).expect("read ws hdr");
+        let len = usize::from(hdr[1] & 0x7F);
+        let mut mask = [0_u8; 4];
+        conn.read_exact(&mut mask).expect("read ws mask");
+        let mut payload = vec![0_u8; len];
+        conn.read_exact(&mut payload).expect("read ws payload");
+        for (i, b) in payload.iter_mut().enumerate() {
+            *b ^= mask[i % 4];
+        }
+        assert_eq!(String::from_utf8_lossy(&payload), "ping-e2e");
+
+        let mut reply = vec![0x81, u8::try_from(payload.len()).expect("len")];
+        reply.extend_from_slice(&payload);
+        conn.write_all(&reply).expect("write ws echo");
+
+        let mut close_buf = [0_u8; 64];
+        let _ = conn.read(&mut close_buf);
+    });
+    (ws_port, handle)
+}
+
+#[test]
+fn workbench_exercises_phase20_keychain_power_streaming_and_websockets() {
+    if !ensure_workbench_bundle_ready() {
+        return;
+    }
+    let app_id = format!("e2e-workbench-phase20-{}", std::process::id());
+    clean_xdg_app_data(&app_id);
+
+    let mut client = spawn_workbench_harness(&app_id);
+    client.send_ok(r#"{"cmd":"wait_for","text":"README.md","timeoutMs":6000}"#);
+
+    // 1. Keychain (in-memory isolated via NG_DESKTOP_KEYCHAIN_MEMORY=1) & OS Power status.
+    let secret_roundtrip = client.eval_ok(
+        "(() => { const ok = __NG_NATIVE__.secretSet('e2e_token', 'abc123'); const got = __NG_NATIVE__.secretGet('e2e_token'); const del = __NG_NATIVE__.secretDelete('e2e_token'); const after = __NG_NATIVE__.secretGet('e2e_token'); const pwr = __NG_NATIVE__.getPowerStatus(); return JSON.stringify({ ok, got, del, after, hasBatteryBool: typeof pwr.onBattery === 'boolean' }); })()",
+    );
+    assert!(
+        secret_roundtrip.contains(r#"\"ok\":true"#)
+            && secret_roundtrip.contains(r#"\"got\":\"abc123\""#)
+            && secret_roundtrip.contains(r#"\"del\":true"#)
+            && secret_roundtrip.contains(r#"\"after\":null"#)
+            && secret_roundtrip.contains(r#"\"hasBatteryBool\":true"#),
+        "Unexpected secret/power roundtrip: {secret_roundtrip}"
+    );
+
+    // 2. Chunked HTTP/1.1 streaming over loopback TcpListener.
+    let http_listener = TcpListener::bind("127.0.0.1:0").expect("bind http stream loopback");
+    let http_port = http_listener.local_addr().expect("http addr").port();
+    let http_server = thread::spawn(move || {
+        let (mut conn, _) = http_listener.accept().expect("accept http");
+        let mut req_buf = [0_u8; 512];
+        let _ = conn.read(&mut req_buf);
+        let resp = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/plain\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+        conn.write_all(resp).expect("write chunked resp");
+    });
+
+    let start_stream_js = format!(
+        "(() => {{ globalThis.__e2eStreamChunks = []; globalThis.__e2eStreamDone = false; globalThis.__e2eStreamUnlisten = __NG_NATIVE__.listen('__host__', 'http-stream-event', (raw) => {{ const ev = raw && typeof raw.value === 'string' ? JSON.parse(raw.value) : raw; if (ev && ev.kind === 'chunk') globalThis.__e2eStreamChunks.push(ev.data); if (ev && ev.kind === 'end') globalThis.__e2eStreamDone = true; }}); return JSON.stringify(__NG_NATIVE__.httpStreamStart('http://127.0.0.1:{http_port}/stream')); }})()"
+    );
+    let stream_started = client.eval_ok(&start_stream_js);
+    assert!(
+        stream_started.contains(r#"\"ok\":true"#),
+        "httpStreamStart failed: {stream_started}"
+    );
+
+    let mut stream_ok = false;
+    for _ in 0..30 {
+        client.send_ok(r#"{"cmd":"tick","steps":3,"sleepMs":20}"#);
+        let status = client.eval_ok(
+            "JSON.stringify({ done: globalThis.__e2eStreamDone, text: globalThis.__e2eStreamChunks.join('') })",
+        );
+        if status.contains(r#"\"done\":true"#) && status.contains("hello world") {
+            stream_ok = true;
+            break;
+        }
+    }
+    assert!(
+        stream_ok,
+        "Expected chunked HTTP stream to complete with 'hello world'"
+    );
+    http_server.join().expect("http server join");
+
+    // 3. RFC 6455 WebSocket handshake + echo over loopback TcpListener.
+    let (ws_port, ws_server) = spawn_loopback_ws_echo_server();
+
+    let ws_start_js = format!(
+        "(() => {{ globalThis.__e2eWsMsgs = []; __NG_NATIVE__.listen('__host__', 'ws-event', (raw) => {{ const ev = raw && typeof raw.value === 'string' ? JSON.parse(raw.value) : raw; if (ev && ev.kind === 'message') globalThis.__e2eWsMsgs.push(ev.data); }}); const res = __NG_NATIVE__.wsConnect('ws://127.0.0.1:{ws_port}/ws'); if (res.ok) __NG_NATIVE__.wsSend(res.socketId, 'ping-e2e'); globalThis.__e2eWsId = res.socketId; return JSON.stringify(res); }})()"
+    );
+    let ws_started = client.eval_ok(&ws_start_js);
+    assert!(
+        ws_started.contains(r#"\"ok\":true"#),
+        "wsConnect failed: {ws_started}"
+    );
+
+    let mut ws_ok = false;
+    for _ in 0..30 {
+        client.send_ok(r#"{"cmd":"tick","steps":3,"sleepMs":20}"#);
+        let msgs = client.eval_ok("JSON.stringify(globalThis.__e2eWsMsgs)");
+        if msgs.contains("ping-e2e") {
+            ws_ok = true;
+            break;
+        }
+    }
+    assert!(ws_ok, "Expected WebSocket echo 'ping-e2e'");
+    let ws_closed =
+        client.eval_ok("String(__NG_NATIVE__.wsClose(globalThis.__e2eWsId, 1000, 'e2e-done'))");
+    assert!(
+        ws_closed.contains(r#""result":"true""#),
+        "wsClose: {ws_closed}"
+    );
+    ws_server.join().expect("ws server join");
 
     client.quit();
     clean_xdg_app_data(&app_id);

@@ -4,23 +4,30 @@ import {
   type NativeHttpStreamEvent,
   type NativeWsEvent,
 } from '@ng-desktop/platform';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeHttpBackend } from './http-backend';
 import { NativeWebSocketService, streamHttp } from './http-stream';
 
 describe('HTTP Cancellation, Streaming & WebSockets', () => {
   const originalHostService = (globalThis as { __NG_NATIVE_HOST_SERVICE__?: unknown })
     .__NG_NATIVE_HOST_SERVICE__;
+  const originalBridge = (globalThis as { __NG_NATIVE__?: unknown }).__NG_NATIVE__;
+
+  beforeEach(() => {
+    (globalThis as { __NG_NATIVE__?: unknown }).__NG_NATIVE__ = undefined;
+  });
 
   afterEach(() => {
     (globalThis as { __NG_NATIVE_HOST_SERVICE__?: unknown }).__NG_NATIVE_HOST_SERVICE__ =
       originalHostService;
+    (globalThis as { __NG_NATIVE__?: unknown }).__NG_NATIVE__ = originalBridge;
     vi.restoreAllMocks();
   });
 
   it('aborts the forwarded AbortSignal when unsubscribing from NativeHttpBackend', () => {
     (globalThis as { __NG_NATIVE_HOST_SERVICE__?: unknown }).__NG_NATIVE_HOST_SERVICE__ = () =>
       '{}';
+    (globalThis as { __NG_NATIVE__?: unknown }).__NG_NATIVE__ = undefined;
     const bridge = ensureNgNativeBridge();
     let capturedSignal: AbortSignal | undefined;
 
