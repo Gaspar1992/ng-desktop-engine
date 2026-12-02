@@ -12,6 +12,7 @@ pub mod http_native;
 pub mod json;
 mod libsoup_sys;
 pub mod os_portals;
+pub mod secure_storage;
 pub mod sqlite_sys;
 pub mod system_env;
 
@@ -25,8 +26,9 @@ pub use os_portals::{
     OsDesktopPortalBackend, detect_live_os_theme, detect_os_theme, probe_os_portal_driver,
     read_os_clipboard, write_os_clipboard,
 };
+pub use secure_storage::NativeSecureStorage;
 pub use sqlite_sys::{NativeSqliteDatabase, OsSqliteBackend};
-pub use system_env::{NativeSystemEnv, OsSystemEnvBackend};
+pub use system_env::{NativeSystemEnv, OsSystemEnvBackend, PowerStatus};
 
 /// Native system color scheme synchronized with GTK4 (`GtkSettings`) / Libadwaita (`AdwStyleManager`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

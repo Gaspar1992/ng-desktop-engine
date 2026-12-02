@@ -6,6 +6,7 @@ export {
   type NativeCloseRequestEvent,
   type NativeDisplayEvent,
   type NativeMenuItem,
+  type NativePowerStatus,
   type NativeResizeEvent,
   type NativeScrollEvent,
   type NativeShortcutBinding,
@@ -18,4 +19,5 @@ export {
 export { NativeDropTargetDirective, type NativeFileDropPayload } from './drop-target.directive';
 export { NativeFileSystemService, type NativeWatchedFileRef } from './fs-service';
 export { NativeNetworkService, type NativeNetworkStatusEvent } from './network-service';
+export { NativeSecureStorageService } from './secure-storage-service';
 export { NativeSqliteService, type NativeLiveQueryRef } from './sqlite-service';

@@ -4,6 +4,7 @@ export type NativeThemeMode = 'dark' | 'light';
 
 export type {
   NativeMenuItem,
+  NativePowerStatus,
   NativeShortcutBinding,
   NativeTrayState,
   NativeWindowGeometry,

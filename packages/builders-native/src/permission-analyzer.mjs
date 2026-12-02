@@ -14,6 +14,7 @@ function createEmptyCapabilities() {
     clipboard: false,
     notifications: false,
     computeThreads: false,
+    secureStorage: false,
     fullSystemAccess: false,
   };
 }
@@ -72,6 +73,11 @@ function applyCapabilityToken(capabilities, token, enabled) {
     case 'threads':
       capabilities.computeThreads = enabled;
       break;
+    case 'secure-storage':
+    case 'securestorage':
+    case 'keychain':
+      capabilities.secureStorage = enabled;
+      break;
     case 'full-system-access':
     case 'fullsystemaccess':
       capabilities.fullSystemAccess = enabled;
@@ -115,6 +121,7 @@ const IMPORT_SPECIFIER_CAPS = new Map([
   ['NativeFileSystemService', 'filesystem:xdg'],
   ['NativeDropTargetDirective', 'filesystem:drop'],
   ['NativeComputeService', 'compute-threads'],
+  ['NativeSecureStorageService', 'secure-storage'],
 ]);
 
 const CALL_NAME_CAPS = new Map([
@@ -149,6 +156,12 @@ const CALL_NAME_CAPS = new Map([
   ['fuzzyFilterStrings', 'compute-threads'],
   ['computeFuzzyFilter', 'compute-threads'],
   ['computeHash', 'compute-threads'],
+  ['secretGet', 'secure-storage'],
+  ['secretSet', 'secure-storage'],
+  ['secretDelete', 'secure-storage'],
+  ['getSecret', 'secure-storage'],
+  ['setSecret', 'secure-storage'],
+  ['deleteSecret', 'secure-storage'],
 ]);
 
 const SERVER_CONTEXT_CAPS = new Map([

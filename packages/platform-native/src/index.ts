@@ -9,6 +9,7 @@ export {
   type NativeHttpRequestOptions,
   type NativeMenuItem,
   type NativeNetworkStatus,
+  type NativePowerStatus,
   type NativeShortcutBinding,
   type NativeTrayState,
   type NativeWindowGeometry,

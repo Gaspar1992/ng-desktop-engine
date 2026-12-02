@@ -16,6 +16,7 @@ pub struct AppPermissions {
     pub clipboard: bool,
     pub notifications: bool,
     pub compute_threads: bool,
+    pub secure_storage: bool,
     /// Explicit escape hatch ONLY when an application legitimately requires unrestricted host trust.
     /// Defaults to `false` so installers never warn about requesting all system resources.
     pub full_system_access: bool,
@@ -45,6 +46,7 @@ impl AppPermissions {
             clipboard: false,
             notifications: false,
             compute_threads: false,
+            secure_storage: false,
             full_system_access: false,
             network_allow_hosts: Vec::new(),
             fs_allow_paths: Vec::new(),
@@ -63,6 +65,7 @@ impl AppPermissions {
             clipboard: true,
             notifications: true,
             compute_threads: true,
+            secure_storage: true,
             full_system_access: false,
             network_allow_hosts: Vec::new(),
             fs_allow_paths: Vec::new(),
@@ -84,6 +87,7 @@ impl AppPermissions {
             && !self.clipboard
             && !self.notifications
             && !self.compute_threads
+            && !self.secure_storage
             && !self.full_system_access
     }
 
@@ -100,6 +104,7 @@ impl AppPermissions {
             (self.clipboard, "clipboard"),
             (self.notifications, "notifications"),
             (self.compute_threads, "compute-threads"),
+            (self.secure_storage, "secure-storage"),
             (self.full_system_access, "full-system-access"),
         ];
         for (enabled, label) in checks {
@@ -197,6 +202,9 @@ impl AppPermissions {
             "compute-threads" | "computethreads" | "compute" | "threads" => {
                 self.compute_threads = value;
             }
+            "secure-storage" | "securestorage" | "keychain" => {
+                self.secure_storage = value;
+            }
             "full-system-access" | "fullsystemaccess" => self.full_system_access = value,
             _ => {}
         }
@@ -226,6 +234,12 @@ impl AppPermissions {
             .or_else(|| cap_obj.get_bool("compute_threads"))
         {
             perms.compute_threads = val;
+        }
+        if let Some(val) = cap_obj
+            .get_bool("secureStorage")
+            .or_else(|| cap_obj.get_bool("secure_storage"))
+        {
+            perms.secure_storage = val;
         }
         if let Some(val) = cap_obj
             .get_bool("fullSystemAccess")
@@ -278,6 +292,12 @@ impl AppPermissions {
                 }
             }
         }
+        Self::parse_scoped_allowlists(cap_obj, perm_block, &mut perms);
+
+        perms
+    }
+
+    fn parse_scoped_allowlists(cap_obj: &JsonValue, perm_block: &JsonValue, perms: &mut Self) {
         if let Some(hosts) = cap_obj
             .get_array("networkAllowHosts")
             .or_else(|| cap_obj.get_array("network_allow_hosts"))
@@ -306,8 +326,6 @@ impl AppPermissions {
                 }
             }
         }
-
-        perms
     }
 
     /// Parses permissions from a manifest, `angular.json`, `project.json`, or runtime config string.
@@ -334,6 +352,7 @@ impl AppPermissions {
                 "    \"clipboard\": {},\n",
                 "    \"notifications\": {},\n",
                 "    \"computeThreads\": {},\n",
+                "    \"secureStorage\": {},\n",
                 "    \"fullSystemAccess\": {}\n",
                 "  }}\n",
                 "}}"
@@ -346,6 +365,7 @@ impl AppPermissions {
             self.clipboard,
             self.notifications,
             self.compute_threads,
+            self.secure_storage,
             self.full_system_access
         )
     }

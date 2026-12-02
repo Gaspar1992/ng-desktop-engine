@@ -13,7 +13,9 @@ use crate::desktop::http_codec::{escape_json, extract_json_string};
 use crate::desktop::http_native::NativeHttpEngine;
 use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
-use crate::desktop::{DesktopServices, detect_live_os_theme, read_os_clipboard};
+use crate::desktop::{
+    DesktopServices, NativeSecureStorage, detect_live_os_theme, read_os_clipboard,
+};
 
 use super::server_worker::NativeServerWorker;
 use desktop_ui::DesktopUiState;
@@ -44,6 +46,7 @@ pub struct HostBridge {
     fs_manager: Mutex<NativeFsManager>,
     compute: NativeComputePool,
     system_env: Mutex<NativeSystemEnv>,
+    secure_storage: Mutex<NativeSecureStorage>,
     ui_state: Mutex<DesktopUiState>,
     async_completions: Arc<Mutex<Vec<HostAsyncCompletion>>>,
     pending_host_events: Mutex<Vec<HostEvent>>,
@@ -64,6 +67,7 @@ impl HostBridge {
             fs_manager: Mutex::new(NativeFsManager::new(&app_id)),
             compute: NativeComputePool::new(),
             system_env: Mutex::new(NativeSystemEnv::detect_for_app(&app_id)),
+            secure_storage: Mutex::new(NativeSecureStorage::new(&app_id)),
             ui_state: Mutex::new(DesktopUiState {
                 window_geometry: desktop.window_geometry().clone(),
                 app_menu: desktop.app_menu().to_vec(),
@@ -147,6 +151,10 @@ impl HostBridge {
             "clipboardWatch" => self.handle_clipboard_watch(req_json),
             "menuTriggerAction" => self.handle_menu_trigger_action(req_json),
             "trayTriggerAction" => self.handle_tray_trigger_action(req_json),
+            "secretGet" => self.handle_secret_get(req_json),
+            "secretSet" => self.handle_secret_set(req_json),
+            "secretDelete" => self.handle_secret_delete(req_json),
+            "powerGetStatus" => self.handle_power_get_status(),
             _ => Self::err_json("Unsupported host service action"),
         }
     }
@@ -196,13 +204,25 @@ impl HostBridge {
         };
 
         if should_poll_os {
-            if let Ok(mut env_guard) = self.system_env.lock()
-                && let Some((online, metered)) = env_guard.probe_live_network_status()
-            {
-                out.push(HostEvent {
-                    event_name: String::from("network-changed"),
-                    payload_json: format!(r#"{{"online":{online},"metered":{metered}}}"#),
-                });
+            if let Ok(mut env_guard) = self.system_env.lock() {
+                if let Some((online, metered)) = env_guard.probe_live_network_status() {
+                    out.push(HostEvent {
+                        event_name: String::from("network-changed"),
+                        payload_json: format!(r#"{{"online":{online},"metered":{metered}}}"#),
+                    });
+                }
+                if let Some(ps) = env_guard.probe_live_power_status() {
+                    let pct = ps
+                        .battery_percent
+                        .map_or_else(|| String::from("null"), |p| p.to_string());
+                    out.push(HostEvent {
+                        event_name: String::from("power-changed"),
+                        payload_json: format!(
+                            r#"{{"onBattery":{},"batteryPercent":{pct},"charging":{}}}"#,
+                            ps.on_battery, ps.charging
+                        ),
+                    });
+                }
             }
 
             let live_theme = detect_live_os_theme();
@@ -648,5 +668,50 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&shared_dir);
+    }
+
+    #[test]
+    fn host_bridge_enforces_secure_storage_permission_and_exposes_power_status() {
+        let minimal_desktop =
+            DesktopServices::with_app_config("ng-secret-denied", AppPermissions::minimal());
+        let denied_bridge = HostBridge::new(&minimal_desktop);
+        assert!(
+            denied_bridge
+                .handle_service_call(r#"{"action":"secretSet","key":"k","value":"v"}"#)
+                .contains("Permission denied: secure-storage")
+        );
+        assert!(
+            denied_bridge
+                .handle_service_call(r#"{"action":"secretGet","key":"k"}"#)
+                .contains("Permission denied: secure-storage")
+        );
+
+        let allowed_desktop = DesktopServices::with_app_config(
+            "ng-secret-allowed",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&allowed_desktop);
+        assert!(
+            bridge
+                .handle_service_call(r#"{"action":"secretSet","key":"jwt","value":"s3cr3t"}"#)
+                .contains(r#""ok":true"#)
+        );
+        assert!(
+            bridge
+                .handle_service_call(r#"{"action":"secretGet","key":"jwt"}"#)
+                .contains(r#""value":"s3cr3t""#)
+        );
+        assert!(
+            bridge
+                .handle_service_call(r#"{"action":"secretDelete","key":"jwt"}"#)
+                .contains(r#""deleted":true"#)
+        );
+        assert!(
+            bridge
+                .handle_service_call(r#"{"action":"secretGet","key":"jwt"}"#)
+                .contains(r#""value":null"#)
+        );
+        let power = bridge.handle_service_call(r#"{"action":"powerGetStatus"}"#);
+        assert!(power.contains(r#""onBattery":"#), "{power}");
     }
 }

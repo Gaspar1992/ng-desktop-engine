@@ -6,6 +6,7 @@ import { NativeDesktopService, provideNativeDesktop } from './desktop-service';
 import { NativeDropTargetDirective } from './drop-target.directive';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
+import { NativeSecureStorageService } from './secure-storage-service';
 import { NativeSqliteService } from './sqlite-service';
 
 describe('@ng-desktop/desktop Nivel 1-3 services', () => {
@@ -396,5 +397,51 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     expect(clipHits).toBe(0);
     expect(netHits).toBe(0);
     expect(fsHits).toBe(0);
+  });
+
+  it('manages NativeSecureStorageService secrets and reactive OS powerStatus updates', () => {
+    const bridge = ensureNgNativeBridge();
+    const secrets = TestBed.inject(NativeSecureStorageService);
+    const desktop = TestBed.inject(NativeDesktopService);
+
+    expect(secrets.hasSecret('api_key')).toBe(false);
+    expect(secrets.setSecret('api_key', 'tok_phase20')).toBe(true);
+    expect(secrets.hasSecret('api_key')).toBe(true);
+    expect(secrets.getSecret('api_key')).toBe('tok_phase20');
+    expect(secrets.deleteSecret('api_key')).toBe(true);
+    expect(secrets.getSecret('api_key')).toBeNull();
+
+    const destroyCallbacks: Array<() => void> = [];
+    const mockDestroyRef = {
+      onDestroy(cb: () => void) {
+        destroyCallbacks.push(cb);
+        return () => {};
+      },
+    } as unknown as DestroyRef;
+
+    const powerEvents: Array<{
+      onBattery: boolean;
+      batteryPercent: number | null;
+      charging: boolean;
+    }> = [];
+    desktop.onPowerChange((status) => powerEvents.push(status), mockDestroyRef);
+
+    bridge.__dispatchEvent('__host__', 'power-changed', {
+      value: '{"onBattery":true,"batteryPercent":74,"charging":false}',
+    });
+    expect(desktop.powerStatus()).toEqual({
+      onBattery: true,
+      batteryPercent: 74,
+      charging: false,
+    });
+    expect(powerEvents).toEqual([{ onBattery: true, batteryPercent: 74, charging: false }]);
+
+    for (const cb of destroyCallbacks) {
+      cb();
+    }
+    bridge.__dispatchEvent('__host__', 'power-changed', {
+      value: '{"onBattery":false,"batteryPercent":80,"charging":true}',
+    });
+    expect(powerEvents.length).toBe(1);
   });
 });

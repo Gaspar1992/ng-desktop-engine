@@ -30,6 +30,7 @@ globalThis.__NG_NATIVE__ = (() => {
   let fsFiles = new Map();
   let fsWatched = new Set();
   let fsChanged = new Set();
+  let secretsStore = new Map();
   let windowGeometry = { width: 1020, height: 720, x: null, y: null, maximized: false };
   let appMenuItems = [];
   let trayState = { visible: false, icon: '', tooltip: '', menuItems: [] };
@@ -338,6 +339,47 @@ globalThis.__NG_NATIVE__ = (() => {
         return Boolean(res && res.ok);
       }
       return Boolean(enabled);
+    },
+    secretGet(key) {
+      const clean = String(key ?? '').trim();
+      if (hasHostService()) {
+        const res = callHostService({ action: 'secretGet', key: clean });
+        return res && res.ok ? (res.value ?? null) : null;
+      }
+      return secretsStore.has(clean) ? secretsStore.get(clean) : null;
+    },
+    secretSet(key, value) {
+      const clean = String(key ?? '').trim();
+      const val = String(value ?? '');
+      if (!clean) return false;
+      if (hasHostService()) {
+        const res = callHostService({ action: 'secretSet', key: clean, value: val });
+        return Boolean(res && res.ok);
+      }
+      secretsStore.set(clean, val);
+      return true;
+    },
+    secretDelete(key) {
+      const clean = String(key ?? '').trim();
+      if (!clean) return false;
+      if (hasHostService()) {
+        const res = callHostService({ action: 'secretDelete', key: clean });
+        return Boolean(res && res.ok && res.deleted);
+      }
+      return secretsStore.delete(clean);
+    },
+    getPowerStatus() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'powerGetStatus' });
+        if (res && res.ok) {
+          return {
+            onBattery: Boolean(res.onBattery),
+            batteryPercent: typeof res.batteryPercent === 'number' ? res.batteryPercent : null,
+            charging: Boolean(res.charging),
+          };
+        }
+      }
+      return { onBattery: false, batteryPercent: null, charging: false };
     },
     sendNotification(title, body, icon = resolveAppId()) {
       emit(

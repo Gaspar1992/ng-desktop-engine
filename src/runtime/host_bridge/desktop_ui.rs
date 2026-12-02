@@ -386,4 +386,62 @@ impl HostBridge {
         );
         format!(r#"{{"ok":true,"actionId":"{}"}}"#, escape_json(clean))
     }
+
+    pub(super) fn handle_secret_get(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.secure_storage) {
+            return Self::err_json("Permission denied: secure-storage");
+        }
+        let key = extract_json_string(req_json, "key").unwrap_or_default();
+        let Ok(mut store) = self.secure_storage.lock() else {
+            return Self::err_json("Secure storage mutex poisoned");
+        };
+        match store.get(&key) {
+            Ok(Some(val)) => format!(r#"{{"ok":true,"value":"{}"}}"#, escape_json(&val)),
+            Ok(None) => String::from(r#"{"ok":true,"value":null}"#),
+            Err(e) => Self::err_json(&e),
+        }
+    }
+
+    pub(super) fn handle_secret_set(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.secure_storage) {
+            return Self::err_json("Permission denied: secure-storage");
+        }
+        let key = extract_json_string(req_json, "key").unwrap_or_default();
+        let value = extract_json_string(req_json, "value").unwrap_or_default();
+        let Ok(mut store) = self.secure_storage.lock() else {
+            return Self::err_json("Secure storage mutex poisoned");
+        };
+        match store.set(&key, &value) {
+            Ok(()) => String::from(r#"{"ok":true}"#),
+            Err(e) => Self::err_json(&e),
+        }
+    }
+
+    pub(super) fn handle_secret_delete(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.secure_storage) {
+            return Self::err_json("Permission denied: secure-storage");
+        }
+        let key = extract_json_string(req_json, "key").unwrap_or_default();
+        let Ok(mut store) = self.secure_storage.lock() else {
+            return Self::err_json("Secure storage mutex poisoned");
+        };
+        match store.delete(&key) {
+            Ok(deleted) => format!(r#"{{"ok":true,"deleted":{deleted}}}"#),
+            Err(e) => Self::err_json(&e),
+        }
+    }
+
+    pub(super) fn handle_power_get_status(&self) -> String {
+        let Ok(env_guard) = self.system_env.lock() else {
+            return Self::err_json("SystemEnv mutex poisoned");
+        };
+        let ps = env_guard.power_status();
+        let pct = ps
+            .battery_percent
+            .map_or_else(|| String::from("null"), |p| p.to_string());
+        format!(
+            r#"{{"ok":true,"onBattery":{},"batteryPercent":{pct},"charging":{}}}"#,
+            ps.on_battery, ps.charging
+        )
+    }
 }
