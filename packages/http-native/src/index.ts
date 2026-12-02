@@ -24,3 +24,9 @@ export {
   type NativeHttpResourceRef,
   type NativeResourceStatus,
 } from './http-resource';
+export {
+  NativeWebSocketService,
+  streamHttp,
+  type NativeWebSocketConnection,
+  type NativeWebSocketState,
+} from './http-stream';

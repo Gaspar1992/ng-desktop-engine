@@ -21,6 +21,42 @@ export interface NativeHttpRequestOptions {
   responseType?: string;
   callKind?: NativeHttpCallKind;
   withCredentials?: boolean;
+  signal?: AbortSignal;
+}
+
+/** Options for chunked HTTP, SSE, or file-backed streaming via `bridge.httpStreamStart`. */
+export interface NativeHttpStreamOptions {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  sse?: boolean;
+  destPath?: string;
+}
+
+/** Event emitted on `__host__` (`http-stream-event`) during an active HTTP/SSE/file stream. */
+export interface NativeHttpStreamEvent {
+  streamId: number;
+  kind: 'headers' | 'chunk' | 'progress' | 'end' | 'cancelled' | 'error';
+  status?: number;
+  headers?: Record<string, string>;
+  data?: string;
+  event?: string;
+  id?: string;
+  bytesReceived?: number;
+  totalBytes?: number | null;
+  path?: string;
+  error?: string;
+}
+
+/** Event emitted on `__host__` (`ws-event`) for a native WebSocket connection. */
+export interface NativeWsEvent {
+  socketId: number;
+  kind: 'open' | 'message' | 'error' | 'close';
+  url?: string;
+  data?: string;
+  code?: number;
+  reason?: string;
+  error?: string;
 }
 
 /** Global configuration shared with Rust `NativeHttpEngine` (HTTP/2, XSRF, caching). */
@@ -170,6 +206,17 @@ export interface NgNativeBridge {
     url: string,
     width?: number,
   ): Promise<{ ok: boolean; cached?: boolean; path: string; error?: string }>;
+  httpStreamStart?(
+    url: string,
+    options?: NativeHttpStreamOptions,
+  ): { ok: boolean; streamId: number; error?: string };
+  httpStreamCancel?(streamId: number): boolean;
+  wsConnect?(
+    url: string,
+    protocols?: readonly string[],
+  ): { ok: boolean; socketId: number; error?: string };
+  wsSend?(socketId: number, data: string): boolean;
+  wsClose?(socketId: number, code?: number, reason?: string): boolean;
   sqliteExecute(sql: string): boolean;
   sqliteQuery(sql: string): Array<Record<string, string>>;
   getNetworkStatus(): NativeNetworkStatus;

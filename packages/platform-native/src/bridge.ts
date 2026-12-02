@@ -279,6 +279,11 @@ export function ensureNgNativeBridge(): NgNativeBridge {
         );
       },
       httpRequestAsync(method, url, body, options) {
+        if (options?.signal?.aborted) {
+          const err = new Error('The operation was aborted.');
+          err.name = 'AbortError';
+          return Promise.reject(err);
+        }
         return Promise.resolve(fallbackBridge.httpRequest(method, url, body, options));
       },
       httpBatchRequestAsync(requests) {
@@ -290,6 +295,21 @@ export function ensureNgNativeBridge(): NgNativeBridge {
           cached: false,
           path: fallbackBridge.resolveImageAsset(url, width),
         });
+      },
+      httpStreamStart() {
+        return { ok: false, streamId: 0, error: 'Host streaming requires native host service' };
+      },
+      httpStreamCancel() {
+        return false;
+      },
+      wsConnect() {
+        return { ok: false, socketId: 0, error: 'WebSocket requires native host service' };
+      },
+      wsSend() {
+        return false;
+      },
+      wsClose() {
+        return false;
       },
       sqliteExecute(sql) {
         return sqliteStore.execute(sql);

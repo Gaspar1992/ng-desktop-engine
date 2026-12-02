@@ -9,12 +9,14 @@ pub mod compute_pool;
 pub mod fs_watcher;
 pub mod http_codec;
 pub mod http_native;
+pub mod http_stream;
 pub mod json;
 mod libsoup_sys;
 pub mod os_portals;
 pub mod secure_storage;
 pub mod sqlite_sys;
 pub mod system_env;
+pub mod websocket;
 
 pub use compute_pool::{ComputeMatch, NativeComputePool};
 pub use fs_watcher::{NativeFsManager, OsFileWatcherBackend, XdgDirKind};
