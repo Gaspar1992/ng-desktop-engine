@@ -6,7 +6,6 @@ import {
 } from './bridge-fs-compute';
 import { InMemorySqliteStore, resolveNativeImageAsset } from './bridge-sqlite';
 import type {
-  NativeConfirmDialogOptions,
   NativeHttpBridgeResponse,
   NativeHttpConfig,
   NativeMenuItem,

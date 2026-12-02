@@ -1,8 +1,4 @@
-import type {
-  NativeConfirmDialogOptions,
-  NativePowerStatus,
-  NativeWindowGeometry,
-} from '@ng-desktop/platform';
+import type { NativeConfirmDialogOptions, NativeWindowGeometry } from '@ng-desktop/platform';
 
 export type NativeThemeMode = 'dark' | 'light';
 
