@@ -58,9 +58,8 @@ export function streamHttp(
 
     let active = true;
     let streamId = 0;
-    let unlisten: (() => void) | undefined;
 
-    unlisten = bridge.listen('__host__', 'http-stream-event', (raw) => {
+    const unlisten = bridge.listen('__host__', 'http-stream-event', (raw) => {
       const ev = active ? unwrapHostEventPayload<NativeHttpStreamEvent>(raw) : null;
       if (!ev || streamId === 0 || ev.streamId !== streamId) {
         return;
@@ -109,9 +108,8 @@ export class NativeWebSocketService {
     const eventsSubject = new Subject<NativeWsEvent>();
 
     let socketId = 0;
-    let unlisten: (() => void) | undefined;
 
-    unlisten = bridge.listen('__host__', 'ws-event', (raw) => {
+    const unlisten = bridge.listen('__host__', 'ws-event', (raw) => {
       const ev = unwrapHostEventPayload<NativeWsEvent>(raw);
       if (!ev || socketId === 0 || ev.socketId !== socketId) {
         return;
