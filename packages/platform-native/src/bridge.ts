@@ -49,6 +49,7 @@ export function ensureNgNativeBridge(): NgNativeBridge {
     let clipboardText = '';
     const sqliteStore = new InMemorySqliteStore();
     const fsStore = new InMemoryFsStore();
+    const secretsStore = new Map<string, string>();
     let windowGeometry: NativeWindowGeometry = {
       width: 1020,
       height: 720,
@@ -202,6 +203,23 @@ export function ensureNgNativeBridge(): NgNativeBridge {
       },
       watchClipboard(enabled) {
         return Boolean(enabled);
+      },
+      secretGet(key) {
+        const clean = String(key ?? '').trim();
+        return secretsStore.has(clean) ? (secretsStore.get(clean) ?? null) : null;
+      },
+      secretSet(key, value) {
+        const clean = String(key ?? '').trim();
+        if (!clean) return false;
+        secretsStore.set(clean, String(value ?? ''));
+        return true;
+      },
+      secretDelete(key) {
+        const clean = String(key ?? '').trim();
+        return clean ? secretsStore.delete(clean) : false;
+      },
+      getPowerStatus() {
+        return { onBattery: false, batteryPercent: null, charging: false };
       },
       sendNotification(title, body, icon = resolveDefaultAppId()) {
         emit(`comment notify_${nextListenerId++} [${icon}] ${title}: ${body}`);

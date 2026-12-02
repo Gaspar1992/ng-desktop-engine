@@ -279,8 +279,54 @@ impl OsSystemEnvBackend {
     }
 }
 
+/// Snapshot of OS battery / AC power state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PowerStatus {
+    pub on_battery: bool,
+    pub battery_percent: Option<u8>,
+    pub charging: bool,
+}
+
+/// Probes OS power supply state (`BAT*` under Linux `/sys/class/power_supply`).
+#[must_use]
+pub fn probe_os_power_status() -> PowerStatus {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") else {
+            return PowerStatus::default();
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if !name.to_string_lossy().starts_with("BAT") {
+                continue;
+            }
+            let dir = entry.path();
+            let capacity = std::fs::read_to_string(dir.join("capacity"))
+                .ok()
+                .and_then(|s| s.trim().parse::<u8>().ok())
+                .map(|v| v.min(100));
+            let status_raw = std::fs::read_to_string(dir.join("status"))
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+            let on_battery = status_raw == "discharging";
+            let charging = status_raw == "charging";
+            return PowerStatus {
+                on_battery,
+                battery_percent: capacity,
+                charging,
+            };
+        }
+        PowerStatus::default()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        PowerStatus::default()
+    }
+}
+
 /// Operating System environment probe (`GNetworkMonitor`, `GLib` locale/timezone,
-/// XDG image asset cache resolution, and structured system error logging).
+/// XDG image asset cache resolution, power status, and structured system error logging).
 #[derive(Debug, Clone)]
 pub struct NativeSystemEnv {
     backend: OsSystemEnvBackend,
@@ -288,6 +334,7 @@ pub struct NativeSystemEnv {
     timezone: String,
     online: bool,
     metered: bool,
+    power_status: PowerStatus,
     cache_dir: PathBuf,
     error_logs: Vec<String>,
 }
@@ -330,6 +377,7 @@ impl NativeSystemEnv {
             .unwrap_or_else(|| String::from("UTC"));
 
         let (online, metered) = probe_os_network_monitor().unwrap_or((true, false));
+        let power_status = probe_os_power_status();
 
         let cache_dir = env::var("XDG_CACHE_HOME")
             .ok()
@@ -345,6 +393,7 @@ impl NativeSystemEnv {
             timezone,
             online,
             metered,
+            power_status,
             cache_dir,
             error_logs: Vec::new(),
         }
@@ -370,6 +419,22 @@ impl NativeSystemEnv {
             Some((online, metered))
         } else {
             None
+        }
+    }
+
+    #[must_use]
+    pub const fn power_status(&self) -> PowerStatus {
+        self.power_status
+    }
+
+    /// Probes the OS power supply and returns `Some(status)` only when state changed.
+    pub fn probe_live_power_status(&mut self) -> Option<PowerStatus> {
+        let next = probe_os_power_status();
+        if next == self.power_status {
+            None
+        } else {
+            self.power_status = next;
+            Some(next)
         }
     }
 

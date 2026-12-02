@@ -12,6 +12,7 @@ import {
 import {
   ensureNgNativeBridge,
   type NativeMenuItem,
+  type NativePowerStatus,
   type NativeShortcutBinding,
   type NativeTrayState,
   type NativeWindowGeometry,
@@ -37,6 +38,7 @@ import {
 } from './desktop-types';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
+import { NativeSecureStorageService } from './secure-storage-service';
 import { NativeSqliteService } from './sqlite-service';
 
 export * from './desktop-types';
@@ -59,6 +61,7 @@ export class NativeDesktopService {
   private readonly displayListeners = new Set<(event: NativeDisplayEvent) => void>();
   private readonly menuActionListeners = new Set<(actionId: string) => void>();
   private readonly trayActionListeners = new Set<(actionId: string) => void>();
+  private readonly powerListeners = new Set<(status: NativePowerStatus) => void>();
 
   private readonly _theme: WritableSignal<NativeThemeMode>;
   private readonly _clipboardText: WritableSignal<string>;
@@ -68,6 +71,7 @@ export class NativeDesktopService {
   private readonly _trayState: WritableSignal<NativeTrayState>;
   private readonly _shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
   private readonly _windowFocused: WritableSignal<boolean> = signal(true);
+  private readonly _powerStatus: WritableSignal<NativePowerStatus>;
 
   readonly theme: Signal<NativeThemeMode>;
   readonly clipboardText: Signal<string>;
@@ -77,6 +81,7 @@ export class NativeDesktopService {
   readonly trayState: Signal<NativeTrayState>;
   readonly shortcuts: Signal<readonly NativeShortcutBinding[]>;
   readonly windowFocused: Signal<boolean>;
+  readonly powerStatus: Signal<NativePowerStatus>;
 
   constructor() {
     this._theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
@@ -96,6 +101,13 @@ export class NativeDesktopService {
     this._shortcuts = signal<readonly NativeShortcutBinding[]>(
       this.bridge.getRegisteredShortcuts?.() ?? [],
     );
+    this._powerStatus = signal<NativePowerStatus>(
+      this.bridge.getPowerStatus?.() ?? {
+        onBattery: false,
+        batteryPercent: null,
+        charging: false,
+      },
+    );
 
     this.theme = this._theme.asReadonly();
     this.clipboardText = this._clipboardText.asReadonly();
@@ -105,6 +117,7 @@ export class NativeDesktopService {
     this.trayState = this._trayState.asReadonly();
     this.shortcuts = this._shortcuts.asReadonly();
     this.windowFocused = this._windowFocused.asReadonly();
+    this.powerStatus = this._powerStatus.asReadonly();
 
     this.bindHostAndWindowListeners();
   }
@@ -183,6 +196,26 @@ export class NativeDesktopService {
         handler(event);
       }
     });
+    this.bridge.listen?.('__host__', 'power-changed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const next: NativePowerStatus = {
+        onBattery: Boolean(parsed['onBattery']),
+        batteryPercent:
+          typeof parsed['batteryPercent'] === 'number' ? parsed['batteryPercent'] : null,
+        charging: Boolean(parsed['charging']),
+      };
+      this._powerStatus.set(next);
+      for (const handler of Array.from(this.powerListeners)) {
+        handler(next);
+      }
+    });
+  }
+
+  onPowerChange(handler: (status: NativePowerStatus) => void, destroyRef?: DestroyRef): () => void {
+    this.powerListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.powerListeners.delete(handler);
+    }, destroyRef);
   }
 
   onThemeChange(handler: (theme: NativeThemeMode) => void, destroyRef?: DestroyRef): () => void {
@@ -510,6 +543,7 @@ export function provideNativeDesktop(options?: ProvideNativeDesktopOptions): Env
     NativeNetworkService,
     NativeComputeService,
     NativeFileSystemService,
+    NativeSecureStorageService,
   ];
   if (options?.persistWindowGeometry) {
     return makeEnvironmentProviders([

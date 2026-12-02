@@ -84,6 +84,12 @@ export interface NativeConfirmDialogOptions {
   defaultConfirmed?: boolean;
 }
 
+export interface NativePowerStatus {
+  onBattery: boolean;
+  batteryPercent: number | null;
+  charging: boolean;
+}
+
 /**
  * Host FFI bridge contract injected at `globalThis.__NG_NATIVE__` by the Rust `JsEngineBackend`
  * (`JscEngine` or `QuickJsEngine`).
@@ -120,6 +126,10 @@ export interface NgNativeBridge {
   getClipboard(): string;
   setClipboard(text: string): void;
   watchClipboard?(enabled: boolean): boolean;
+  secretGet?(key: string): string | null;
+  secretSet?(key: string, value: string): boolean;
+  secretDelete?(key: string): boolean;
+  getPowerStatus?(): NativePowerStatus;
   sendNotification(title: string, body: string, icon?: string): void;
   openFileDialog(title?: string, defaultPath?: string): string;
   saveFileDialog(title?: string, suggestedName?: string): string;
