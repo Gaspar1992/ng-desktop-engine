@@ -95,6 +95,18 @@ async function main() {
           contents.includes('package/schematics/collection.json'),
           'builders-native missing schematics/collection.json',
         );
+        assertCondition(
+          contents.includes('package/fesm2022/eslint-plugin.mjs'),
+          'builders-native missing fesm2022/eslint-plugin.mjs',
+        );
+        assertCondition(
+          contents.includes('package/fesm2022/eslint-plugin.d.mts'),
+          'builders-native missing fesm2022/eslint-plugin.d.mts',
+        );
+        assertCondition(
+          contents.includes('package/fesm2022/native-lint-rules.mjs'),
+          'builders-native missing fesm2022/native-lint-rules.mjs',
+        );
       }
     }
 
@@ -191,6 +203,17 @@ async function main() {
       },
     );
     assertCondition(cliOut.includes('ng-desktop run'), 'Packed ng-desktop CLI missing run command');
+
+    const eslintMod = await import(
+      pathToFileURL(join(unpackedBuildersRoot, 'fesm2022/eslint-plugin.mjs')).href
+    );
+    const pluginRules = eslintMod.default?.rules ?? {};
+    assertCondition(
+      Boolean(pluginRules['no-unsupported-html-tag']) &&
+        Boolean(pluginRules['no-unsupported-html-attr']) &&
+        Boolean(pluginRules['no-browser-only-globals']),
+      'Packed builders-native eslint-plugin.mjs missing expected native lint rules',
+    );
 
     process.stdout.write(
       `[Pack E2E] Verified ${readdirSync(tarballsDir).length} packed .tgz packages and external consumer execution.\n`,
