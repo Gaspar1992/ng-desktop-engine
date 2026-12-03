@@ -122,15 +122,20 @@ ng-desktop-engine/
 │   │   ├── gtk4_sys.rs           # Isolated C FFI dynamic loader for libgtk-4.so.1 & libadwaita-1.so.0
 │   │   ├── gtk4_widgets.rs       # Safe GTK4 widget & layout container wrappers
 │   │   ├── linux_gtk.rs          # Native Linux GTK4 + Freedesktop hicolor icon adapter
-│   │   ├── scene_state.rs        # DRY retaining scene state machine (WinUI 3 & AppKit)
-│   │   ├── win32_sys.rs          # Isolated Win32 FFI loader (user32.dll / kernel32.dll)
-│   │   ├── windows_winui.rs      # Windows WinUI 3 / Win32 adapter
-│   │   ├── macos_appkit.rs       # macOS AppKit (Cocoa) adapter
-│   │   └── headless.rs           # Headless frame recorder for automated CI tests
+│   │   ├── core/                 # Shared layout solver, scene state, widget tags & headless backend
+│   │   ├── linux/                # GTK4 / Libadwaita backend & dynamic FFI bindings
+│   │   ├── macos/                # macOS AppKit (Cocoa) adapter & Objective-C FFI bindings
+│   │   └── windows/              # Windows WinUI 3 / Win32 adapter & COM/Win32 FFI bindings
+│   ├── desktop/
+│   │   ├── net/                  # Native HTTP/1.1, SSE streaming, WebSocket, URL & libsoup FFI
+│   │   ├── os/                   # Monitors/wake-lock, file watchers, portals, env & compute pool
+│   │   ├── storage/              # SQLite3 FFI & OS keychain/secure storage
+│   │   └── json.rs               # Zero-dependency JSON parser/serializer
 │   └── runtime/
 │       ├── mod.rs                # Embedded reactive Signal & instruction orchestrator
-│       ├── bootstrap_js.rs       # Injected globalThis.__NG_NATIVE__ host bridge runtime
-│       ├── host_bridge.rs        # Compiled Angular Ivy runtime host bindings
+│       ├── ng_native_bootstrap.js # Injected globalThis.__NG_NATIVE__ host bridge runtime
+│       ├── codec.rs              # CommandCodec strategy (TextNgbCodec & BinaryOpCodec)
+│       ├── host_bridge/          # Compiled Angular Ivy runtime host bindings & Bulkhead I/O pool
 │       ├── js_bridge.rs          # JS evaluation & native event dispatcher (SRP)
 │       ├── js_engine.rs          # Pluggable JsEngineBackend trait & JscEngine adapter
 │       ├── jsc_sys.rs            # Isolated C FFI dynamic loader for libjavascriptcoregtk-6.0.so.1
@@ -181,7 +186,7 @@ ng-desktop-engine/
 │   ├── test_native_server_worker.rs # In-process @ng-desktop/server route worker tests
 │   ├── test_pipeline_and_hmr.rs  # Full bundle pipeline, HMR & cross-OS socket/TCP IPC tests
 │   └── test_scene_graph.rs       # Arena invariants, anchors & reverse event dispatch tests
-├── ROADMAP.md                    # Current v0.8.0 snapshot, parity matrix & upcoming milestones
+├── ROADMAP.md                    # Current v0.9.0 snapshot, parity matrix & upcoming milestones
 ├── CHANGELOG.md                  # Release notes and version changelog
 ├── SECURITY.md                   # Vulnerability disclosure policy, SLAs & FFI threat model
 ├── CONTRIBUTING.md               # Contribution guidelines, SOLID standards & release workflow
@@ -215,7 +220,7 @@ npx ng-desktop run
 
 #### Prerequisites
 
-- **Rust** (stable toolchain, 2024 edition)
+- **Rust** (`>= 1.88`, 2024 edition)
 - **Node.js** `>= 24` & **pnpm** `>= 11`
 - **Linux Desktop (for live GUI & full FFI):** `libgtk-4-1`, `libadwaita-1-0`, `libjavascriptcoregtk-6.0-1`, `libsoup-3.0-0`, `libsqlite3-0`.
 
@@ -276,7 +281,7 @@ cargo run                # or: NG_NATIVE_BATCH=1 cargo run
 
 - See [**GETTING_STARTED.md**](./docs/GETTING_STARTED.md) for a copy-paste tutorial integrating `@ng-desktop/*` into an external Angular 22+ or Nx app.
 - See [**ECOSYSTEM_COMPATIBILITY.md**](./docs/ECOSYSTEM_COMPATIBILITY.md) for integration with **NgRx**, **Angular Aria**, **Angular CDK**, **Angular Material** gap analysis, **@ng-desktop/server**, and **Nx**.
-- See [**ROADMAP.md**](./ROADMAP.md) for the `v0.8.0` platform maturity matrix and upcoming milestones.
+- See [**ROADMAP.md**](./ROADMAP.md) for the `v0.9.0` platform maturity matrix and upcoming milestones.
 - See [**CHANGELOG.md**](./CHANGELOG.md) for release notes and detailed version history.
 
 ---

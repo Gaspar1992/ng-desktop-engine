@@ -4,11 +4,11 @@ Build native desktop apps from an existing or new **Angular 22+** application (`
 
 ---
 
-## 1. Platform Support & Prerequisites (`v0.8.0`)
+## 1. Platform Support & Prerequisites (`v0.9.0`)
 
 Before adding `@ng-desktop/*` to an external project, check the current runtime maturity per operating system (see [`ROADMAP.md`](../ROADMAP.md) for the full roadmap):
 
-| Target OS                 | Runtime Status (`v0.8.0`)                                          | What Works Today                                                                                                                  |
+| Target OS                 | Runtime Status (`v0.9.0`)                                          | What Works Today                                                                                                                  |
 | :------------------------ | :----------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
 | **Linux (`linux-gtk4`)**  | **Full Ivy Runtime** (`GTK4 / Libadwaita` + `JavaScriptCore`)      | Compiled Angular 22+ apps, CSS vars/media/emulated scoping, 2D virtual grid, SQLite, XDG + `inotify`, `.deb`/`AppImage`/`Flatpak` |
 | **Windows (`win32-x64`)** | **Full Ivy Runtime** (`Win32 / WinUI 3 FFI` + `QuickJS-NG`)        | Compiled Angular 22+ apps, shared layout solver, registry theme, HTTP/SQLite/FS watcher portals, `.msix` installers               |
@@ -19,7 +19,7 @@ Before adding `@ng-desktop/*` to an external project, check the current runtime 
 - **Angular:** `>= 22.0.0` (Zoneless change detection)
 - **Node.js:** `>= 24` and a Node package manager (`pnpm`, `npm`, or `yarn`)
 - **Linux Runtime Shared Libraries (Ubuntu/Debian example):** `libgtk-4-1`, `libadwaita-1-0`, `libjavascriptcoregtk-6.0-1`, `libsoup-3.0-0`, `libsqlite3-0`
-- **Rust Toolchain (optional):** Only needed if no prebuilt `@ng-desktop/engine-*` binary matches your platform or when compiling from source (`cargo`).
+- **Rust Toolchain (optional):** `>= 1.88` (2024 edition), only needed if no prebuilt `@ng-desktop/engine-*` binary matches your platform or when compiling from source (`cargo`).
 
 ---
 
@@ -470,4 +470,4 @@ Inside this repository, two reference Angular 22 applications exercise complemen
 ### Further Reading
 
 - [**Ecosystem Compatibility Guide**](./ECOSYSTEM_COMPATIBILITY.md) — Integrating NgRx, Angular Aria, Angular CDK, and Nx (plus why Material MDC templates are incompatible).
-- [**Architectural Roadmap**](./../ROADMAP.md) — Full `v0.8.0` maturity matrix and Phase 17–19 milestones.
+- [**Architectural Roadmap**](./../ROADMAP.md) — Full `v0.9.0` maturity matrix and Phase 17–20 milestones.
