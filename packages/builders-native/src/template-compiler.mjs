@@ -84,16 +84,27 @@ function resolveNativeHtmlTag(tagName, attrs) {
       case 'password':
         return 'ng-password-entry';
       case 'checkbox':
-        return 'ng-checkbox';
+        return 'ng-check-button';
       case 'range':
         return 'ng-slider';
       case 'number':
         return 'ng-spin-button';
+      case 'switch':
+        return 'ng-switch';
       default:
         return 'ng-entry';
     }
   }
-  return HTML_TO_NATIVE_TAG[lower] || tagName;
+  const mapped = HTML_TO_NATIVE_TAG[lower] || tagName;
+  if (mapped === 'ng-box' && typeof attrs?.style === 'string') {
+    if (/display\s*:\s*(inline-)?grid/i.test(attrs.style)) {
+      return 'ng-grid';
+    }
+    if (/overflow(-[xy])?\s*:\s*(auto|scroll)/i.test(attrs.style)) {
+      return 'ng-scroll';
+    }
+  }
+  return mapped;
 }
 
 function isControlOrElementChild(child) {

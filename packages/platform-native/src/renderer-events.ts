@@ -338,3 +338,143 @@ export interface VirtualListenerRegistration {
   activeUnsubs: Set<() => void>;
   disposed: boolean;
 }
+
+export const HTML_CONTAINER_TAGS = new Set([
+  'div',
+  'section',
+  'main',
+  'article',
+  'aside',
+  'nav',
+  'header',
+  'footer',
+  'form',
+  'ul',
+  'ol',
+  'li',
+]);
+
+export const INLINE_RICH_TEXT_TAGS = new Set([
+  'strong',
+  'b',
+  'em',
+  'i',
+  'code',
+  'u',
+  's',
+  'del',
+  'small',
+  'span',
+  'a',
+]);
+
+/** Resolves an HTML `<input type="...">` attribute to its native desktop widget primitive. */
+export function resolveHtmlInputNativeTag(inputType: string): string {
+  switch (inputType.trim().toLowerCase()) {
+    case 'checkbox':
+      return 'ng-check-button';
+    case 'range':
+      return 'ng-slider';
+    case 'password':
+      return 'ng-password-entry';
+    case 'search':
+      return 'ng-search-entry';
+    case 'number':
+      return 'ng-spin-button';
+    case 'switch':
+      return 'ng-switch';
+    default:
+      return 'ng-entry';
+  }
+}
+
+/** Escapes XML/Pango special characters so dynamic text never corrupts `gtk_label_set_markup`. */
+export function escapePangoText(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderInlineRichNode(node: NativeElementNode): { text: string; isMarkup: boolean } {
+  if (node.isText) {
+    return { text: node.textContent, isMarkup: false };
+  }
+  if (node.isComment) {
+    return { text: '', isMarkup: false };
+  }
+  let innerText = '';
+  let childHasMarkup = false;
+  if (node.children.length === 0) {
+    innerText = node.textContent;
+  } else {
+    const parts: string[] = [];
+    for (const child of node.children) {
+      const rendered = renderInlineRichNode(child);
+      if (rendered.isMarkup) {
+        childHasMarkup = true;
+      }
+      parts.push(rendered.text);
+    }
+    innerText = parts.join('');
+  }
+
+  const tag = node.sourceTag;
+  const escapedInner = childHasMarkup ? innerText : escapePangoText(innerText);
+  switch (tag) {
+    case 'strong':
+    case 'b':
+      return { text: `<b>${escapedInner}</b>`, isMarkup: true };
+    case 'em':
+    case 'i':
+      return { text: `<i>${escapedInner}</i>`, isMarkup: true };
+    case 'code':
+      return { text: `<tt>${escapedInner}</tt>`, isMarkup: true };
+    case 'u':
+      return { text: `<u>${escapedInner}</u>`, isMarkup: true };
+    case 's':
+    case 'del':
+      return { text: `<s>${escapedInner}</s>`, isMarkup: true };
+    case 'small':
+      return { text: `<small>${escapedInner}</small>`, isMarkup: true };
+    case 'a':
+      return { text: `<span underline="single">${escapedInner}</span>`, isMarkup: true };
+    case 'span':
+      return { text: childHasMarkup ? innerText : escapedInner, isMarkup: childHasMarkup };
+    default:
+      return { text: childHasMarkup ? innerText : escapedInner, isMarkup: childHasMarkup };
+  }
+}
+
+/**
+ * Collapses inline rich-text HTML children (`<strong>`, `<em>`, `<code>`, `<a>`, etc.)
+ * inside a `ng-label` into Pango markup when formatting tags are present, or plain text otherwise.
+ */
+export function buildRichTextMarkup(labelNode: NativeElementNode): {
+  text: string;
+  isMarkup: boolean;
+} {
+  let hasInlineMarkup = false;
+  const rawParts: string[] = [];
+  const markupParts: string[] = [];
+  for (const child of labelNode.children) {
+    if (child.isText) {
+      rawParts.push(child.textContent);
+      markupParts.push(escapePangoText(child.textContent));
+    } else if (!child.isComment) {
+      const rendered = renderInlineRichNode(child);
+      if (rendered.isMarkup) {
+        hasInlineMarkup = true;
+        markupParts.push(rendered.text);
+      } else {
+        rawParts.push(rendered.text);
+        markupParts.push(escapePangoText(rendered.text));
+      }
+    }
+  }
+  if (!hasInlineMarkup) {
+    return { text: rawParts.join(''), isMarkup: false };
+  }
+  return { text: markupParts.join(''), isMarkup: true };
+}

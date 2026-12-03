@@ -92,6 +92,7 @@ pub struct Gtk4Sys {
     pub(super) gtk_orientable_set_orientation: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_label_new: unsafe extern "C" fn(*const c_char) -> *mut c_void,
     pub(super) gtk_label_set_text: unsafe extern "C" fn(*mut c_void, *const c_char),
+    pub(super) gtk_label_set_markup: Option<unsafe extern "C" fn(*mut c_void, *const c_char)>,
     pub(super) gtk_label_set_wrap: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_label_set_max_width_chars: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_button_new_with_label: unsafe extern "C" fn(*const c_char) -> *mut c_void,
@@ -436,6 +437,7 @@ impl Gtk4Sys {
                 )?,
                 gtk_label_new: Self::load_fn(gtk_lib, c"gtk_label_new")?,
                 gtk_label_set_text: Self::load_fn(gtk_lib, c"gtk_label_set_text")?,
+                gtk_label_set_markup: Self::load_fn(gtk_lib, c"gtk_label_set_markup"),
                 gtk_label_set_wrap: Self::load_fn(gtk_lib, c"gtk_label_set_wrap")?,
                 gtk_label_set_max_width_chars: Self::load_fn(
                     gtk_lib,

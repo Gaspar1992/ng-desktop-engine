@@ -4,7 +4,8 @@ use super::super::gtk4_callbacks::{
     clear_window_destroyed, is_window_destroyed, pack_node_id, set_window_prevent_close,
 };
 use super::{
-    DialogConfig, GtkLinuxBackend, GtkWidgetType, NativeGtkWidget, PopoverConfig, WidgetVisibility,
+    DialogConfig, GtkLinuxBackend, GtkWidgetType, LabelTextMode, NativeGtkWidget, PopoverConfig,
+    WidgetVisibility,
 };
 use crate::desktop::DesktopTheme;
 use crate::engine::{EventMask, NodeId, RenderCommand, StyleId, StyleRule};
@@ -26,7 +27,13 @@ impl GtkLinuxBackend {
                 let (t, s) = (entry.0.clone(), entry.1.clone());
                 gtk.set_header_bar_title(handle, &t, &s);
             }
-            GtkWidgetType::Label => gtk.set_label_text(handle, text),
+            GtkWidgetType::Label => {
+                if widget.text_mode == LabelTextMode::PangoMarkup {
+                    gtk.set_label_markup(handle, text);
+                } else {
+                    gtk.set_label_text(handle, text);
+                }
+            }
             GtkWidgetType::Button => gtk.set_button_label(handle, text),
             GtkWidgetType::Entry | GtkWidgetType::SearchEntry | GtkWidgetType::PasswordEntry => {
                 gtk.set_entry_text(handle, text);
@@ -71,6 +78,7 @@ impl GtkLinuxBackend {
                         value_range: (0.0, 100.0),
                         dom_id: None,
                         active_stack_page: None,
+                        text_mode: LabelTextMode::Plain,
                     },
                 );
             }
@@ -131,6 +139,15 @@ impl GtkLinuxBackend {
         key: &str,
         value: &str,
     ) {
+        if key == "markup"
+            && let Some(widget) = self.widgets.get_mut(&node)
+        {
+            widget.text_mode = if value.eq_ignore_ascii_case("true") {
+                LabelTextMode::PangoMarkup
+            } else {
+                LabelTextMode::Plain
+            };
+        }
         if key == "width"
             && self
                 .widgets

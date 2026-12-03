@@ -3,6 +3,9 @@ import { NgNativeBridge } from './bridge';
 import { mapAlignKeyword } from './css-style-parser';
 import { NativeElementNode } from './native-element';
 import {
+  buildRichTextMarkup,
+  HTML_CONTAINER_TAGS,
+  INLINE_RICH_TEXT_TAGS,
   isImageTag,
   isInternalAngularAttr,
   lazyControllerTokenFor,
@@ -10,6 +13,7 @@ import {
   type NativeRendererHooks,
   normalizeNativeEventPayload,
   parseHtmlBooleanFlag,
+  resolveHtmlInputNativeTag,
   resolveNativeTag,
   TEXT_BEARING_TAGS,
   TEXT_INPUT_TAGS,
@@ -99,9 +103,10 @@ export class NativeRenderer2 extends Renderer2 {
   override createElement(name: string, _namespace?: string | null): NativeElementNode {
     const id = this.nextId();
     const trimmed = name.trim();
+    const lower = trimmed.toLowerCase();
     const resolvedTag = resolveNativeTag(trimmed);
     const isNative = resolvedTag !== null;
-    const node = new NativeElementNode(id, resolvedTag ?? trimmed, false, !isNative, false);
+    const node = new NativeElementNode(id, resolvedTag ?? trimmed, false, !isNative, false, lower);
     this.nodesById.set(id, node);
     if (resolvedTag !== null) {
       this.hooks?.onRealElementCreated?.(resolvedTag, id);
@@ -300,6 +305,11 @@ export class NativeRenderer2 extends Renderer2 {
       return;
     }
     el.attributes.set(name, value);
+    if (el.sourceTag === 'input' && name === 'type') {
+      const morphed = resolveHtmlInputNativeTag(value);
+      this.morphElementTag(el, morphed);
+      return;
+    }
     if (name === 'class' || name === 'className') {
       this.syncClassList(el, value);
       return;
@@ -402,6 +412,20 @@ export class NativeRenderer2 extends Renderer2 {
     }
     const key = style.trim().toLowerCase();
     const trimmed = strVal.trim();
+    if (HTML_CONTAINER_TAGS.has(el.sourceTag) && el.tag === 'ng-box') {
+      const lowerVal = trimmed.toLowerCase();
+      if (key === 'display' && (lowerVal === 'grid' || lowerVal === 'inline-grid')) {
+        this.morphElementTag(el, 'ng-grid');
+        return;
+      }
+      if (
+        (key === 'overflow' || key === 'overflow-y' || key === 'overflow-x') &&
+        (lowerVal === 'auto' || lowerVal === 'scroll')
+      ) {
+        this.morphElementTag(el, 'ng-scroll');
+        return;
+      }
+    }
     if (key === 'flex' || key === 'flex-grow') {
       const grow = Number.parseFloat(trimmed);
       if (Number.isFinite(grow) && grow >= 1) {
@@ -510,6 +534,11 @@ export class NativeRenderer2 extends Renderer2 {
       const checked = parseHtmlBooleanFlag(value);
       el.checked = checked;
       this.bridge.setAttribute(el.id, 'active', checked ? 'true' : 'false');
+      return;
+    }
+    if (el.sourceTag === 'input' && name === 'type') {
+      el.attributes.set(name, strVal);
+      this.morphElementTag(el, resolveHtmlInputNativeTag(strVal));
       return;
     }
     if (name === 'value' && TEXT_INPUT_TAGS.has(el.tag)) {
@@ -854,7 +883,84 @@ export class NativeRenderer2 extends Renderer2 {
     return out;
   }
 
+  private morphElementTag(el: NativeElementNode, targetTag: string): void {
+    if (el.isVirtual || el.tag === targetTag) {
+      return;
+    }
+    const realParent = el.parent ? this.findRealAncestor(el.parent) : null;
+    const nextRealId = realParent ? this.findNextRealSiblingId(el, realParent) : null;
+    if (realParent) {
+      this.bridge.removeChild(realParent.id, el.id);
+    }
+    this.bridge.destroyNode(el.id);
+
+    el.tag = targetTag;
+    this.hooks?.onRealElementCreated?.(targetTag, el.id);
+    this.bridge.createElement(el.id, targetTag);
+
+    for (const [attrKey, attrVal] of el.attributes.entries()) {
+      if (attrKey === 'type' || attrKey === 'class' || attrKey === 'className') {
+        continue;
+      }
+      if (attrKey === 'disabled') {
+        const nextSensitive = parseHtmlBooleanFlag(attrVal) ? 'false' : 'true';
+        this.bridge.setAttribute(el.id, 'sensitive', nextSensitive);
+      } else {
+        this.bridge.setAttribute(el.id, attrKey, attrVal);
+      }
+    }
+    for (const cls of el.classes) {
+      this.bridge.addClass(el.id, cls);
+      if (el.encapsulationScope && this.scopedClassesByScope.get(el.encapsulationScope)?.has(cls)) {
+        this.bridge.addClass(el.id, `${cls}__${el.encapsulationScope}`);
+      }
+    }
+    if (el.textContent) {
+      this.bridge.setText(el.id, el.textContent);
+    }
+    const evTokens = this.enabledEventTokens.get(el.id);
+    if (evTokens && evTokens.size > 0) {
+      this.bridge.setAttribute(el.id, '__events', Array.from(evTokens).join(','));
+    }
+    for (const child of el.children) {
+      if (!child.isText) {
+        for (const realId of this.collectRealRootIds(child)) {
+          this.bridge.appendChild(el.id, realId);
+        }
+      }
+    }
+    if (realParent) {
+      if (nextRealId) {
+        this.bridge.insertBefore(realParent.id, el.id, nextRealId);
+      } else {
+        this.bridge.appendChild(realParent.id, el.id);
+      }
+    }
+  }
+
+  private demoteInlineRichTree(node: NativeElementNode): void {
+    if (!node.isVirtual && !node.isText && !node.isComment) {
+      this.bridge.destroyNode(node.id);
+      node.isVirtual = true;
+    }
+    for (const child of node.children) {
+      this.demoteInlineRichTree(child);
+    }
+  }
+
   private syncTextBearingParent(realParent: NativeElementNode): void {
+    if (realParent.tag === 'ng-label' || realParent.tag === 'gtk-label') {
+      const { text, isMarkup } = buildRichTextMarkup(realParent);
+      if (isMarkup && realParent.attributes.get('markup') !== 'true') {
+        realParent.attributes.set('markup', 'true');
+        this.bridge.setAttribute(realParent.id, 'markup', 'true');
+      } else if (!isMarkup && realParent.attributes.get('markup') === 'true') {
+        realParent.attributes.delete('markup');
+        this.bridge.setAttribute(realParent.id, 'markup', 'false');
+      }
+      this.bridge.setText(realParent.id, text);
+      return;
+    }
     const text = this.collectTextContent(realParent);
     this.bridge.setText(realParent.id, text);
   }
@@ -896,6 +1002,19 @@ export class NativeRenderer2 extends Renderer2 {
     refChild: NativeElementNode | null,
     isAppend: boolean,
   ): void {
+    const realParent = this.findRealAncestor(parent);
+    if (
+      realParent &&
+      !newChild.isText &&
+      !newChild.isComment &&
+      INLINE_RICH_TEXT_TAGS.has(newChild.sourceTag) &&
+      (realParent.tag === 'ng-label' || realParent.tag === 'gtk-label')
+    ) {
+      this.demoteInlineRichTree(newChild);
+      this.syncTextBearingParent(realParent);
+      return;
+    }
+
     let realRootIds: string[] = [];
     if (!newChild.isText) {
       realRootIds = this.collectRealRootIds(newChild);
@@ -904,10 +1023,10 @@ export class NativeRenderer2 extends Renderer2 {
       }
     }
 
-    const realParent = this.findRealAncestor(parent);
     if (!realParent) {
       return;
     }
+
     if (newChild.isText) {
       if (TEXT_BEARING_TAGS.has(realParent.tag)) {
         this.syncTextBearingParent(realParent);
