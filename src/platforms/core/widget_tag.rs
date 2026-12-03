@@ -2,7 +2,7 @@
 ///
 /// Centralizing alias parsing here ensures every platform backend (`GtkLinuxBackend`,
 /// `WinUiBackend`, `MacOsAppKitBackend`, `default_map_native_widget`) matches exhaustively
-/// on all 29 primitives plus `Anchor` and `Unknown`.
+/// on all 30 primitives plus `Anchor` and `Unknown`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WidgetTag {
     Window,
@@ -34,6 +34,7 @@ pub enum WidgetTag {
     Clamp,
     ListView,
     Popover,
+    Canvas,
     Anchor,
     Unknown,
 }
@@ -71,6 +72,7 @@ impl WidgetTag {
             b"ng-clamp" | b"adw-clamp" => Self::Clamp,
             b"ng-list" | b"ng-table" | b"gtk-list-box" | b"gtk-list-view" => Self::ListView,
             b"ng-popover" | b"gtk-popover" | b"ng-menu" => Self::Popover,
+            b"ng-canvas" | b"gtk-drawing-area" | b"canvas" => Self::Canvas,
             b"ng-anchor" | b"#comment" => Self::Anchor,
             _ => Self::Unknown,
         }
@@ -90,6 +92,8 @@ mod tests {
         assert_eq!(WidgetTag::from_tag("ng-check"), WidgetTag::CheckButton);
         assert_eq!(WidgetTag::from_tag("ng-select"), WidgetTag::DropDown);
         assert_eq!(WidgetTag::from_tag("ng-menu"), WidgetTag::Popover);
+        assert_eq!(WidgetTag::from_tag("ng-canvas"), WidgetTag::Canvas);
+        assert_eq!(WidgetTag::from_tag("gtk-drawing-area"), WidgetTag::Canvas);
         assert_eq!(WidgetTag::from_tag("#comment"), WidgetTag::Anchor);
         assert_eq!(WidgetTag::from_tag("ng-anchor"), WidgetTag::Anchor);
         assert_eq!(WidgetTag::from_tag("custom-el"), WidgetTag::Unknown);

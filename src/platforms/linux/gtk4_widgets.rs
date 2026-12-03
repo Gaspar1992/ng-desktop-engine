@@ -1,7 +1,9 @@
 #![allow(unsafe_code)]
 
 use super::gtk4_callbacks::with_suppressed_programmatic_input;
-use super::gtk4_sys::{GTK_ORIENTATION_HORIZONTAL, GTK_ORIENTATION_VERTICAL, Gtk4Sys, GtkHandle};
+use super::gtk4_sys::{
+    GTK_ORIENTATION_HORIZONTAL, GTK_ORIENTATION_VERTICAL, Gtk4Sys, GtkDrawFunc, GtkHandle,
+};
 use std::ffi::{CStr, CString, c_int, c_void};
 
 impl Gtk4Sys {
@@ -956,6 +958,43 @@ impl Gtk4Sys {
                 "margin-end" => (self.gtk_widget_set_margin_end)(widget.0, margin),
                 _ => {}
             }
+        }
+    }
+
+    pub fn create_drawing_area(&self) -> GtkHandle {
+        unsafe { GtkHandle((self.gtk_drawing_area_new)()) }
+    }
+
+    pub fn set_drawing_area_content_size(&self, widget: GtkHandle, width: i32, height: i32) {
+        unsafe {
+            if width > 0 {
+                (self.gtk_drawing_area_set_content_width)(widget.0, width);
+            }
+            if height > 0 {
+                (self.gtk_drawing_area_set_content_height)(widget.0, height);
+            }
+        }
+    }
+
+    pub fn set_drawing_area_draw_func(
+        &self,
+        widget: GtkHandle,
+        cb: GtkDrawFunc,
+        packed_node_id: usize,
+    ) {
+        unsafe {
+            (self.gtk_drawing_area_set_draw_func)(
+                widget.0,
+                cb as *const c_void,
+                packed_node_id as *mut c_void,
+                std::ptr::null_mut(),
+            );
+        }
+    }
+
+    pub fn queue_draw(&self, widget: GtkHandle) {
+        unsafe {
+            (self.gtk_widget_queue_draw)(widget.0);
         }
     }
 }

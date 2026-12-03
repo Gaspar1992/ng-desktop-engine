@@ -28,14 +28,14 @@ import { PLAYGROUND_PRESETS } from '../data/playground-presets.data';
 
         <div class="hero-actions">
           <a routerLink="/getting-started" class="btn btn-primary">Get Started</a>
-          <a routerLink="/widgets" class="btn">Explore 29 Primitives</a>
+          <a routerLink="/widgets" class="btn">Explore 30 Primitives</a>
           <a routerLink="/playground" class="btn">Open Live .ngb Playground</a>
         </div>
       </section>
 
       <section class="metrics-grid" aria-label="Platform highlights">
         <article class="card metric-card">
-          <strong class="metric-value">29</strong>
+          <strong class="metric-value">30</strong>
           <span class="metric-label">OS-native UI primitives</span>
           <p>Window, HeaderBar, Paned, Stack, VirtualGrid, Signal Form controls, and meters.</p>
         </article>

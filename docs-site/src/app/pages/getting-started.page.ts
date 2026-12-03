@@ -101,7 +101,7 @@ import { RouterLink } from '@angular/router';
         </p>
         <pre><code>{{ lintSnippet }}</code></pre>
         <div class="next-links">
-          <a routerLink="/widgets" class="btn btn-primary">Browse 29 Primitives</a>
+          <a routerLink="/widgets" class="btn btn-primary">Browse 30 Primitives</a>
           <a routerLink="/architecture" class="btn">Read Architecture</a>
           <a routerLink="/showcase/pokedex" class="btn">Inspect Pokédex Case Study</a>
         </div>

@@ -7,6 +7,7 @@ use super::super::gtk4_callbacks::{
     on_gtk_scroll_edge_reached, on_gtk_scroll_value_changed, on_gtk_search_stop,
     on_gtk_switch_active_notify, on_gtk_window_destroy, pack_node_id,
 };
+use super::super::gtk4_canvas::on_gtk_drawing_area_draw;
 use super::super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::{
     DialogConfig, GtkLinuxBackend, GtkWidgetType, LabelTextMode, NativeGtkWidget, PopoverConfig,
@@ -26,10 +27,10 @@ impl GtkLinuxBackend {
         {
             gtk.ref_sink_widget(h);
         }
-        let size_request = if kind == GtkWidgetType::Image {
-            (120, 120)
-        } else {
-            (-1, -1)
+        let size_request = match kind {
+            GtkWidgetType::Image => (120, 120),
+            GtkWidgetType::Canvas => (320, 200),
+            _ => (-1, -1),
         };
         let attached_events = if handle.is_some() && kind == GtkWidgetType::Window {
             EventMask::KEYBOARD
@@ -250,6 +251,12 @@ impl GtkLinuxBackend {
                 let pop = gtk.create_popover();
                 gtk.connect_signal(pop, c"closed", on_gtk_popover_closed, pack_node_id(id));
                 (Some(pop), GtkWidgetType::Popover)
+            }
+            "ng-canvas" | "gtk-drawing-area" | "canvas" => {
+                let da = gtk.create_drawing_area();
+                gtk.set_drawing_area_content_size(da, 320, 200);
+                gtk.set_drawing_area_draw_func(da, on_gtk_drawing_area_draw, pack_node_id(id));
+                (Some(da), GtkWidgetType::Canvas)
             }
             _ => return None,
         };

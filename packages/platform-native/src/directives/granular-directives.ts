@@ -1,4 +1,5 @@
 import { computed, Directive, input } from '@angular/core';
+import { serializeCanvasCommands, type CanvasCommandsInput } from '../canvas-2d';
 import {
   bindSignalInputs,
   type NativeAttrInput,
@@ -692,6 +693,28 @@ export class NgSpinButton {
       ['max', this.max],
       ['step', this.step],
       ['label', this.label],
+    ]);
+  }
+}
+
+/** Granular standalone directive for `<ng-canvas>` and `<gtk-drawing-area>`. */
+@Directive({
+  selector: 'ng-canvas,gtk-drawing-area',
+  hostDirectives: [NATIVE_ELEMENT_HOST_DIRECTIVE],
+})
+export class NgCanvas {
+  readonly commands = input<CanvasCommandsInput>();
+  readonly fps = input<NativeNumberInput>();
+
+  private readonly serializedCommands = computed(() => {
+    const val = this.commands();
+    return val === undefined ? undefined : serializeCanvasCommands(val);
+  });
+
+  constructor() {
+    bindSignalInputs([
+      ['commands', this.serializedCommands],
+      ['fps', this.fps],
     ]);
   }
 }

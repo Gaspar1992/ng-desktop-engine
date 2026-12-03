@@ -46,7 +46,7 @@ const PAGE_ENTRIES: readonly SearchEntry[] = [
   {
     id: 'page-widgets',
     kind: 'Page',
-    title: '29 Native Primitives Explorer',
+    title: '30 Native Primitives Explorer',
     subtitle: 'GTK4, WinUI 3, and AppKit native widget mapping table',
     route: '/widgets',
   },
@@ -122,7 +122,7 @@ const ALL_SEARCH_ENTRIES: readonly SearchEntry[] = [
           id="docs-search-input"
           type="search"
           class="search-input"
-          placeholder="Search 29 primitives, packages, or guides..."
+          placeholder="Search 30 primitives, packages, or guides..."
           [value]="query()"
           (input)="query.set($any($event.target).value)"
           (keydown.enter)="navigateFirst()"

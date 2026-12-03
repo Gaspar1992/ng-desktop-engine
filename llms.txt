@@ -27,7 +27,7 @@
 
 ## Machine-Readable & Full Context
 
-- [ai-catalog.json](docs/ai-catalog.json): Structured JSON catalog of all 7 packages, 29 native primitives, and lint rule replacements
+- [ai-catalog.json](docs/ai-catalog.json): Structured JSON catalog of all 7 packages, 30 native primitives, and lint rule replacements
 - [llms-full.txt](https://gaspar1992.github.io/ng-desktop-engine/llms-full.txt): Single-file complete context with all exported symbols and guides
 - [api-index.json](https://gaspar1992.github.io/ng-desktop-engine/api-ts/api-index.json): TypeScript API index JSON
 
@@ -41,7 +41,7 @@
 
 ## Packages
 
-- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 151 exported TypeScript symbols
+- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 172 exported TypeScript symbols
 - [@ng-desktop/forms](https://gaspar1992.github.io/ng-desktop-engine/api-ts/forms.html): 31 exported TypeScript symbols
 - [@ng-desktop/router](https://gaspar1992.github.io/ng-desktop-engine/api-ts/router.html): 18 exported TypeScript symbols
 - [@ng-desktop/http](https://gaspar1992.github.io/ng-desktop-engine/api-ts/http.html): 26 exported TypeScript symbols
@@ -49,7 +49,7 @@
 - [@ng-desktop/server](https://gaspar1992.github.io/ng-desktop-engine/api-ts/server.html): 30 exported TypeScript symbols
 - [@ng-desktop/builders](https://gaspar1992.github.io/ng-desktop-engine/api-ts/builders.html): 78 exported TypeScript symbols (subpaths: @ng-desktop/builders/eslint, @ng-desktop/builders/oxlint)
 
-## Native UI Primitives (29)
+## Native UI Primitives (30)
 
 | Tag | Granular Directive | HTML-First Shortcut | GTK4 / WinUI 3 / AppKit |
 | :--- | :--- | :--- | :--- |
@@ -73,6 +73,7 @@
 | `<ng-level-bar>` | `NgLevelBar` | — | GtkLevelBar / ProgressBar / NSLevelIndicator |
 | `<ng-spinner>` | `NgSpinner` | — | GtkSpinner / ProgressRing / NSProgressIndicator |
 | `<ng-progress-bar>` | `NgProgressBar` | — | GtkProgressBar / ProgressBar / NSProgressIndicator |
+| `<ng-canvas>` | `NgCanvas` | — | GtkDrawingArea (Cairo) / Microsoft.UI.Xaml.Controls.Canvas / NSView (CALayer) |
 | `<ng-entry>` | `NgEntry` | `<input type="text">` | GtkEntry / TextBox / NSTextFieldEditable |
 | `<ng-text-view>` | `NgTextView` | `<textarea>` | GtkTextView / RichEditBox / NSTextView |
 | `<ng-password-entry>` | `NgPasswordEntry` | `<input type="password">` | GtkPasswordEntry / PasswordBox / NSSecureTextField |

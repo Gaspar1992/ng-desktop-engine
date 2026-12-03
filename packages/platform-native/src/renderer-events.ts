@@ -307,7 +307,26 @@ export function normalizeNativeEventPayload(
   let normalized: Record<string, unknown>;
   if (typeof rawPayload === 'string') {
     const parsed = tryParseJson(rawPayload);
-    normalized = parsed ? { type: eventName, ...parsed } : { type: eventName, value: rawPayload };
+    if (parsed) {
+      normalized = { type: eventName, ...parsed };
+    } else if (eventName === 'canvas-resize') {
+      const match = /^(\d+)x(\d+)$/.exec(rawPayload.trim());
+      if (match) {
+        const width = Number(match[1]);
+        const height = Number(match[2]);
+        normalized = {
+          type: eventName,
+          width,
+          height,
+          detail: { width, height },
+          value: rawPayload,
+        };
+      } else {
+        normalized = { type: eventName, value: rawPayload };
+      }
+    } else {
+      normalized = { type: eventName, value: rawPayload };
+    }
   } else if (typeof rawPayload === 'number' || typeof rawPayload === 'boolean') {
     normalized = { type: eventName, value: rawPayload };
   } else if (rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)) {

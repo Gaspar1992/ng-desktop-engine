@@ -346,10 +346,10 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (Planned 🎯)
+### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (In Progress 🚧)
 
-- [ ] **Cross-OS GPU Surface Primitive (`<ng-canvas>`):** Mount real GPU render surfaces (`GtkGLArea` on Linux, `CAMetalLayer`/`MTKView` on macOS, `DXGI` swapchain on Windows) inside the existing `Arena` scene graph.
-- [ ] **`wgpu` Command Buffer & Render Loop:** Expose high-frequency 2D vector/shader drawing and 3D scene rendering from Rust/Angular with pointer, wheel, and resize events synchronized to VSync.
+- [x] **Cross-OS 2D Vector Surface Primitive (`<ng-canvas>` — Slice 1):** Added `WidgetTag::Canvas`, shared `CanvasDrawCommand` / CSS color parser, real `GtkDrawingArea` + dynamic `libcairo.so.2` FFI rendering on Linux, `NSView` / `WinUI Canvas` mappings, `canvas-resize` structured events, `NativeCanvasContext2D` fluent builder, and granular `NgCanvas` directive.
+- [ ] **GPU 3D Surface & `wgpu` Command Buffer (`GtkGLArea` / `CAMetalLayer` / `DXGI` — Slice 2):** Mount `wgpu` swapchains and render loops for high-frequency 2D shaders and 3D scene rendering synchronized to VSync.
 
 ---
 

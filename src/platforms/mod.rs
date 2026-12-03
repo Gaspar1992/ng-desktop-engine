@@ -7,7 +7,7 @@ pub mod macos;
 pub mod windows;
 
 pub(crate) use core::retained_backend;
-pub use core::{headless, layout_solver, scene_state, widget_tag};
+pub use core::{canvas_commands, headless, layout_solver, scene_state, widget_tag};
 pub use linux::{gtk4_callbacks, gtk4_styling, gtk4_sys, gtk4_widgets, linux_gtk};
 pub use macos::{appkit_sys, macos_appkit};
 pub use windows::{win32_sys, windows_winui};
@@ -187,6 +187,7 @@ pub fn default_map_native_widget(tag: &str) -> &'static str {
         WidgetTag::Clamp => "NativeClamp",
         WidgetTag::ListView => "NativeListView",
         WidgetTag::Popover => "NativePopover",
+        WidgetTag::Canvas => "NativeCanvas",
         WidgetTag::Anchor => "NativeAnchor",
         WidgetTag::Unknown => "NativeWidget",
     }

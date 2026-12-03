@@ -11,6 +11,7 @@ export {
 export {
   NgBox,
   NgButton,
+  NgCanvas,
   NgCheckbox,
   NgClamp,
   NgDialog,
@@ -57,6 +58,7 @@ export {
 import {
   NgBox,
   NgButton,
+  NgCanvas,
   NgCheckbox,
   NgClamp,
   NgDialog,
@@ -98,6 +100,7 @@ export const NATIVE_UI_DIRECTIVES = [
   NgWindow,
   NgDialog,
   NgHeaderBar,
+  NgCanvas,
   NgBox,
   NgGrid,
   NgFlow,

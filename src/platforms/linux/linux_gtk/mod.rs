@@ -47,6 +47,7 @@ pub(super) enum GtkWidgetType {
     Clamp,
     ListView,
     Popover,
+    Canvas,
     Anchor,
 }
 
@@ -86,6 +87,7 @@ impl GtkWidgetType {
             crate::platforms::WidgetTag::Clamp => Some(Self::Clamp),
             crate::platforms::WidgetTag::ListView => Some(Self::ListView),
             crate::platforms::WidgetTag::Popover => Some(Self::Popover),
+            crate::platforms::WidgetTag::Canvas => Some(Self::Canvas),
             crate::platforms::WidgetTag::Anchor => Some(Self::Anchor),
             crate::platforms::WidgetTag::Unknown => None,
         }
@@ -593,6 +595,7 @@ impl PlatformBackend for GtkLinuxBackend {
             crate::platforms::WidgetTag::Clamp => "AdwClamp",
             crate::platforms::WidgetTag::ListView => "GtkListBox",
             crate::platforms::WidgetTag::Popover => "GtkPopover",
+            crate::platforms::WidgetTag::Canvas => "GtkDrawingArea",
             crate::platforms::WidgetTag::Anchor => "GtkAnchorComment",
             crate::platforms::WidgetTag::Unknown => "GtkWidget",
         }
@@ -1190,5 +1193,39 @@ mod tests {
                 .is_some_and(|w| w.handle.is_none())
         );
         clear_window_destroyed(packed);
+    }
+
+    #[test]
+    fn ng_canvas_parses_commands_and_clears_buffer_on_destroy() {
+        let mut backend = GtkLinuxBackend::new_headless();
+        let canvas = NodeId {
+            index: 55,
+            generation: 1,
+        };
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: canvas,
+                tag: String::from("ng-canvas"),
+            },
+            RenderCommand::SetAttribute {
+                node: canvas,
+                key: String::from("commands"),
+                value: String::from(
+                    r##"[{"op":"clear","color":"#0f172a"},{"op":"circle","cx":60,"cy":60,"radius":20,"fill":"#38bdf8"}]"##,
+                ),
+            },
+        ]);
+        let packed = pack_node_id(canvas);
+        assert_eq!(backend.widgets[&canvas].kind, GtkWidgetType::Canvas);
+        assert_eq!(
+            super::super::gtk4_canvas::get_canvas_command_count(packed),
+            2
+        );
+
+        backend.flush_commands(&[RenderCommand::DestroyWidget { id: canvas }]);
+        assert_eq!(
+            super::super::gtk4_canvas::get_canvas_command_count(packed),
+            0
+        );
     }
 }

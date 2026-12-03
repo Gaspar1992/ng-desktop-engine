@@ -28,6 +28,7 @@ pub type GtkScrollControllerCallback =
     unsafe extern "C" fn(*mut c_void, f64, f64, *mut c_void) -> c_int;
 pub type GtkCloseRequestCallback = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 pub type GtkListBoxRowCallback = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void);
+pub type GtkDrawFunc = unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, c_int, *mut c_void);
 
 /// Dynamically loaded `GTK4` / `GLib` / `GObject` / `GIO` function table for Linux.
 /// Isolates all C FFI symbol loading (`dlopen` / `dlsym`) from widget operations.
@@ -221,6 +222,11 @@ pub struct Gtk4Sys {
     pub(super) gtk_popover_set_position: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_popover_set_autohide: unsafe extern "C" fn(*mut c_void, c_int),
     pub(super) gtk_popover_set_has_arrow: unsafe extern "C" fn(*mut c_void, c_int),
+    pub(super) gtk_drawing_area_new: unsafe extern "C" fn() -> *mut c_void,
+    pub(super) gtk_drawing_area_set_content_width: unsafe extern "C" fn(*mut c_void, c_int),
+    pub(super) gtk_drawing_area_set_content_height: unsafe extern "C" fn(*mut c_void, c_int),
+    pub(super) gtk_drawing_area_set_draw_func:
+        unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void, *mut c_void),
     pub(super) gtk_widget_set_parent: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub(super) gtk_widget_unparent: unsafe extern "C" fn(*mut c_void),
     pub(super) gtk_widget_get_parent: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
@@ -669,6 +675,19 @@ impl Gtk4Sys {
                 gtk_popover_set_position: Self::load_fn(gtk_lib, c"gtk_popover_set_position")?,
                 gtk_popover_set_autohide: Self::load_fn(gtk_lib, c"gtk_popover_set_autohide")?,
                 gtk_popover_set_has_arrow: Self::load_fn(gtk_lib, c"gtk_popover_set_has_arrow")?,
+                gtk_drawing_area_new: Self::load_fn(gtk_lib, c"gtk_drawing_area_new")?,
+                gtk_drawing_area_set_content_width: Self::load_fn(
+                    gtk_lib,
+                    c"gtk_drawing_area_set_content_width",
+                )?,
+                gtk_drawing_area_set_content_height: Self::load_fn(
+                    gtk_lib,
+                    c"gtk_drawing_area_set_content_height",
+                )?,
+                gtk_drawing_area_set_draw_func: Self::load_fn(
+                    gtk_lib,
+                    c"gtk_drawing_area_set_draw_func",
+                )?,
                 gtk_widget_set_parent: Self::load_fn(gtk_lib, c"gtk_widget_set_parent")?,
                 gtk_widget_unparent: Self::load_fn(gtk_lib, c"gtk_widget_unparent")?,
                 gtk_widget_get_parent: Self::load_fn(gtk_lib, c"gtk_widget_get_parent")?,
