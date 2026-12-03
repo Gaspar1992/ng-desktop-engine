@@ -71,6 +71,7 @@ export function bootstrapNativeApplication(
     bridge,
     config: mergedConfig,
     ...(appRefPromise ? { appRefPromise } : {}),
+    // oxlint-disable-next-line unicorn/no-thenable -- NativeBootstrapContext intentionally implements PromiseLike
     then(onfulfilled, onrejected) {
       return resolvedPromise.then(onfulfilled, onrejected);
     },

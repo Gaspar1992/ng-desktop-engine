@@ -2,10 +2,13 @@
 
 use super::WindowGeometry;
 use super::http_codec::escape_json;
-#[cfg(not(test))]
+#[cfg(all(not(test), any(target_os = "linux", target_os = "windows")))]
 use crate::ffi_dl::DynLib;
 use std::collections::HashMap;
-#[cfg(not(test))]
+#[cfg(all(
+    not(test),
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
 use std::env;
 #[cfg(all(not(test), target_os = "linux"))]
 use std::ffi::{CStr, c_char};
@@ -14,7 +17,7 @@ use std::ffi::{c_int, c_void};
 use std::fmt::Write as _;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Child;
-#[cfg(not(test))]
+#[cfg(all(not(test), any(target_os = "linux", target_os = "macos")))]
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 

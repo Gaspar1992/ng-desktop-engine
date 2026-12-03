@@ -51,10 +51,10 @@ export function formatKeyEventAccelerator(raw: unknown): string | null {
     return null;
   }
   let mods = '';
-  if (Boolean(parsed['ctrlKey'])) mods += '<Control>';
-  if (Boolean(parsed['shiftKey'])) mods += '<Shift>';
-  if (Boolean(parsed['altKey'])) mods += '<Alt>';
-  if (Boolean(parsed['metaKey'])) mods += '<Super>';
+  if (parsed['ctrlKey']) mods += '<Control>';
+  if (parsed['shiftKey']) mods += '<Shift>';
+  if (parsed['altKey']) mods += '<Alt>';
+  if (parsed['metaKey']) mods += '<Super>';
   const normalizedKey = rawKey.length === 1 ? rawKey.toLowerCase() : rawKey;
   return `${mods}${normalizedKey}`;
 }
