@@ -23,7 +23,7 @@ interface ApiIndexJson {
 }
 
 describe('build-api-docs pipeline and docs catalog parity', () => {
-  it('generates TS API reference pages with responsive tables and extracts all 7 packages', () => {
+  it('generates TS API reference pages with responsive tables and extracts all 8 packages', () => {
     const repoRoot = resolve(process.cwd());
     const scriptPath = resolve(repoRoot, 'scripts/build-api-docs.mjs');
     const outDir = mkdtempSync(join(tmpdir(), 'ng-desktop-api-docs-'));
@@ -50,7 +50,7 @@ describe('build-api-docs pipeline and docs catalog parity', () => {
         readFileSync(join(outDir, 'api-ts/api-index.json'), 'utf8'),
       ) as ApiIndexJson;
 
-      expect(indexJson.packages.length).toBe(7);
+      expect(indexJson.packages.length).toBe(8);
 
       const findPkg = (name: string): ApiPackageRecord | undefined =>
         indexJson.packages.find((pkg) => pkg.name === name);
@@ -110,7 +110,7 @@ describe('build-api-docs pipeline and docs catalog parity', () => {
         };
       };
       expect(aiCatalog.schemaVersion).toBe('1.0');
-      expect(aiCatalog.packages.length).toBe(7);
+      expect(aiCatalog.packages.length).toBe(8);
       expect(aiCatalog.primitives.length).toBe(30);
       for (const p of aiCatalog.primitives) {
         expect(p.directive.startsWith('Ng')).toBe(true);

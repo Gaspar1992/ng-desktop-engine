@@ -2134,6 +2134,88 @@
           "signature": "const ENGINE_BINARY_PACKAGES: Readonly<Record<string, EngineBinaryPackageMeta>>"
         }
       ]
+    },
+    {
+      "name": "@ng-desktop/testing",
+      "slug": "testing",
+      "symbolCount": 15,
+      "symbols": [
+        {
+          "name": "createNativeTestHarness",
+          "kind": "Function",
+          "signature": "function createNativeTestHarness<T>(component: Type<T>, options?: NativeTestHarnessOptions): NativeTestHarness<T>"
+        },
+        {
+          "name": "provideNativeTesting",
+          "kind": "Function",
+          "signature": "function provideNativeTesting(options?: NativeTestingOptions): EnvironmentProviders"
+        },
+        {
+          "name": "FakeNativeDesktopService",
+          "kind": "Class",
+          "signature": "class FakeNativeDesktopService"
+        },
+        {
+          "name": "FakeNativeFsService",
+          "kind": "Class",
+          "signature": "class FakeNativeFsService"
+        },
+        {
+          "name": "FakeNativeHttpController",
+          "kind": "Class",
+          "signature": "class FakeNativeHttpController"
+        },
+        {
+          "name": "FakeNativeSecureStorageService",
+          "kind": "Class",
+          "signature": "class FakeNativeSecureStorageService"
+        },
+        {
+          "name": "NativeSceneTree",
+          "kind": "Class",
+          "signature": "class NativeSceneTree"
+        },
+        {
+          "name": "NativeTestHarness",
+          "kind": "Class",
+          "signature": "class NativeTestHarness"
+        },
+        {
+          "name": "FakeHttpExpectation",
+          "kind": "Interface",
+          "signature": "interface FakeHttpExpectation"
+        },
+        {
+          "name": "FakeHttpRequestRecord",
+          "kind": "Interface",
+          "signature": "interface FakeHttpRequestRecord"
+        },
+        {
+          "name": "FakeNotificationRecord",
+          "kind": "Interface",
+          "signature": "interface FakeNotificationRecord"
+        },
+        {
+          "name": "NativeTestHarnessOptions",
+          "kind": "Interface",
+          "signature": "interface NativeTestHarnessOptions"
+        },
+        {
+          "name": "NativeTestingOptions",
+          "kind": "Interface",
+          "signature": "interface NativeTestingOptions"
+        },
+        {
+          "name": "NativeTestNode",
+          "kind": "Interface",
+          "signature": "interface NativeTestNode"
+        },
+        {
+          "name": "NativeTestTarget",
+          "kind": "Type",
+          "signature": "type NativeTestTarget = NativeTestTarget"
+        }
+      ]
     }
   ],
   "primitives": [

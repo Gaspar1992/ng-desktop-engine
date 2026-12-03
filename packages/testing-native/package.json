@@ -1,0 +1,12 @@
+{
+  "name": "@ng-desktop/testing",
+  "version": "0.9.0",
+  "description": "First-party Angular TestBed harness, in-memory native widget tree queries, and OS service fakes for @ng-desktop/* apps",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "peerDependencies": {
+    "@angular/core": ">=22.0.0",
+    "@ng-desktop/platform": ">=0.9.0"
+  }
+}
