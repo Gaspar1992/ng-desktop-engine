@@ -2,6 +2,14 @@
  * Batched 2D vector draw command buffer and fluent builder for `<ng-canvas>`.
  */
 
+export type CanvasRenderMode = '2d' | 'webgpu' | 'webgl2';
+
+export interface CanvasSurfaceMetrics {
+  readonly width: number;
+  readonly height: number;
+  readonly devicePixelRatio: number;
+}
+
 export interface CanvasClearCommand {
   readonly op: 'clear';
   readonly color?: string;

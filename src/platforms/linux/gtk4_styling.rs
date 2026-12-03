@@ -1,10 +1,11 @@
 use super::gtk4_callbacks::{is_window_destroyed, pack_node_id, set_window_prevent_close};
-use super::gtk4_canvas::set_canvas_commands;
+use super::gtk4_canvas::{set_canvas_commands, set_canvas_render_mode};
 use super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::linux_gtk::{GtkLinuxBackend, GtkWidgetType, WidgetVisibility};
 use crate::desktop::DesktopTheme;
 use crate::engine::{EventMask, NodeId, StyleRule};
 use crate::platforms::core::canvas_commands::parse_canvas_commands;
+use crate::platforms::core::canvas_surface::CanvasRenderMode;
 use crate::platforms::scene_state::NativeSceneState;
 use std::fmt::Write as _;
 
@@ -231,7 +232,7 @@ impl GtkLinuxBackend {
     }
 
     fn apply_canvas_metadata_attribute(&self, node: NodeId, key: &str, value: &str) -> bool {
-        if key != "commands" {
+        if key != "commands" && key != "render-mode" {
             return false;
         }
         let Some(widget) = self.widgets.get(&node) else {
@@ -240,8 +241,13 @@ impl GtkLinuxBackend {
         if widget.kind != GtkWidgetType::Canvas {
             return false;
         }
+        let packed = pack_node_id(node);
+        if key == "render-mode" {
+            set_canvas_render_mode(packed, CanvasRenderMode::parse(value));
+            return true;
+        }
         if let Ok(commands) = parse_canvas_commands(value) {
-            set_canvas_commands(pack_node_id(node), commands);
+            set_canvas_commands(packed, commands);
             if let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle) {
                 gtk.queue_draw(handle);
             }

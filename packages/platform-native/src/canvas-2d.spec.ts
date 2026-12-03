@@ -86,7 +86,13 @@ describe('NativeCanvasContext2D and NgCanvas', () => {
       imports: [NgWindow, NgCanvas],
       template: `
         <ng-window title="Canvas Demo">
-          <ng-canvas [width]="320" [height]="200" [commands]="scene()" [fps]="60"></ng-canvas>
+          <ng-canvas
+            [width]="320"
+            [height]="200"
+            [commands]="scene()"
+            [fps]="60"
+            [renderMode]="'webgpu'"
+          ></ng-canvas>
         </ng-window>
       `,
     })
@@ -113,6 +119,7 @@ describe('NativeCanvasContext2D and NgCanvas', () => {
     expect(cmds).toContain(`attr ${canvasId} width 320`);
     expect(cmds).toContain(`attr ${canvasId} height 200`);
     expect(cmds).toContain(`attr ${canvasId} fps 60`);
+    expect(cmds).toContain(`attr ${canvasId} render-mode webgpu`);
     const cmdLine = cmds.find((line) => line.startsWith(`attr ${canvasId} commands `));
     expect(cmdLine).toBeDefined();
     expect(cmdLine).toContain('"op":"circle"');

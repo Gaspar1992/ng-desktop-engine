@@ -787,6 +787,8 @@ mod tests {
 
     #[test]
     fn maps_ng_canvas_to_ns_view_and_retains_commands() {
+        use crate::platforms::core::canvas_surface::CanvasRenderMode;
+
         let mut backend = MacOsAppKitBackend::new_headless();
         let canvas = NodeId {
             index: 1,
@@ -802,9 +804,22 @@ mod tests {
                 key: String::from("commands"),
                 value: String::from(r##"[{"op":"clear","color":"#0f172a"}]"##),
             },
+            RenderCommand::SetAttribute {
+                node: canvas,
+                key: String::from("render-mode"),
+                value: String::from("webgpu"),
+            },
         ]);
         let node = backend.inner.state.get_node(canvas).unwrap();
         assert_eq!(node.native_class, "NSView");
         assert!(node.attributes.contains_key("commands"));
+
+        let key = (canvas.index << 32) | (canvas.generation as usize);
+        let surface = backend.inner.state.canvas_surfaces().get(key).unwrap();
+        assert_eq!(surface.mode, CanvasRenderMode::WebGpu);
+        assert_eq!(surface.commands.len(), 1);
+
+        backend.flush_commands(&[RenderCommand::DestroyWidget { id: canvas }]);
+        assert!(backend.inner.state.canvas_surfaces().get(key).is_none());
     }
 }

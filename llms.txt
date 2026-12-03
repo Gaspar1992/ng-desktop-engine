@@ -41,7 +41,7 @@
 
 ## Packages
 
-- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 172 exported TypeScript symbols
+- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 174 exported TypeScript symbols
 - [@ng-desktop/forms](https://gaspar1992.github.io/ng-desktop-engine/api-ts/forms.html): 31 exported TypeScript symbols
 - [@ng-desktop/router](https://gaspar1992.github.io/ng-desktop-engine/api-ts/router.html): 18 exported TypeScript symbols
 - [@ng-desktop/http](https://gaspar1992.github.io/ng-desktop-engine/api-ts/http.html): 26 exported TypeScript symbols
