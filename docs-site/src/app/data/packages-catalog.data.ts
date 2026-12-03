@@ -16,7 +16,7 @@ export const PACKAGES_CATALOG: readonly PackageSpec[] = [
     version: '0.9.0',
     kind: 'library',
     summary:
-      'Core Angular 22 Renderer2 engine bridge, 29 widget directives, HTML-first ergonomics (HtmlTagResolver, CSS promotion, Pango rich-text), CSS Flexbox/Grid runtime compiler, and O(log n) Fenwick virtual list/grid.',
+      'Core Angular 22 Renderer2 engine bridge, 30 widget directives, HTML-first ergonomics (HtmlTagResolver, CSS promotion, Pango rich-text), CSS Flexbox/Grid runtime compiler, and O(log n) Fenwick virtual list/grid.',
     exportsList: [
       'bootstrapNativeApplication',
       'provideNativePlatform',
@@ -24,6 +24,8 @@ export const PACKAGES_CATALOG: readonly PackageSpec[] = [
       'NgWindow',
       'NgBox',
       'NgButton',
+      'NgCanvas',
+      'NativeCanvasContext2D',
       'HtmlTagResolver',
       'PangoMarkupFormatter',
       'NativeVirtualListComponent',

@@ -19,7 +19,7 @@ export const routes: Routes = [
   {
     path: 'widgets',
     loadComponent: () => import('./pages/widgets.page').then((m) => m.WidgetsPage),
-    title: '29 Native Primitives — ng-desktop-engine',
+    title: '30 Native Primitives — ng-desktop-engine',
   },
   {
     path: 'playground',

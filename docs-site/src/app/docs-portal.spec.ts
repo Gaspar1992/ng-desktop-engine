@@ -34,10 +34,10 @@ describe('ng-desktop-docs portal', () => {
     vi.restoreAllMocks();
   });
 
-  it('contains all 29 UI primitives with unique IDs and GTK4/WinUI 3/AppKit mappings', () => {
-    expect(PRIMITIVES_CATALOG.length).toBe(29);
+  it('contains all 30 UI primitives with unique IDs and GTK4/WinUI 3/AppKit mappings', () => {
+    expect(PRIMITIVES_CATALOG.length).toBe(30);
     const ids = new Set(PRIMITIVES_CATALOG.map((p) => p.id));
-    expect(ids.size).toBe(29);
+    expect(ids.size).toBe(30);
 
     for (const primitive of PRIMITIVES_CATALOG) {
       expect(primitive.canonicalTag.length).toBeGreaterThan(0);
@@ -173,7 +173,7 @@ describe('ng-desktop-docs portal', () => {
     );
   });
 
-  it('filters all 29 primitives reactively in WidgetsPage', () => {
+  it('filters all 30 primitives reactively in WidgetsPage', () => {
     TestBed.configureTestingModule({
       imports: [WidgetsPage],
     });
@@ -181,7 +181,7 @@ describe('ng-desktop-docs portal', () => {
     fixture.detectChanges();
 
     const rows = fixture.nativeElement.querySelectorAll('tbody tr');
-    expect(rows.length).toBe(29);
+    expect(rows.length).toBe(30);
 
     fixture.componentInstance.activeCategory.set('Form Inputs');
     fixture.detectChanges();

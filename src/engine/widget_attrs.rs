@@ -181,6 +181,15 @@ impl WidgetKind {
                 "has-arrow" | "arrow" => *has_arrow = value != "false" && value != "0",
                 _ => {}
             },
+            Self::Canvas { commands, fps } => match key {
+                "commands" => value.clone_into(commands),
+                "fps" => {
+                    if let Ok(parsed) = value.trim().parse::<u32>() {
+                        *fps = parsed.clamp(1, 240);
+                    }
+                }
+                _ => {}
+            },
             _ => self.set_interactive_attribute(key, value),
         }
     }

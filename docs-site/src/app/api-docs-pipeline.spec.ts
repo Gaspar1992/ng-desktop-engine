@@ -111,7 +111,7 @@ describe('build-api-docs pipeline and docs catalog parity', () => {
       };
       expect(aiCatalog.schemaVersion).toBe('1.0');
       expect(aiCatalog.packages.length).toBe(7);
-      expect(aiCatalog.primitives.length).toBe(29);
+      expect(aiCatalog.primitives.length).toBe(30);
       for (const p of aiCatalog.primitives) {
         expect(p.directive.startsWith('Ng')).toBe(true);
       }

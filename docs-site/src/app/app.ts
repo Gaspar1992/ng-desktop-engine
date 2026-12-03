@@ -27,7 +27,7 @@ import { SearchDialogComponent } from './layout/search-dialog.component';
           </p>
         </div>
         <div class="footer-links">
-          <a routerLink="/widgets">29 Primitives</a>
+          <a routerLink="/widgets">30 Primitives</a>
           <a routerLink="/playground">Live Playground</a>
           <a routerLink="/packages">Packages</a>
           <a href="api-ts/">TypeScript API</a>

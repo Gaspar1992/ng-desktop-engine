@@ -89,7 +89,7 @@ import { PIPELINE_STAGES, type PipelineStage } from '../data/architecture-pillar
 
       <div class="arch-actions">
         <a routerLink="/playground" class="btn btn-primary">Inspect Compiled .ngb Instructions</a>
-        <a routerLink="/widgets" class="btn">View All 29 Widget Mappings</a>
+        <a routerLink="/widgets" class="btn">View All 30 Widget Mappings</a>
       </div>
     </div>
   `,

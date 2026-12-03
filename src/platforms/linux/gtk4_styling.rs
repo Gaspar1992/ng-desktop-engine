@@ -1,8 +1,10 @@
 use super::gtk4_callbacks::{is_window_destroyed, pack_node_id, set_window_prevent_close};
+use super::gtk4_canvas::set_canvas_commands;
 use super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::linux_gtk::{GtkLinuxBackend, GtkWidgetType, WidgetVisibility};
 use crate::desktop::DesktopTheme;
 use crate::engine::{EventMask, NodeId, StyleRule};
+use crate::platforms::core::canvas_commands::parse_canvas_commands;
 use crate::platforms::scene_state::NativeSceneState;
 use std::fmt::Write as _;
 
@@ -226,6 +228,25 @@ impl GtkLinuxBackend {
             }
             _ => false,
         }
+    }
+
+    fn apply_canvas_metadata_attribute(&self, node: NodeId, key: &str, value: &str) -> bool {
+        if key != "commands" {
+            return false;
+        }
+        let Some(widget) = self.widgets.get(&node) else {
+            return false;
+        };
+        if widget.kind != GtkWidgetType::Canvas {
+            return false;
+        }
+        if let Ok(commands) = parse_canvas_commands(value) {
+            set_canvas_commands(pack_node_id(node), commands);
+            if let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle) {
+                gtk.queue_draw(handle);
+            }
+        }
+        true
     }
 
     fn apply_popover_metadata_attribute(&mut self, node: NodeId, key: &str, value: &str) -> bool {
@@ -518,6 +539,42 @@ impl GtkLinuxBackend {
         true
     }
 
+    fn apply_size_request_attribute(&mut self, node: NodeId, key: &str, value: &str) -> bool {
+        if !matches!(key, "width" | "height" | "min-width" | "min-height") {
+            return false;
+        }
+        let Some(px) = Self::parse_px_i32(value) else {
+            return false;
+        };
+        let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&node)) else {
+            return true;
+        };
+        let widget_kind = widget.kind;
+        let Some(handle) = widget.handle else {
+            return true;
+        };
+        if key == "min-height" && widget_kind == GtkWidgetType::Scroll {
+            gtk.set_scrolled_min_height(handle, px);
+            return true;
+        }
+        if let Some(w) = self.widgets.get_mut(&node) {
+            if matches!(key, "width" | "min-width") {
+                w.size_request.0 = px;
+            } else {
+                w.size_request.1 = px;
+            }
+            gtk.set_size_request(handle, w.size_request.0, w.size_request.1);
+            if widget_kind == GtkWidgetType::Canvas {
+                gtk.set_drawing_area_content_size(
+                    handle,
+                    w.size_request.0.max(0),
+                    w.size_request.1.max(0),
+                );
+            }
+        }
+        true
+    }
+
     pub(super) fn apply_native_attribute(&mut self, node: NodeId, key: &str, value: &str) {
         if let Some(w) = self.widgets.get_mut(&node)
             && w.kind.is_toplevel()
@@ -526,10 +583,11 @@ impl GtkLinuxBackend {
             w.handle = None;
             return;
         }
-        if self.apply_metadata_attribute(node, key, value) {
-            return;
-        }
-        if self.apply_range_attribute(node, key, value) {
+        if self.apply_canvas_metadata_attribute(node, key, value)
+            || self.apply_metadata_attribute(node, key, value)
+            || self.apply_range_attribute(node, key, value)
+            || self.apply_size_request_attribute(node, key, value)
+        {
             return;
         }
         let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&node)) else {
@@ -541,23 +599,6 @@ impl GtkLinuxBackend {
             let pulsing = value != "false" && value != "0";
             if let Some(w) = self.widgets.get_mut(&node) {
                 w.pulsing = pulsing;
-            }
-            return;
-        }
-        if matches!(key, "width" | "height" | "min-width" | "min-height")
-            && let Some(px) = Self::parse_px_i32(value)
-        {
-            if key == "min-height" && widget_kind == GtkWidgetType::Scroll {
-                gtk.set_scrolled_min_height(handle, px);
-                return;
-            }
-            if let Some(w) = self.widgets.get_mut(&node) {
-                if matches!(key, "width" | "min-width") {
-                    w.size_request.0 = px;
-                } else {
-                    w.size_request.1 = px;
-                }
-                gtk.set_size_request(handle, w.size_request.0, w.size_request.1);
             }
             return;
         }

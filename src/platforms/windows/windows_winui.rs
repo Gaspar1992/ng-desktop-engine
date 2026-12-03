@@ -647,6 +647,7 @@ impl WinUiBackend {
             crate::platforms::WidgetTag::SpinButton => "Microsoft.UI.Xaml.Controls.NumberBox",
             crate::platforms::WidgetTag::ListView => "Microsoft.UI.Xaml.Controls.ListView",
             crate::platforms::WidgetTag::Popover => "Microsoft.UI.Xaml.Controls.Flyout",
+            crate::platforms::WidgetTag::Canvas => "Microsoft.UI.Xaml.Controls.Canvas",
             crate::platforms::WidgetTag::Anchor => "Microsoft.UI.Xaml.AnchorComment",
             crate::platforms::WidgetTag::Unknown => "Microsoft.UI.Xaml.UIElement",
         }
@@ -702,5 +703,33 @@ impl PlatformBackend for WinUiBackend {
             compositor,
             accel
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_ng_canvas_to_winui_canvas_and_retains_commands() {
+        let mut backend = WinUiBackend::new_headless();
+        let canvas = NodeId {
+            index: 1,
+            generation: 1,
+        };
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: canvas,
+                tag: String::from("ng-canvas"),
+            },
+            RenderCommand::SetAttribute {
+                node: canvas,
+                key: String::from("commands"),
+                value: String::from(r##"[{"op":"clear","color":"#0f172a"}]"##),
+            },
+        ]);
+        let node = backend.inner.state.get_node(canvas).unwrap();
+        assert_eq!(node.native_class, "Microsoft.UI.Xaml.Controls.Canvas");
+        assert!(node.attributes.contains_key("commands"));
     }
 }

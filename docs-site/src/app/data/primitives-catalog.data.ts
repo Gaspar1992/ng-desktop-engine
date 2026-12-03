@@ -29,7 +29,7 @@ export const PRIMITIVE_CATEGORIES: readonly PrimitiveCategory[] = [
 ];
 
 export const INTERNAL_ANCHOR_NOTE =
-  'The Rust engine additionally defines a 30th internal `Anchor` (`ng-anchor` / `#comment`) sentinel for structural control-flow (`@if`, `@for`, `<router-outlet>`) that renders no visual widget across GTK4, WinUI 3, or AppKit.';
+  'The Rust engine additionally defines a 31st internal `Anchor` (`ng-anchor` / `#comment`) sentinel for structural control-flow (`@if`, `@for`, `<router-outlet>`) that renders no visual widget across GTK4, WinUI 3, or AppKit.';
 
 export const PRIMITIVES_CATALOG: readonly PrimitiveSpec[] = [
   {
@@ -413,6 +413,22 @@ export const PRIMITIVES_CATALOG: readonly PrimitiveSpec[] = [
     summary:
       'Determinate progress bar displaying normalized `0.0–1.0` completion fractions and indeterminate mode.',
     snippet: `<ng-progress-bar [value]="downloadProgress()" [indeterminate]="false"></ng-progress-bar>`,
+  },
+  {
+    id: 'canvas',
+    name: 'Canvas',
+    category: 'Display & Feedback',
+    canonicalTag: 'ng-canvas',
+    directive: 'NgCanvas',
+    aliases: ['gtk-drawing-area'],
+    gtk4: 'GtkDrawingArea (Cairo)',
+    winui3: 'Microsoft.UI.Xaml.Controls.Canvas',
+    appkit: 'NSView (CALayer)',
+    attributes: ['width', 'height', 'commands', 'fps'],
+    events: ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'canvas-resize'],
+    summary:
+      'Hardware/Cairo-backed 2D vector drawing surface consuming batched `NativeCanvasContext2D` draw commands (`clear`, `rect`, `circle`, `line`, `path`, `text`, transforms).',
+    snippet: `<ng-canvas [width]="480" [height]="260" [commands]="canvasCtx()"></ng-canvas>`,
   },
   {
     id: 'entry',

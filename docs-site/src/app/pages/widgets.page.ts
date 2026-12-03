@@ -13,7 +13,7 @@ import {
     <div class="docs-container widgets-shell">
       <header class="page-head">
         <span class="eyebrow">Cross-Platform Widget Matrix</span>
-        <h1>29 Native UI Primitives</h1>
+        <h1>30 Native UI Primitives</h1>
         <p>
           Authoritative mapping between Angular custom element selectors and native controls in
           <code>src/engine/widget.rs</code> across GTK4 / Libadwaita, WinUI 3, and AppKit Cocoa.

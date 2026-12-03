@@ -346,10 +346,10 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (Planned 🎯)
+### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (In Progress 🚧)
 
-- [ ] **Cross-OS GPU Surface Primitive (`<ng-canvas>`):** Mount real GPU render surfaces (`GtkGLArea` on Linux, `CAMetalLayer`/`MTKView` on macOS, `DXGI` swapchain on Windows) inside the existing `Arena` scene graph.
-- [ ] **`wgpu` Command Buffer & Render Loop:** Expose high-frequency 2D vector/shader drawing and 3D scene rendering from Rust/Angular with pointer, wheel, and resize events synchronized to VSync.
+- [x] **Cross-OS 2D Vector Surface Primitive (`<ng-canvas>` — Slice 1):** Added `WidgetTag::Canvas`, shared `CanvasDrawCommand` / CSS color parser, real `GtkDrawingArea` + dynamic `libcairo.so.2` FFI rendering on Linux, `NSView` / `WinUI Canvas` mappings, `canvas-resize` structured events, `NativeCanvasContext2D` fluent builder, and granular `NgCanvas` directive.
+- [ ] **GPU 3D Surface & `wgpu` Command Buffer (`GtkGLArea` / `CAMetalLayer` / `DXGI` — Slice 2):** Mount `wgpu` swapchains and render loops for high-frequency 2D shaders and 3D scene rendering synchronized to VSync.
 
 ---
 
@@ -360,6 +360,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 - [ ] **Familiar UI & Headless Accessibility (`@ng-desktop/ui` + Angular Aria):** Ship higher-level desktop presets (DataTable, CommandPalette, Tabs, Toast, SplitLayout) and bind `@angular/aria` / `cdk/a11y` focus-trap/listbox patterns to native primitives.
 - [ ] **3D & Visualization Bridge (`angular-three` / `Three.js` / ECharts):** Provide a WebGL2/WebGPU surface adapter targeting `<ng-canvas>` so web Angular 3D/chart libraries render natively without a WebView.
 - [ ] **Web-to-Native Migration Linter & Schematic:** Expand the first-party ESLint/Oxlint rules shipped in `PR #84` (`@ng-desktop/builders/eslint` & `@ng-desktop/builders/oxlint`) with automated `ng add` wiring, `ng build` diagnostic hints, and codemod schematics.
+- [ ] **First-Party App Testing Toolkit (`@ng-desktop/testing`):** Ship `provideNativeTesting()` with an isolated in-memory bridge, typed widget harnesses (`queryByTag`/`queryByText`/`click`/`type`/`dispatchNativeEvent`) so app authors never parse raw command queues, ready-made fakes for `@ng-desktop/desktop` (FS, SQLite, Keychain, dialogs, shortcuts, notifications) / `@ng-desktop/http` / `@ng-desktop/router`, and a headless native E2E runner (`ng-desktop test --e2e`) asserting against the live Rust `Arena` scene tree.
 
 ---
 

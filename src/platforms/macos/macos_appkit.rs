@@ -724,7 +724,7 @@ impl MacOsAppKitBackend {
             crate::platforms::WidgetTag::ListView => "NSTableView",
             crate::platforms::WidgetTag::Popover => "NSPopover",
             crate::platforms::WidgetTag::Anchor => "NSAnchorComment",
-            crate::platforms::WidgetTag::Unknown => "NSView",
+            crate::platforms::WidgetTag::Canvas | crate::platforms::WidgetTag::Unknown => "NSView",
         }
     }
 }
@@ -778,5 +778,33 @@ impl PlatformBackend for MacOsAppKitBackend {
             compositor,
             accel
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_ng_canvas_to_ns_view_and_retains_commands() {
+        let mut backend = MacOsAppKitBackend::new_headless();
+        let canvas = NodeId {
+            index: 1,
+            generation: 1,
+        };
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: canvas,
+                tag: String::from("ng-canvas"),
+            },
+            RenderCommand::SetAttribute {
+                node: canvas,
+                key: String::from("commands"),
+                value: String::from(r##"[{"op":"clear","color":"#0f172a"}]"##),
+            },
+        ]);
+        let node = backend.inner.state.get_node(canvas).unwrap();
+        assert_eq!(node.native_class, "NSView");
+        assert!(node.attributes.contains_key("commands"));
     }
 }

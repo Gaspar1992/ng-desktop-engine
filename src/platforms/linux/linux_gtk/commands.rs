@@ -3,6 +3,7 @@
 use super::super::gtk4_callbacks::{
     clear_window_destroyed, is_window_destroyed, pack_node_id, set_window_prevent_close,
 };
+use super::super::gtk4_canvas::clear_canvas_buffer;
 use super::{
     DialogConfig, GtkLinuxBackend, GtkWidgetType, LabelTextMode, NativeGtkWidget, PopoverConfig,
     WidgetVisibility,
@@ -244,6 +245,7 @@ impl GtkLinuxBackend {
         self.dom_id_to_node.retain(|_, node| *node != id);
         let packed = pack_node_id(id);
         set_window_prevent_close(packed, false);
+        clear_canvas_buffer(packed);
         if let Some(widget) = self.widgets.remove(&id)
             && let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle)
         {

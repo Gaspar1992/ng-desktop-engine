@@ -23,7 +23,7 @@
     {
       "name": "@ng-desktop/platform",
       "slug": "platform",
-      "symbolCount": 151,
+      "symbolCount": 172,
       "symbols": [
         {
           "name": "bootstrapNativeApplication",
@@ -156,6 +156,11 @@
           "signature": "function resolveNativeTag(tag: string): string | null"
         },
         {
+          "name": "serializeCanvasCommands",
+          "kind": "Function",
+          "signature": "function serializeCanvasCommands(input: CanvasCommandsInput): string"
+        },
+        {
           "name": "setNativeActiveElement",
           "kind": "Function",
           "signature": "function setNativeActiveElement(node: NativeElementNode | null): void"
@@ -179,6 +184,11 @@
           "name": "NativeAriaAnnouncer",
           "kind": "Class",
           "signature": "class NativeAriaAnnouncer"
+        },
+        {
+          "name": "NativeCanvasContext2D",
+          "kind": "Class",
+          "signature": "class NativeCanvasContext2D"
         },
         {
           "name": "NativeContainerDirective",
@@ -304,6 +314,11 @@
           "name": "NgButton",
           "kind": "Class",
           "signature": "class NgButton"
+        },
+        {
+          "name": "NgCanvas",
+          "kind": "Class",
+          "signature": "class NgCanvas"
         },
         {
           "name": "NgCheckbox",
@@ -454,6 +469,86 @@
           "name": "PlainTextFormatter",
           "kind": "Class",
           "signature": "class PlainTextFormatter"
+        },
+        {
+          "name": "CanvasAlphaCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasAlphaCommand"
+        },
+        {
+          "name": "CanvasCircleCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasCircleCommand"
+        },
+        {
+          "name": "CanvasCircleOptions",
+          "kind": "Interface",
+          "signature": "interface CanvasCircleOptions"
+        },
+        {
+          "name": "CanvasClearCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasClearCommand"
+        },
+        {
+          "name": "CanvasLineCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasLineCommand"
+        },
+        {
+          "name": "CanvasPathCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasPathCommand"
+        },
+        {
+          "name": "CanvasPathOptions",
+          "kind": "Interface",
+          "signature": "interface CanvasPathOptions"
+        },
+        {
+          "name": "CanvasRectCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasRectCommand"
+        },
+        {
+          "name": "CanvasRectOptions",
+          "kind": "Interface",
+          "signature": "interface CanvasRectOptions"
+        },
+        {
+          "name": "CanvasRestoreCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasRestoreCommand"
+        },
+        {
+          "name": "CanvasRotateCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasRotateCommand"
+        },
+        {
+          "name": "CanvasSaveCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasSaveCommand"
+        },
+        {
+          "name": "CanvasScaleCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasScaleCommand"
+        },
+        {
+          "name": "CanvasTextCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasTextCommand"
+        },
+        {
+          "name": "CanvasTextOptions",
+          "kind": "Interface",
+          "signature": "interface CanvasTextOptions"
+        },
+        {
+          "name": "CanvasTranslateCommand",
+          "kind": "Interface",
+          "signature": "interface CanvasTranslateCommand"
         },
         {
           "name": "HtmlElementDescriptor",
@@ -661,6 +756,16 @@
           "signature": "type AriaPoliteness = AriaPoliteness"
         },
         {
+          "name": "CanvasCommandsInput",
+          "kind": "Type",
+          "signature": "type CanvasCommandsInput = CanvasCommandsInput"
+        },
+        {
+          "name": "CanvasDrawCommand",
+          "kind": "Type",
+          "signature": "type CanvasDrawCommand = CanvasDrawCommand"
+        },
+        {
           "name": "InlineRichNode",
           "kind": "Type",
           "signature": "type InlineRichNode = InlineRichNode"
@@ -768,7 +873,7 @@
         {
           "name": "NATIVE_UI_DIRECTIVES",
           "kind": "Const",
-          "signature": "const NATIVE_UI_DIRECTIVES: readonly [typeof NgWindow, typeof NgDialog, typeof NgHeaderBar, typeof NgBox, typeof NgGrid, typeof NgFlow, typeof NgPaned, typeof NgScroll, typeof NgStack, ... 20 more ..., typeof NgSpinBu..."
+          "signature": "const NATIVE_UI_DIRECTIVES: readonly [typeof NgWindow, typeof NgDialog, typeof NgHeaderBar, typeof NgCanvas, typeof NgBox, typeof NgGrid, typeof NgFlow, typeof NgPaned, typeof NgScroll, ... 21 more ..., typeof NgSpinB..."
         },
         {
           "name": "NATIVE_WINDOW_NODE_ID",
@@ -2236,6 +2341,20 @@
       "attributes": ["value", "indeterminate"],
       "events": [],
       "summary": "Determinate progress bar displaying normalized `0.0–1.0` completion fractions and indeterminate mode."
+    },
+    {
+      "id": "canvas",
+      "name": "Canvas",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-canvas",
+      "directive": "NgCanvas",
+      "aliases": ["gtk-drawing-area"],
+      "gtk4": "GtkDrawingArea (Cairo)",
+      "winui3": "Microsoft.UI.Xaml.Controls.Canvas",
+      "appkit": "NSView (CALayer)",
+      "attributes": ["width", "height", "commands", "fps"],
+      "events": ["pointerdown", "pointermove", "pointerup", "wheel", "canvas-resize"],
+      "summary": "Hardware/Cairo-backed 2D vector drawing surface consuming batched `NativeCanvasContext2D` draw commands (`clear`, `rect`, `circle`, `line`, `path`, `text`, transforms)."
     },
     {
       "id": "entry",

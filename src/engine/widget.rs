@@ -142,6 +142,10 @@ pub enum WidgetKind {
         has_arrow: bool,
         child: Option<NodeId>,
     },
+    Canvas {
+        commands: String,
+        fps: u32,
+    },
     Anchor {
         comment: String,
     },
@@ -295,6 +299,10 @@ impl WidgetKind {
                 has_arrow: true,
                 child: None,
             }),
+            "ng-canvas" | "gtk-drawing-area" | "canvas" => Ok(Self::Canvas {
+                commands: String::new(),
+                fps: 60,
+            }),
             "ng-anchor" | "#comment" => Ok(Self::Anchor {
                 comment: String::new(),
             }),
@@ -348,6 +356,7 @@ impl WidgetKind {
             | Self::LevelBar { .. }
             | Self::Spinner { .. }
             | Self::ProgressBar { .. }
+            | Self::Canvas { .. }
             | Self::Entry { .. }
             | Self::TextView { .. }
             | Self::PasswordEntry { .. }
@@ -404,7 +413,8 @@ impl WidgetKind {
             | Self::DropDown { .. }
             | Self::LevelBar { .. }
             | Self::Spinner { .. }
-            | Self::ProgressBar { .. } => {
+            | Self::ProgressBar { .. }
+            | Self::Canvas { .. } => {
                 return Err(EngineError::InvalidParent(id));
             }
         }
@@ -477,6 +487,7 @@ impl WidgetKind {
             | Self::LevelBar { .. }
             | Self::Spinner { .. }
             | Self::ProgressBar { .. }
+            | Self::Canvas { .. }
             | Self::Separator { .. }
             | Self::Entry { .. }
             | Self::TextView { .. }
@@ -555,6 +566,7 @@ impl WidgetKind {
             | Self::LevelBar { .. }
             | Self::Spinner { .. }
             | Self::ProgressBar { .. }
+            | Self::Canvas { .. }
             | Self::Separator { .. }
             | Self::Entry { .. }
             | Self::TextView { .. }
@@ -633,6 +645,7 @@ impl WidgetKind {
             | Self::LevelBar { .. }
             | Self::Spinner { .. }
             | Self::ProgressBar { .. }
+            | Self::Canvas { .. }
             | Self::Separator { .. }
             | Self::Entry { .. }
             | Self::TextView { .. }
@@ -679,6 +692,7 @@ impl WidgetKind {
             Self::Clamp { .. } => "ng-clamp",
             Self::ListView { .. } => "ng-list",
             Self::Popover { .. } => "ng-popover",
+            Self::Canvas { .. } => "ng-canvas",
             Self::Anchor { .. } => "ng-anchor",
         }
     }
@@ -727,6 +741,8 @@ mod tests {
             "ng-level-bar",
             "ng-spinner",
             "ng-progress-bar",
+            "ng-canvas",
+            "gtk-drawing-area",
             "ng-flow",
             "ng-flow-box",
             "gtk-flow-box",

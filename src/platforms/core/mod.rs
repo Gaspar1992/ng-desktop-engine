@@ -1,5 +1,6 @@
 //! Shared cross-platform abstractions, layout solver, retained backend helpers, and headless backend.
 
+pub mod canvas_commands;
 pub mod headless;
 pub mod layout_solver;
 pub(crate) mod retained_backend;
