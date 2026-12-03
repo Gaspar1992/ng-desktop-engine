@@ -5,6 +5,7 @@ pub(super) enum HostCapability {
     FilesystemXdg,
     Clipboard,
     SecureStorage,
+    Notifications,
 }
 
 /// Typed command enum replacing raw string switching in [`super::HostBridge::handle_service_call`].
@@ -62,6 +63,12 @@ pub(super) enum HostAction {
     WakeLockAcquire,
     WakeLockRelease,
     WakeLockStatus,
+    GlobalShortcutRegister,
+    GlobalShortcutUnregister,
+    GlobalShortcutList,
+    NotificationSend,
+    NotificationDismiss,
+    NotificationTriggerAction,
 }
 
 impl HostAction {
@@ -119,6 +126,12 @@ impl HostAction {
             "wakeLockAcquire" => Some(Self::WakeLockAcquire),
             "wakeLockRelease" => Some(Self::WakeLockRelease),
             "wakeLockStatus" => Some(Self::WakeLockStatus),
+            "globalShortcutRegister" => Some(Self::GlobalShortcutRegister),
+            "globalShortcutUnregister" => Some(Self::GlobalShortcutUnregister),
+            "globalShortcutList" => Some(Self::GlobalShortcutList),
+            "notificationSend" => Some(Self::NotificationSend),
+            "notificationDismiss" => Some(Self::NotificationDismiss),
+            "notificationTriggerAction" => Some(Self::NotificationTriggerAction),
             _ => None,
         }
     }
@@ -143,6 +156,9 @@ impl HostAction {
             Self::SecretGet | Self::SecretSet | Self::SecretDelete => {
                 Some(HostCapability::SecureStorage)
             }
+            Self::NotificationSend
+            | Self::NotificationDismiss
+            | Self::NotificationTriggerAction => Some(HostCapability::Notifications),
             _ => None,
         }
     }
@@ -153,6 +169,7 @@ impl HostAction {
             HostCapability::FilesystemXdg => "Permission denied: filesystem_xdg",
             HostCapability::Clipboard => "Permission denied: clipboard",
             HostCapability::SecureStorage => "Permission denied: secure-storage",
+            HostCapability::Notifications => "Permission denied: notifications",
         }
     }
 }

@@ -35,7 +35,11 @@ import {
   DEFAULT_WINDOW_GEOMETRY,
   type NativeCloseRequestEvent,
   type NativeDisplayEvent,
+  type NativeGlobalShortcutEvent,
+  type NativeNotificationActionEvent,
+  type NativeNotificationClosedEvent,
   type NativeResizeEvent,
+  type NativeRichNotificationOptions,
   type NativeScrollEvent,
   type NativeSecondInstanceEvent,
   type NativeThemeMode,
@@ -49,10 +53,16 @@ export type {
   ConfirmDialogOptions,
   NativeCloseRequestEvent,
   NativeDisplayEvent,
+  NativeGlobalShortcutEvent,
   NativeMenuItem,
   NativeMonitorInfo,
+  NativeNotificationAction,
+  NativeNotificationActionEvent,
+  NativeNotificationClosedEvent,
+  NativeNotificationUrgency,
   NativePowerStatus,
   NativeResizeEvent,
+  NativeRichNotificationOptions,
   NativeScrollEvent,
   NativeSecondInstanceEvent,
   NativeShortcutBinding,
@@ -107,6 +117,13 @@ export class NativeDesktopService {
   private readonly openUrlListeners = new Set<(url: string) => void>();
   private readonly openFileListeners = new Set<(path: string) => void>();
   private readonly secondInstanceListeners = new Set<(event: NativeSecondInstanceEvent) => void>();
+  private readonly globalShortcutListeners = new Set<(event: NativeGlobalShortcutEvent) => void>();
+  private readonly notificationActionListeners = new Set<
+    (event: NativeNotificationActionEvent) => void
+  >();
+  private readonly notificationClosedListeners = new Set<
+    (event: NativeNotificationClosedEvent) => void
+  >();
 
   private readonly _theme: WritableSignal<NativeThemeMode>;
   private readonly _clipboardText: WritableSignal<string>;
@@ -114,6 +131,7 @@ export class NativeDesktopService {
   private readonly _appMenu: WritableSignal<readonly NativeMenuItem[]>;
   private readonly _trayState: WritableSignal<NativeTrayState>;
   private readonly _shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
+  private readonly _globalShortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
   private readonly _windowFocused: WritableSignal<boolean> = signal(true);
   private readonly _lastOpenedUrl: WritableSignal<string | null> = signal(null);
   private readonly _lastOpenedFile: WritableSignal<string | null> = signal(null);
@@ -125,6 +143,7 @@ export class NativeDesktopService {
   readonly appMenu: Signal<readonly NativeMenuItem[]>;
   readonly trayState: Signal<NativeTrayState>;
   readonly shortcuts: Signal<readonly NativeShortcutBinding[]>;
+  readonly globalShortcuts: Signal<readonly NativeShortcutBinding[]>;
   readonly windowFocused: Signal<boolean>;
   readonly powerStatus: Signal<NativePowerStatus>;
   readonly wakeLockCount: Signal<number>;
@@ -149,6 +168,9 @@ export class NativeDesktopService {
     this._shortcuts = signal<readonly NativeShortcutBinding[]>(
       this.bridge.getRegisteredShortcuts?.() ?? [],
     );
+    this._globalShortcuts = signal<readonly NativeShortcutBinding[]>(
+      this.bridge.getGlobalShortcuts?.() ?? [],
+    );
 
     this.theme = this._theme.asReadonly();
     this.clipboardText = this._clipboardText.asReadonly();
@@ -157,6 +179,7 @@ export class NativeDesktopService {
     this.appMenu = this._appMenu.asReadonly();
     this.trayState = this._trayState.asReadonly();
     this.shortcuts = this._shortcuts.asReadonly();
+    this.globalShortcuts = this._globalShortcuts.asReadonly();
     this.windowFocused = this._windowFocused.asReadonly();
     this.powerStatus = this.powerService.powerStatus;
     this.wakeLockCount = this.powerService.wakeLockCount;
@@ -255,6 +278,44 @@ export class NativeDesktopService {
         cwd: typeof parsed['cwd'] === 'string' ? parsed['cwd'] : '',
       };
       for (const handler of Array.from(this.secondInstanceListeners)) {
+        handler(event);
+      }
+    });
+    this.bridge.listen?.('__host__', 'global-shortcut', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const accelerator = typeof parsed['accelerator'] === 'string' ? parsed['accelerator'] : '';
+      const actionId = typeof parsed['actionId'] === 'string' ? parsed['actionId'] : '';
+      if (!accelerator || !actionId) return;
+      this.triggerMenuAction(actionId);
+      const event: NativeGlobalShortcutEvent = { accelerator, actionId };
+      for (const handler of Array.from(this.globalShortcutListeners)) {
+        handler(event);
+      }
+    });
+    this.bridge.listen?.('__host__', 'notification-action', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const notificationId =
+        typeof parsed['notificationId'] === 'string' ? parsed['notificationId'] : '';
+      const actionId = typeof parsed['actionId'] === 'string' ? parsed['actionId'] : '';
+      if (!notificationId || !actionId) return;
+      const replyText = typeof parsed['replyText'] === 'string' ? parsed['replyText'] : undefined;
+      const event: NativeNotificationActionEvent = {
+        notificationId,
+        actionId,
+        ...(replyText !== undefined ? { replyText } : {}),
+      };
+      for (const handler of Array.from(this.notificationActionListeners)) {
+        handler(event);
+      }
+    });
+    this.bridge.listen?.('__host__', 'notification-closed', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const notificationId =
+        typeof parsed['notificationId'] === 'string' ? parsed['notificationId'] : '';
+      const reason = typeof parsed['reason'] === 'string' ? parsed['reason'] : 'closed';
+      if (!notificationId) return;
+      const event: NativeNotificationClosedEvent = { notificationId, reason };
+      for (const handler of Array.from(this.notificationClosedListeners)) {
         handler(event);
       }
     });
@@ -377,6 +438,38 @@ export class NativeDesktopService {
 
   notify(title: string, body: string, icon?: string): void {
     this.bridge.sendNotification(title, body, icon);
+  }
+
+  sendRichNotification(options: NativeRichNotificationOptions): { id: string; driver?: string } {
+    if (this.bridge.sendRichNotification) {
+      return this.bridge.sendRichNotification(options);
+    }
+    this.bridge.sendNotification(options.title, options.body, options.icon);
+    return { id: options.id?.trim() || 'notif-fallback', driver: 'legacy-fallback' };
+  }
+
+  dismissNotification(id: string): boolean {
+    return this.bridge.dismissNotification?.(id) ?? false;
+  }
+
+  onNotificationAction(
+    handler: (event: NativeNotificationActionEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    this.notificationActionListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.notificationActionListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onNotificationClosed(
+    handler: (event: NativeNotificationClosedEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    this.notificationClosedListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.notificationClosedListeners.delete(handler);
+    }, destroyRef);
   }
 
   openFileDialog(options?: OpenFileDialogOptions): string {
@@ -512,6 +605,43 @@ export class NativeDesktopService {
     this.registerShortcut(accelerator, actionId, handler);
     return bindDestroyRefCleanup(() => {
       this.unregisterShortcut(accelerator);
+    }, destroyRef);
+  }
+
+  registerGlobalShortcut(
+    accelerator: string,
+    actionId: string,
+    handler?: () => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    if (handler) {
+      this.actionHandlers.set(actionId, handler);
+    }
+    const next = this.bridge.registerGlobalShortcut?.(accelerator, actionId) ?? [
+      ...this._globalShortcuts().filter((item) => item.accelerator !== accelerator.trim()),
+      { accelerator: accelerator.trim(), actionId: actionId.trim() },
+    ];
+    this._globalShortcuts.set(next);
+    return bindDestroyRefCleanup(() => {
+      this.unregisterGlobalShortcut(accelerator);
+    }, destroyRef);
+  }
+
+  unregisterGlobalShortcut(accelerator: string): readonly NativeShortcutBinding[] {
+    const next =
+      this.bridge.unregisterGlobalShortcut?.(accelerator) ??
+      this._globalShortcuts().filter((item) => item.accelerator !== accelerator.trim());
+    this._globalShortcuts.set(next);
+    return next;
+  }
+
+  onGlobalShortcut(
+    handler: (event: NativeGlobalShortcutEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    this.globalShortcutListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.globalShortcutListeners.delete(handler);
     }, destroyRef);
   }
 

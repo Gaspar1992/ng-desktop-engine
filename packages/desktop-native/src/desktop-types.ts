@@ -72,3 +72,36 @@ export interface NativeSecondInstanceEvent {
   readonly files: readonly string[];
   readonly cwd: string;
 }
+
+export type NativeNotificationUrgency = 'low' | 'normal' | 'critical';
+
+export interface NativeNotificationAction {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface NativeRichNotificationOptions {
+  readonly id?: string;
+  readonly title: string;
+  readonly body: string;
+  readonly icon?: string;
+  readonly urgency?: NativeNotificationUrgency;
+  readonly actions?: readonly NativeNotificationAction[];
+  readonly replyPlaceholder?: string;
+}
+
+export interface NativeNotificationActionEvent {
+  readonly notificationId: string;
+  readonly actionId: string;
+  readonly replyText?: string;
+}
+
+export interface NativeNotificationClosedEvent {
+  readonly notificationId: string;
+  readonly reason: string;
+}
+
+export interface NativeGlobalShortcutEvent {
+  readonly accelerator: string;
+  readonly actionId: string;
+}
