@@ -23,7 +23,7 @@
     {
       "name": "@ng-desktop/platform",
       "slug": "platform",
-      "symbolCount": 172,
+      "symbolCount": 174,
       "symbols": [
         {
           "name": "bootstrapNativeApplication",
@@ -536,6 +536,11 @@
           "signature": "interface CanvasScaleCommand"
         },
         {
+          "name": "CanvasSurfaceMetrics",
+          "kind": "Interface",
+          "signature": "interface CanvasSurfaceMetrics"
+        },
+        {
           "name": "CanvasTextCommand",
           "kind": "Interface",
           "signature": "interface CanvasTextCommand"
@@ -764,6 +769,11 @@
           "name": "CanvasDrawCommand",
           "kind": "Type",
           "signature": "type CanvasDrawCommand = CanvasDrawCommand"
+        },
+        {
+          "name": "CanvasRenderMode",
+          "kind": "Type",
+          "signature": "type CanvasRenderMode = CanvasRenderMode"
         },
         {
           "name": "InlineRichNode",
@@ -2352,7 +2362,7 @@
       "gtk4": "GtkDrawingArea (Cairo)",
       "winui3": "Microsoft.UI.Xaml.Controls.Canvas",
       "appkit": "NSView (CALayer)",
-      "attributes": ["width", "height", "commands", "fps"],
+      "attributes": ["width", "height", "commands", "fps", "render-mode"],
       "events": ["pointerdown", "pointermove", "pointerup", "wheel", "canvas-resize"],
       "summary": "Hardware/Cairo-backed 2D vector drawing surface consuming batched `NativeCanvasContext2D` draw commands (`clear`, `rect`, `circle`, `line`, `path`, `text`, transforms)."
     },

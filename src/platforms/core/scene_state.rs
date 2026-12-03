@@ -1,3 +1,6 @@
+use super::canvas_commands::parse_canvas_commands;
+use super::canvas_surface::{CanvasRenderMode, CanvasSurfaceRegistry};
+use super::widget_tag::WidgetTag;
 use crate::desktop::DesktopTheme;
 use crate::engine::{
     EventMask, NativeEvent, NodeId, RenderCommand, StyleId, StyleRule, WindowIconAsset,
@@ -32,7 +35,12 @@ pub struct NativeSceneState {
     window_icons: HashMap<NodeId, WindowIconAsset>,
     window_sizes: RefCell<HashMap<NodeId, (i32, i32)>>,
     pending_events: RefCell<Vec<NativeEvent>>,
+    canvas_surfaces: CanvasSurfaceRegistry,
     active_theme: DesktopTheme,
+}
+
+const fn canvas_key(id: NodeId) -> usize {
+    (id.index << 32) | (id.generation as usize)
 }
 
 impl Default for NativeSceneState {
@@ -43,6 +51,7 @@ impl Default for NativeSceneState {
             window_icons: HashMap::new(),
             window_sizes: RefCell::new(HashMap::new()),
             pending_events: RefCell::new(Vec::new()),
+            canvas_surfaces: CanvasSurfaceRegistry::new(),
             active_theme: DesktopTheme::Dark,
         }
     }
@@ -56,6 +65,11 @@ impl NativeSceneState {
     #[must_use]
     pub const fn active_theme(&self) -> DesktopTheme {
         self.active_theme
+    }
+
+    #[must_use]
+    pub const fn canvas_surfaces(&self) -> &CanvasSurfaceRegistry {
+        &self.canvas_surfaces
     }
 
     pub fn node_count(&self) -> usize {
@@ -227,6 +241,21 @@ impl NativeSceneState {
         }
     }
 
+    fn apply_canvas_attribute(&mut self, node: NodeId, key: &str, value: &str) {
+        let c_key = canvas_key(node);
+        if self.canvas_surfaces.get(c_key).is_none() {
+            return;
+        }
+        if key == "commands"
+            && let Ok(cmds) = parse_canvas_commands(value)
+        {
+            self.canvas_surfaces.set_commands(c_key, cmds);
+        } else if key == "render-mode" {
+            self.canvas_surfaces
+                .set_render_mode(c_key, CanvasRenderMode::parse(value));
+        }
+    }
+
     pub fn apply_command<F>(&mut self, cmd: &RenderCommand, comment_class: &'static str, map_tag: F)
     where
         F: Fn(&str) -> &'static str,
@@ -236,6 +265,9 @@ impl NativeSceneState {
                 self.styles.insert(*style_id, rule.clone());
             }
             RenderCommand::CreateWidget { id, tag } => {
+                if WidgetTag::from_tag(tag) == WidgetTag::Canvas {
+                    self.canvas_surfaces.register(canvas_key(*id));
+                }
                 self.nodes.insert(
                     *id,
                     NativeSceneNode {
@@ -284,6 +316,7 @@ impl NativeSceneState {
                 if let Some(n) = self.nodes.get_mut(node) {
                     Self::apply_scene_attribute(n, key, value);
                 }
+                self.apply_canvas_attribute(*node, key, value);
             }
             RenderCommand::SetWindowIcon { node, icon } => {
                 self.window_icons.insert(*node, icon.clone());
@@ -322,6 +355,7 @@ impl NativeSceneState {
                 self.nodes.remove(id);
                 self.window_icons.remove(id);
                 self.window_sizes.borrow_mut().remove(id);
+                self.canvas_surfaces.remove(canvas_key(*id));
             }
         }
     }

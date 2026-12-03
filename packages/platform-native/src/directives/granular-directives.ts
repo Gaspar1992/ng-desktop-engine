@@ -1,5 +1,9 @@
 import { computed, Directive, input } from '@angular/core';
-import { serializeCanvasCommands, type CanvasCommandsInput } from '../canvas-2d';
+import {
+  serializeCanvasCommands,
+  type CanvasCommandsInput,
+  type CanvasRenderMode,
+} from '../canvas-2d';
 import {
   bindSignalInputs,
   type NativeAttrInput,
@@ -705,16 +709,20 @@ export class NgSpinButton {
 export class NgCanvas {
   readonly commands = input<CanvasCommandsInput>();
   readonly fps = input<NativeNumberInput>();
+  readonly renderMode = input<CanvasRenderMode>();
+  readonly renderModeAttr = input<CanvasRenderMode>(undefined, { alias: 'render-mode' });
 
   private readonly serializedCommands = computed(() => {
     const val = this.commands();
     return val === undefined ? undefined : serializeCanvasCommands(val);
   });
+  private readonly resolvedRenderMode = computed(() => this.renderMode() ?? this.renderModeAttr());
 
   constructor() {
     bindSignalInputs([
       ['commands', this.serializedCommands],
       ['fps', this.fps],
+      ['render-mode', this.resolvedRenderMode],
     ]);
   }
 }

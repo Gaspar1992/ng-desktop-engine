@@ -145,6 +145,7 @@ pub enum WidgetKind {
     Canvas {
         commands: String,
         fps: u32,
+        render_mode: String,
     },
     Anchor {
         comment: String,
@@ -302,6 +303,7 @@ impl WidgetKind {
             "ng-canvas" | "gtk-drawing-area" | "canvas" => Ok(Self::Canvas {
                 commands: String::new(),
                 fps: 60,
+                render_mode: String::from("2d"),
             }),
             "ng-anchor" | "#comment" => Ok(Self::Anchor {
                 comment: String::new(),
