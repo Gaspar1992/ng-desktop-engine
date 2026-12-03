@@ -346,10 +346,11 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (Completed ✅)
+### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (In Progress 🚧)
 
 - [x] **Cross-OS 2D Vector Surface Primitive (`<ng-canvas>` — Slice 1):** Added `WidgetTag::Canvas`, shared `CanvasDrawCommand` / CSS color parser, real `GtkDrawingArea` + dynamic `libcairo.so.2` FFI rendering on Linux, `NSView` / `WinUI Canvas` mappings, `canvas-resize` structured events, `NativeCanvasContext2D` fluent builder, and granular `NgCanvas` directive.
 - [x] **GPU 3D Surface, WGSL Command Buffer & Frame Pacer (Slice 2):** Standardized `CanvasSurfaceRegistry` / `Canvas2DPainter` / `NativeSurfaceHandle` / `CanvasGpuSurfaceBackend` contracts, added `GpuCommand` / `RetainedGpuSurfaceBackend` / `CanvasFramePacer` (`src/platforms/core/canvas_gpu.rs`), `NativeCanvasGpuContext` + `createNativeCanvasHostAdapter()` for `Three.js` / `angular-three`, and `[gpuCommands]` on `NgCanvas`.
+- [ ] **Hardware `wgpu` Swapchain Backend (`--features gpu-wgpu` — Slice 3):** Implement `WgpuSurfaceBackend` over `CanvasGpuSurfaceBackend` + `NativeSurfaceHandle` (`GtkGLArea`/Wayland/X11, `CAMetalLayer`, `DXGI`) behind an optional Cargo feature so default builds remain zero-bloat.
 
 ---
 
