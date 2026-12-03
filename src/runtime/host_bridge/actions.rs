@@ -47,6 +47,11 @@ pub(super) enum HostAction {
     ClipboardGet,
     ClipboardSet,
     ClipboardWatch,
+    ClipboardReadImage,
+    ClipboardWriteImage,
+    ClipboardReadFiles,
+    ClipboardWriteFiles,
+    DragStart,
     MenuTriggerAction,
     TrayTriggerAction,
     SecretGet,
@@ -99,6 +104,11 @@ impl HostAction {
             "clipboardGet" => Some(Self::ClipboardGet),
             "clipboardSet" => Some(Self::ClipboardSet),
             "clipboardWatch" => Some(Self::ClipboardWatch),
+            "clipboardReadImage" => Some(Self::ClipboardReadImage),
+            "clipboardWriteImage" => Some(Self::ClipboardWriteImage),
+            "clipboardReadFiles" => Some(Self::ClipboardReadFiles),
+            "clipboardWriteFiles" => Some(Self::ClipboardWriteFiles),
+            "dragStart" => Some(Self::DragStart),
             "menuTriggerAction" => Some(Self::MenuTriggerAction),
             "trayTriggerAction" => Some(Self::TrayTriggerAction),
             "secretGet" => Some(Self::SecretGet),
@@ -123,9 +133,13 @@ impl HostAction {
             | Self::FsWriteText
             | Self::FsWatchFile
             | Self::FsPollChangedFiles => Some(HostCapability::FilesystemXdg),
-            Self::ClipboardGet | Self::ClipboardSet | Self::ClipboardWatch => {
-                Some(HostCapability::Clipboard)
-            }
+            Self::ClipboardGet
+            | Self::ClipboardSet
+            | Self::ClipboardWatch
+            | Self::ClipboardReadImage
+            | Self::ClipboardWriteImage
+            | Self::ClipboardReadFiles
+            | Self::ClipboardWriteFiles => Some(HostCapability::Clipboard),
             Self::SecretGet | Self::SecretSet | Self::SecretDelete => {
                 Some(HostCapability::SecureStorage)
             }

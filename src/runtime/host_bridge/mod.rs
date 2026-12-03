@@ -18,8 +18,8 @@ use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
 use crate::desktop::websocket::NativeWebSocketManager;
 use crate::desktop::{
-    DesktopServices, NativeMenuTrayEvent, NativeSecureStorage, NativeTrayMenuController,
-    TrayMenuDriverSnapshot, detect_live_os_theme, read_os_clipboard,
+    DesktopServices, NativeClipboardDndController, NativeMenuTrayEvent, NativeSecureStorage,
+    NativeTrayMenuController, TrayMenuDriverSnapshot, detect_live_os_theme, read_os_clipboard,
 };
 
 use super::server_worker::NativeServerWorker;
@@ -64,6 +64,7 @@ pub struct HostBridge {
     websockets: Mutex<NativeWebSocketManager>,
     wake_locks: Mutex<WakeLockManager>,
     tray_menu: Mutex<NativeTrayMenuController>,
+    clipboard_dnd: Mutex<NativeClipboardDndController>,
     next_stream_id: AtomicU64,
 }
 
@@ -101,6 +102,7 @@ impl HostBridge {
             websockets: Mutex::new(NativeWebSocketManager::new()),
             wake_locks: Mutex::new(WakeLockManager::new()),
             tray_menu: Mutex::new(NativeTrayMenuController::new_auto(&app_id)),
+            clipboard_dnd: Mutex::new(NativeClipboardDndController::new_auto()),
             next_stream_id: AtomicU64::new(1),
             app_id,
         }
@@ -193,6 +195,11 @@ impl HostBridge {
             HostAction::ClipboardGet => self.handle_clipboard_get(),
             HostAction::ClipboardSet => self.handle_clipboard_set(req_json),
             HostAction::ClipboardWatch => self.handle_clipboard_watch(req_json),
+            HostAction::ClipboardReadImage => self.handle_clipboard_read_image(),
+            HostAction::ClipboardWriteImage => self.handle_clipboard_write_image(req_json),
+            HostAction::ClipboardReadFiles => self.handle_clipboard_read_files(),
+            HostAction::ClipboardWriteFiles => self.handle_clipboard_write_files(req_json),
+            HostAction::DragStart => self.handle_drag_start(req_json),
             HostAction::MenuTriggerAction => self.handle_menu_trigger_action(req_json),
             HostAction::TrayTriggerAction => self.handle_tray_trigger_action(req_json),
             HostAction::SecretGet => self.handle_secret_get(req_json),
@@ -925,6 +932,67 @@ mod tests {
             events
                 .iter()
                 .any(|e| e.event_name == "tray-action" && e.payload_json.contains("tray.show"))
+        );
+    }
+
+    #[test]
+    fn clipboard_image_files_and_outgoing_drag_enforce_permissions_and_roundtrip() {
+        let denied_desktop =
+            DesktopServices::with_app_config("ng-clip-denied", AppPermissions::minimal());
+        let denied_bridge = HostBridge::new(&denied_desktop);
+        assert!(
+            denied_bridge
+                .handle_service_call(r#"{"action":"clipboardReadImage"}"#)
+                .contains("Permission denied: clipboard")
+        );
+        assert!(
+            denied_bridge
+                .handle_service_call(r#"{"action":"dragStart","kind":"files","files":["/tmp/a"]}"#)
+                .contains("Permission denied: filesystem-xdg")
+        );
+
+        let desktop = DesktopServices::with_app_config(
+            "ng-clip-allowed",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+
+        let bad_png = bridge
+            .handle_service_call(r#"{"action":"clipboardWriteImage","pngBase64":"bm90LXBuZw=="}"#);
+        assert!(bad_png.contains("Invalid PNG"), "{bad_png}");
+
+        let png_b64 = crate::desktop::clipboard_and_dnd::encode_base64(&[
+            0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A,
+        ]);
+        let write_img = bridge.handle_service_call(&format!(
+            r#"{{"action":"clipboardWriteImage","pngBase64":"{png_b64}"}}"#
+        ));
+        assert!(write_img.contains(r#""ok":true"#), "{write_img}");
+        let read_img = bridge.handle_service_call(r#"{"action":"clipboardReadImage"}"#);
+        assert!(read_img.contains(&png_b64), "{read_img}");
+
+        let write_files = bridge.handle_service_call(
+            r#"{"action":"clipboardWriteFiles","files":["/tmp/report.pdf","/tmp/chart.png"]}"#,
+        );
+        assert!(write_files.contains(r#""count":2"#), "{write_files}");
+        let read_files = bridge.handle_service_call(r#"{"action":"clipboardReadFiles"}"#);
+        assert!(
+            read_files.contains("/tmp/report.pdf") && read_files.contains("/tmp/chart.png"),
+            "{read_files}"
+        );
+
+        let drag = bridge.handle_service_call(
+            r#"{"action":"dragStart","kind":"files","files":["/tmp/report.pdf"],"mimeType":"text/uri-list"}"#,
+        );
+        assert!(
+            drag.contains(r#""started":true"#) && drag.contains(r#""itemCount":1"#),
+            "{drag}"
+        );
+        let events = bridge.drain_host_events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e.event_name == "drag-started" && e.payload_json.contains("files"))
         );
     }
 }

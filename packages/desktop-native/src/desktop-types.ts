@@ -3,6 +3,8 @@ import type { NativeConfirmDialogOptions, NativeWindowGeometry } from '@ng-deskt
 export type NativeThemeMode = 'dark' | 'light';
 
 export type {
+  NativeDragStartOptions,
+  NativeDragStartResult,
   NativeMenuItem,
   NativeMonitorInfo,
   NativePowerStatus,

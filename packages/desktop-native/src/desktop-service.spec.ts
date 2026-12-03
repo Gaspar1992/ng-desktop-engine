@@ -1,9 +1,10 @@
-import { DestroyRef } from '@angular/core';
+import { Component, DestroyRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ensureNgNativeBridge } from '@ng-desktop/platform';
+import { ensureNgNativeBridge, type NativeDragStartResult } from '@ng-desktop/platform';
 import { NativeComputeService } from './compute-service';
 import { NativeDesktopService, provideNativeDesktop } from './desktop-service';
 import { NativeDisplayService } from './display-service';
+import { NativeDragSourceDirective } from './drag-source.directive';
 import { NativeDropTargetDirective } from './drop-target.directive';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
@@ -522,5 +523,50 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     rel();
     expect(power.wakeLockCount()).toBe(0);
     expect(desktop.wakeLockCount()).toBe(0);
+  });
+
+  it('supports FFI clipboard images/files and outgoing drag-and-drop via NativeDragSourceDirective', () => {
+    const desktop = TestBed.inject(NativeDesktopService);
+    const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8=';
+
+    expect(desktop.getClipboardImage()).toBeNull();
+    expect(desktop.setClipboardImage(pngB64)).toBe(true);
+    expect(desktop.getClipboardImage()).toBe(pngB64);
+
+    expect(desktop.getClipboardFiles()).toEqual([]);
+    expect(desktop.setClipboardFiles(['/tmp/report.pdf', '/tmp/chart.png'])).toBe(true);
+    expect(desktop.getClipboardFiles()).toEqual(['/tmp/report.pdf', '/tmp/chart.png']);
+
+    const directDrag = desktop.startDrag({ kind: 'text', text: 'dragged snippet' });
+    expect(directDrag).toEqual({
+      started: true,
+      itemCount: 1,
+      driver: 'headless-memory',
+    });
+
+    @Component({
+      imports: [NativeDragSourceDirective],
+      template: `<div
+        [ngNativeDragSource]="['/tmp/export.csv']"
+        (dragStarted)="onDrag($event)"
+      ></div>`,
+    })
+    class DragHostComponent {
+      started: NativeDragStartResult | null = null;
+      onDrag(res: NativeDragStartResult): void {
+        this.started = res;
+      }
+    }
+
+    const fixture = TestBed.createComponent(DragHostComponent);
+    fixture.detectChanges();
+    const divEl = fixture.nativeElement.querySelector('div') as HTMLElement;
+    expect(divEl.getAttribute('drag-source')).toBe('true');
+    divEl.dispatchEvent(new Event('dragstart'));
+    expect(fixture.componentInstance.started).toEqual({
+      started: true,
+      itemCount: 1,
+      driver: 'headless-memory',
+    });
   });
 });
