@@ -1,21 +1,16 @@
 //! Cross-platform native UI backend adapters (`Linux GTK4`, `Windows WinUI 3`, `macOS AppKit`,
 //! and `HeadlessBackend`), shared Flexbox/Grid [`layout_solver`], and [`NativeSceneState`].
 
-pub mod appkit_sys;
-pub mod gtk4_callbacks;
-mod gtk4_controls;
-pub mod gtk4_styling;
-pub mod gtk4_sys;
-pub mod gtk4_widgets;
-pub mod headless;
-pub mod layout_solver;
-pub mod linux_gtk;
-pub mod macos_appkit;
-mod retained_backend;
-pub mod scene_state;
-pub mod widget_tag;
-pub mod win32_sys;
-pub mod windows_winui;
+pub mod core;
+pub mod linux;
+pub mod macos;
+pub mod windows;
+
+pub(crate) use core::retained_backend;
+pub use core::{headless, layout_solver, scene_state, widget_tag};
+pub use linux::{gtk4_callbacks, gtk4_styling, gtk4_sys, gtk4_widgets, linux_gtk};
+pub use macos::{appkit_sys, macos_appkit};
+pub use windows::{win32_sys, windows_winui};
 
 use crate::config::AngularNativeConfig;
 use crate::engine::{NativeEvent, NodeId, RenderCommand};

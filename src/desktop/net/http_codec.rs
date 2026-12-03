@@ -139,7 +139,7 @@ fn find_json_value_start<'a>(json: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn parse_json_string_at(after_colon: &str) -> Option<(String, usize)> {
-    super::json::parse_json_string_at(after_colon).ok()
+    crate::desktop::json::parse_json_string_at(after_colon).ok()
 }
 
 pub(crate) fn extract_json_string(json: &str, key: &str) -> Option<String> {

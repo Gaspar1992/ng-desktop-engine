@@ -1,6 +1,6 @@
 #![allow(unsafe_code)]
 
-use super::http_codec::escape_json;
+use crate::desktop::http_codec::escape_json;
 use crate::ffi_dl::DynLib;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_double, c_int, c_void};
@@ -91,7 +91,7 @@ pub fn parse_json_params(raw_array: &str) -> Result<Vec<SqlParam>, String> {
 }
 
 fn parse_json_param_string(input: &str) -> Result<(String, usize), String> {
-    super::json::parse_json_string_at(input)
+    crate::desktop::json::parse_json_string_at(input)
 }
 
 type SqliteOpenFn = unsafe extern "C" fn(*const c_char, *mut *mut c_void) -> c_int;

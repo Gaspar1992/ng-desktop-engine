@@ -1,5 +1,5 @@
 {
-  "name": "ng-linux-counter",
+  "name": "ng-desktop-workspace",
   "version": "0.8.0",
   "type": "module",
   "scripts": {
@@ -36,6 +36,7 @@
     "lint:ox": "oxlint .",
     "lint:eslint": "eslint .",
     "lint:rust": "cargo clippy --all-targets -- -D warnings",
+    "typecheck": "tsc -p examples/counter-app/tsconfig.app.json --noEmit && tsc -p examples/workbench-app/tsconfig.app.json --noEmit && tsc -p docs-site/tsconfig.app.json --noEmit",
     "format": "oxfmt .",
     "format:all": "oxfmt . && cargo fmt --all",
     "format:check": "oxfmt --check .",
@@ -72,7 +73,6 @@
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "postcss": "^8.5.34",
-    "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }

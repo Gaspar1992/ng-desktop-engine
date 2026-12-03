@@ -4,7 +4,6 @@ mod commands;
 mod hierarchy;
 mod widget_factory;
 
-use super::PlatformBackend;
 use super::gtk4_callbacks::{
     clear_window_destroyed, drain_pending_events, is_window_destroyed, pack_node_id,
     set_window_prevent_close,
@@ -14,6 +13,7 @@ use crate::desktop::DesktopTheme;
 use crate::engine::{
     EventMask, EventPayload, NativeEvent, NodeId, RenderCommand, StyleId, StyleRule,
 };
+use crate::platforms::PlatformBackend;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,38 +56,38 @@ impl GtkWidgetType {
     }
 
     fn from_tag(tag: &str) -> Option<Self> {
-        match super::WidgetTag::from_tag(tag) {
-            super::WidgetTag::Window => Some(Self::Window),
-            super::WidgetTag::Dialog => Some(Self::Dialog),
-            super::WidgetTag::HeaderBar => Some(Self::HeaderBar),
-            super::WidgetTag::Scroll => Some(Self::Scroll),
-            super::WidgetTag::Box => Some(Self::Box),
-            super::WidgetTag::Grid => Some(Self::Grid),
-            super::WidgetTag::Separator => Some(Self::Separator),
-            super::WidgetTag::Label => Some(Self::Label),
-            super::WidgetTag::Button => Some(Self::Button),
-            super::WidgetTag::Entry => Some(Self::Entry),
-            super::WidgetTag::Switch => Some(Self::Switch),
-            super::WidgetTag::CheckButton => Some(Self::CheckButton),
-            super::WidgetTag::Slider => Some(Self::Slider),
-            super::WidgetTag::DropDown => Some(Self::DropDown),
-            super::WidgetTag::Image => Some(Self::Image),
-            super::WidgetTag::LevelBar => Some(Self::LevelBar),
-            super::WidgetTag::Spinner => Some(Self::Spinner),
-            super::WidgetTag::ProgressBar => Some(Self::ProgressBar),
-            super::WidgetTag::FlowBox => Some(Self::FlowBox),
-            super::WidgetTag::Paned => Some(Self::Paned),
-            super::WidgetTag::Stack => Some(Self::Stack),
-            super::WidgetTag::Expander => Some(Self::Expander),
-            super::WidgetTag::TextView => Some(Self::TextView),
-            super::WidgetTag::PasswordEntry => Some(Self::PasswordEntry),
-            super::WidgetTag::SearchEntry => Some(Self::SearchEntry),
-            super::WidgetTag::SpinButton => Some(Self::SpinButton),
-            super::WidgetTag::Clamp => Some(Self::Clamp),
-            super::WidgetTag::ListView => Some(Self::ListView),
-            super::WidgetTag::Popover => Some(Self::Popover),
-            super::WidgetTag::Anchor => Some(Self::Anchor),
-            super::WidgetTag::Unknown => None,
+        match crate::platforms::WidgetTag::from_tag(tag) {
+            crate::platforms::WidgetTag::Window => Some(Self::Window),
+            crate::platforms::WidgetTag::Dialog => Some(Self::Dialog),
+            crate::platforms::WidgetTag::HeaderBar => Some(Self::HeaderBar),
+            crate::platforms::WidgetTag::Scroll => Some(Self::Scroll),
+            crate::platforms::WidgetTag::Box => Some(Self::Box),
+            crate::platforms::WidgetTag::Grid => Some(Self::Grid),
+            crate::platforms::WidgetTag::Separator => Some(Self::Separator),
+            crate::platforms::WidgetTag::Label => Some(Self::Label),
+            crate::platforms::WidgetTag::Button => Some(Self::Button),
+            crate::platforms::WidgetTag::Entry => Some(Self::Entry),
+            crate::platforms::WidgetTag::Switch => Some(Self::Switch),
+            crate::platforms::WidgetTag::CheckButton => Some(Self::CheckButton),
+            crate::platforms::WidgetTag::Slider => Some(Self::Slider),
+            crate::platforms::WidgetTag::DropDown => Some(Self::DropDown),
+            crate::platforms::WidgetTag::Image => Some(Self::Image),
+            crate::platforms::WidgetTag::LevelBar => Some(Self::LevelBar),
+            crate::platforms::WidgetTag::Spinner => Some(Self::Spinner),
+            crate::platforms::WidgetTag::ProgressBar => Some(Self::ProgressBar),
+            crate::platforms::WidgetTag::FlowBox => Some(Self::FlowBox),
+            crate::platforms::WidgetTag::Paned => Some(Self::Paned),
+            crate::platforms::WidgetTag::Stack => Some(Self::Stack),
+            crate::platforms::WidgetTag::Expander => Some(Self::Expander),
+            crate::platforms::WidgetTag::TextView => Some(Self::TextView),
+            crate::platforms::WidgetTag::PasswordEntry => Some(Self::PasswordEntry),
+            crate::platforms::WidgetTag::SearchEntry => Some(Self::SearchEntry),
+            crate::platforms::WidgetTag::SpinButton => Some(Self::SpinButton),
+            crate::platforms::WidgetTag::Clamp => Some(Self::Clamp),
+            crate::platforms::WidgetTag::ListView => Some(Self::ListView),
+            crate::platforms::WidgetTag::Popover => Some(Self::Popover),
+            crate::platforms::WidgetTag::Anchor => Some(Self::Anchor),
+            crate::platforms::WidgetTag::Unknown => None,
         }
     }
 }
@@ -553,38 +553,38 @@ impl PlatformBackend for GtkLinuxBackend {
     }
 
     fn map_native_widget(&self, tag: &str) -> &'static str {
-        match super::WidgetTag::from_tag(tag) {
-            super::WidgetTag::Window => "AdwApplicationWindow",
-            super::WidgetTag::Dialog => "AdwDialog",
-            super::WidgetTag::HeaderBar => "AdwHeaderBar",
-            super::WidgetTag::Scroll => "GtkScrolledWindow",
-            super::WidgetTag::Box => "GtkBox",
-            super::WidgetTag::Grid => "GtkGrid",
-            super::WidgetTag::Separator => "GtkSeparator",
-            super::WidgetTag::Label => "GtkLabel",
-            super::WidgetTag::Button => "GtkButton",
-            super::WidgetTag::Entry => "GtkEntry",
-            super::WidgetTag::Switch => "GtkSwitch",
-            super::WidgetTag::CheckButton => "GtkCheckButton",
-            super::WidgetTag::Slider => "GtkScale",
-            super::WidgetTag::DropDown => "GtkDropDown",
-            super::WidgetTag::Image => "GtkPicture",
-            super::WidgetTag::LevelBar => "GtkLevelBar",
-            super::WidgetTag::Spinner => "GtkSpinner",
-            super::WidgetTag::ProgressBar => "GtkProgressBar",
-            super::WidgetTag::FlowBox => "GtkFlowBox",
-            super::WidgetTag::Paned => "GtkPaned",
-            super::WidgetTag::Stack => "GtkStack",
-            super::WidgetTag::Expander => "GtkExpander",
-            super::WidgetTag::TextView => "GtkTextView",
-            super::WidgetTag::PasswordEntry => "GtkPasswordEntry",
-            super::WidgetTag::SearchEntry => "GtkSearchEntry",
-            super::WidgetTag::SpinButton => "GtkSpinButton",
-            super::WidgetTag::Clamp => "AdwClamp",
-            super::WidgetTag::ListView => "GtkListBox",
-            super::WidgetTag::Popover => "GtkPopover",
-            super::WidgetTag::Anchor => "GtkAnchorComment",
-            super::WidgetTag::Unknown => "GtkWidget",
+        match crate::platforms::WidgetTag::from_tag(tag) {
+            crate::platforms::WidgetTag::Window => "AdwApplicationWindow",
+            crate::platforms::WidgetTag::Dialog => "AdwDialog",
+            crate::platforms::WidgetTag::HeaderBar => "AdwHeaderBar",
+            crate::platforms::WidgetTag::Scroll => "GtkScrolledWindow",
+            crate::platforms::WidgetTag::Box => "GtkBox",
+            crate::platforms::WidgetTag::Grid => "GtkGrid",
+            crate::platforms::WidgetTag::Separator => "GtkSeparator",
+            crate::platforms::WidgetTag::Label => "GtkLabel",
+            crate::platforms::WidgetTag::Button => "GtkButton",
+            crate::platforms::WidgetTag::Entry => "GtkEntry",
+            crate::platforms::WidgetTag::Switch => "GtkSwitch",
+            crate::platforms::WidgetTag::CheckButton => "GtkCheckButton",
+            crate::platforms::WidgetTag::Slider => "GtkScale",
+            crate::platforms::WidgetTag::DropDown => "GtkDropDown",
+            crate::platforms::WidgetTag::Image => "GtkPicture",
+            crate::platforms::WidgetTag::LevelBar => "GtkLevelBar",
+            crate::platforms::WidgetTag::Spinner => "GtkSpinner",
+            crate::platforms::WidgetTag::ProgressBar => "GtkProgressBar",
+            crate::platforms::WidgetTag::FlowBox => "GtkFlowBox",
+            crate::platforms::WidgetTag::Paned => "GtkPaned",
+            crate::platforms::WidgetTag::Stack => "GtkStack",
+            crate::platforms::WidgetTag::Expander => "GtkExpander",
+            crate::platforms::WidgetTag::TextView => "GtkTextView",
+            crate::platforms::WidgetTag::PasswordEntry => "GtkPasswordEntry",
+            crate::platforms::WidgetTag::SearchEntry => "GtkSearchEntry",
+            crate::platforms::WidgetTag::SpinButton => "GtkSpinButton",
+            crate::platforms::WidgetTag::Clamp => "AdwClamp",
+            crate::platforms::WidgetTag::ListView => "GtkListBox",
+            crate::platforms::WidgetTag::Popover => "GtkPopover",
+            crate::platforms::WidgetTag::Anchor => "GtkAnchorComment",
+            crate::platforms::WidgetTag::Unknown => "GtkWidget",
         }
     }
 
@@ -605,7 +605,7 @@ impl PlatformBackend for GtkLinuxBackend {
     }
 
     fn gpu_telemetry_summary(&self) -> String {
-        let pref = super::GpuRendererPreference::from_env();
+        let pref = crate::platforms::GpuRendererPreference::from_env();
         let gsk = pref.gsk_renderer_value().unwrap_or("os-default");
         format!(
             "preference={} gsk_renderer={} hardware_accel={}",
@@ -624,7 +624,7 @@ impl PlatformBackend for GtkLinuxBackend {
         }
         if !commands.is_empty() {
             self.flushed_frames += 1;
-            super::trace_flush_commands(
+            crate::platforms::trace_flush_commands(
                 self.backend_name(),
                 self.flushed_frames,
                 commands,

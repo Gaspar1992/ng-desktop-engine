@@ -1,0 +1,7 @@
+//! Desktop OS integration services (monitors/power, file watchers, portals, system env, compute pool).
+
+pub mod compute_pool;
+pub mod display_and_power;
+pub mod fs_watcher;
+pub mod os_portals;
+pub mod system_env;

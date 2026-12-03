@@ -5,8 +5,8 @@ mod os_macos;
 #[cfg(all(not(test), target_os = "windows"))]
 mod os_windows;
 
-use super::WindowGeometry;
-use super::http_codec::escape_json;
+use crate::desktop::WindowGeometry;
+use crate::desktop::http_codec::escape_json;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

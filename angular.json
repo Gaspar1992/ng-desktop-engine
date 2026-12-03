@@ -17,7 +17,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "examples/counter-app/src/main.ts",
-            "tsConfig": "tsconfig.app.json",
+            "tsConfig": "examples/counter-app/tsconfig.app.json",
             "assets": [
               {
                 "glob": "**/*",
@@ -86,7 +86,7 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "tsconfig.spec.json",
+            "tsConfig": "examples/counter-app/tsconfig.spec.json",
             "include": ["**/*.spec.ts", "../../../packages/**/*.spec.ts"],
             "coverageReporters": ["text-summary", "lcov", "json-summary"],
             "coverageThresholds": {

@@ -5,20 +5,14 @@ use crate::config::AppPermissions;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-pub mod compute_pool;
-pub mod display_and_power;
-pub mod fs_watcher;
-pub mod http_codec;
-pub mod http_native;
-pub mod http_stream;
 pub mod json;
-mod libsoup_sys;
-pub mod os_portals;
-pub mod secure_storage;
-pub mod sqlite_sys;
-pub mod system_env;
-pub mod url;
-pub mod websocket;
+pub mod net;
+pub mod os;
+pub mod storage;
+
+pub use net::{http_codec, http_native, http_stream, url, websocket};
+pub use os::{compute_pool, display_and_power, fs_watcher, os_portals, system_env};
+pub use storage::{secure_storage, sqlite_sys};
 
 pub use compute_pool::{ComputeMatch, NativeComputePool};
 pub use display_and_power::{

@@ -334,7 +334,7 @@ impl Gtk4Sys {
                 adw_lib.and_then(|lib| Self::load_fn(lib, c"adw_style_manager_set_color_scheme"));
             let gtk_list_box_row_get_index: unsafe extern "C" fn(*mut c_void) -> c_int =
                 Self::load_fn(gtk_lib, c"gtk_list_box_row_get_index")?;
-            super::gtk4_callbacks::set_list_box_row_index_fn(gtk_list_box_row_get_index);
+            crate::platforms::gtk4_callbacks::set_list_box_row_index_fn(gtk_list_box_row_get_index);
 
             Some(Self {
                 gtk_css_provider_load_from_string,

@@ -14,6 +14,7 @@
     "importHelpers": true,
     "target": "ES2022",
     "module": "preserve",
+    "rootDir": ".",
     "paths": {
       "@ng-desktop/platform": ["./packages/platform-native/src/index.ts"],
       "@ng-desktop/forms": ["./packages/forms-native/src/index.ts"],
@@ -33,10 +34,10 @@
   "files": [],
   "references": [
     {
-      "path": "./tsconfig.app.json"
+      "path": "./examples/counter-app/tsconfig.app.json"
     },
     {
-      "path": "./tsconfig.spec.json"
+      "path": "./examples/counter-app/tsconfig.spec.json"
     },
     {
       "path": "./docs-site/tsconfig.app.json"

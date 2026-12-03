@@ -1,6 +1,6 @@
 #![allow(unsafe_code)]
 
-use super::DesktopTheme;
+use crate::desktop::DesktopTheme;
 use crate::ffi_dl::DynLib;
 use std::env;
 

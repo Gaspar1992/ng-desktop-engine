@@ -1,0 +1,19 @@
+/* To learn more about Typescript configuration file: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html. */
+/* To learn more about Angular compiler options: https://angular.dev/reference/configs/angular-compiler-options. */
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/spec",
+    "types": ["vitest/globals", "node"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "../../packages/platform-native/src/**/*.ts",
+    "../../packages/forms-native/src/**/*.ts",
+    "../../packages/router-native/src/**/*.ts",
+    "../../packages/http-native/src/**/*.ts",
+    "../../packages/desktop-native/src/**/*.ts",
+    "../../packages/builders-native/src/**/*.ts",
+    "../../packages/server-native/src/**/*.ts"
+  ]
+}
