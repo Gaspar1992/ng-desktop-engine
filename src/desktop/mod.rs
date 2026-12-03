@@ -17,6 +17,7 @@ pub mod os_portals;
 pub mod secure_storage;
 pub mod sqlite_sys;
 pub mod system_env;
+pub mod url;
 pub mod websocket;
 
 pub use compute_pool::{ComputeMatch, NativeComputePool};

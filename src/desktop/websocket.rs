@@ -1,4 +1,5 @@
 use super::http_codec::escape_json;
+use super::url::ParsedUrl;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, Read, Write};
@@ -239,52 +240,20 @@ fn read_server_frame(
     })
 }
 
-struct ParsedWsUrl {
-    host_header: String,
-    connect_addr: String,
-    path_and_query: String,
-}
-
-fn parse_ws_url(url: &str) -> Result<ParsedWsUrl, String> {
-    let trimmed = url.trim();
-    if trimmed.starts_with("wss://") {
+fn parse_ws_url(url: &str) -> Result<ParsedUrl, String> {
+    let parsed = ParsedUrl::parse(url)
+        .map_err(|_| String::from("WebSocket URL must start with ws:// or wss://"))?;
+    if parsed.is_wss() {
         return Err(String::from(
             "wss:// TLS WebSockets are not yet supported without a TLS transport; use ws:// for local/plain sockets",
         ));
     }
-    let rest = trimmed
-        .strip_prefix("ws://")
-        .ok_or_else(|| String::from("WebSocket URL must start with ws:// or wss://"))?;
-
-    let (authority, path_and_query) = rest.find(['/', '?', '#']).map_or_else(
-        || (rest, String::from("/")),
-        |idx| {
-            let auth = &rest[..idx];
-            let tail = &rest[idx..];
-            let path = if tail.starts_with('/') {
-                tail.to_string()
-            } else {
-                format!("/{tail}")
-            };
-            (auth, path)
-        },
-    );
-
-    let host_port = authority.rsplit('@').next().unwrap_or(authority).trim();
-    if host_port.is_empty() {
-        return Err(String::from("Missing host in WebSocket URL"));
+    if !parsed.is_ws() {
+        return Err(String::from(
+            "WebSocket URL must start with ws:// or wss://",
+        ));
     }
-    let connect_addr = if host_port.contains(':') {
-        host_port.to_string()
-    } else {
-        format!("{host_port}:80")
-    };
-
-    Ok(ParsedWsUrl {
-        host_header: host_port.to_string(),
-        connect_addr,
-        path_and_query,
-    })
+    Ok(parsed)
 }
 
 struct ActiveSocket {

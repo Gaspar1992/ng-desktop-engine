@@ -19,7 +19,9 @@ export {
   type SaveFileDialogOptions,
 } from './desktop-service';
 export { NativeDropTargetDirective, type NativeFileDropPayload } from './drop-target.directive';
+export { NativeDisplayService } from './display-service';
 export { NativeFileSystemService, type NativeWatchedFileRef } from './fs-service';
 export { NativeNetworkService, type NativeNetworkStatusEvent } from './network-service';
+export { NativePowerService } from './power-service';
 export { NativeSecureStorageService } from './secure-storage-service';
 export { NativeSqliteService, type NativeLiveQueryRef } from './sqlite-service';

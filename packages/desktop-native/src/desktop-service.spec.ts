@@ -3,9 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { ensureNgNativeBridge } from '@ng-desktop/platform';
 import { NativeComputeService } from './compute-service';
 import { NativeDesktopService, provideNativeDesktop } from './desktop-service';
+import { NativeDisplayService } from './display-service';
 import { NativeDropTargetDirective } from './drop-target.directive';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
+import { NativePowerService } from './power-service';
 import { NativeSecureStorageService } from './secure-storage-service';
 import { NativeSqliteService } from './sqlite-service';
 
@@ -474,6 +476,20 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     }
     expect(desktop.wakeLockCount()).toBe(0);
     release2();
+    expect(desktop.wakeLockCount()).toBe(0);
+  });
+
+  it('keeps NativePowerService and NativeDisplayService synchronized with NativeDesktopService facade', () => {
+    const desktop = TestBed.inject(NativeDesktopService);
+    const power = TestBed.inject(NativePowerService);
+    const display = TestBed.inject(NativeDisplayService);
+
+    expect(display.listMonitors()).toEqual(desktop.listMonitors());
+    const rel = power.acquireWakeLock('display', 'Direct service lock');
+    expect(power.wakeLockCount()).toBe(1);
+    expect(desktop.wakeLockCount()).toBe(1);
+    rel();
+    expect(power.wakeLockCount()).toBe(0);
     expect(desktop.wakeLockCount()).toBe(0);
   });
 });

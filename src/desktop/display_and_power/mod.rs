@@ -1,24 +1,16 @@
-#![allow(unsafe_code)]
+#[cfg(all(not(test), target_os = "linux"))]
+mod os_linux;
+#[cfg(all(not(test), target_os = "macos"))]
+mod os_macos;
+#[cfg(all(not(test), target_os = "windows"))]
+mod os_windows;
 
 use super::WindowGeometry;
 use super::http_codec::escape_json;
-#[cfg(all(not(test), any(target_os = "linux", target_os = "windows")))]
-use crate::ffi_dl::DynLib;
 use std::collections::HashMap;
-#[cfg(all(
-    not(test),
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
-))]
-use std::env;
-#[cfg(all(not(test), target_os = "linux"))]
-use std::ffi::{CStr, c_char};
-#[cfg(all(not(test), any(target_os = "linux", target_os = "windows")))]
-use std::ffi::{c_int, c_void};
 use std::fmt::Write as _;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Child;
-#[cfg(all(not(test), any(target_os = "linux", target_os = "macos")))]
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Physical display geometry, work area, and scale factor reported by the OS.
@@ -91,172 +83,19 @@ pub fn encode_monitors_json(monitors: &[MonitorInfo]) -> String {
     out
 }
 
-#[cfg(all(not(test), target_os = "linux"))]
-fn probe_linux_monitors() -> Vec<MonitorInfo> {
-    #[repr(C)]
-    #[derive(Default)]
-    struct GdkRectangle {
-        x: c_int,
-        y: c_int,
-        width: c_int,
-        height: c_int,
-    }
-
-    type DisplayDefaultFn = unsafe extern "C" fn() -> *mut c_void;
-    type DisplayMonitorsFn = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
-    type ListNItemsFn = unsafe extern "C" fn(*mut c_void) -> u32;
-    type ListGetItemFn = unsafe extern "C" fn(*mut c_void, u32) -> *mut c_void;
-    type MonitorGeomFn = unsafe extern "C" fn(*mut c_void, *mut GdkRectangle);
-    type MonitorScaleFn = unsafe extern "C" fn(*mut c_void) -> c_int;
-    type MonitorConnectorFn = unsafe extern "C" fn(*mut c_void) -> *const c_char;
-    type ObjectUnrefFn = unsafe extern "C" fn(*mut c_void);
-
-    if env::var_os("WAYLAND_DISPLAY").is_none() && env::var_os("DISPLAY").is_none() {
-        return Vec::new();
-    }
-    unsafe {
-        let Some(gtk) = DynLib::open(c"libgtk-4.so.1") else {
-            return Vec::new();
-        };
-        let Some(gio) = DynLib::open(c"libgio-2.0.so.0") else {
-            return Vec::new();
-        };
-        let (
-            Some(get_default),
-            Some(get_monitors),
-            Some(n_items),
-            Some(get_item),
-            Some(get_geom),
-            Some(get_scale),
-            Some(get_conn),
-            Some(unref),
-        ) = (
-            gtk.sym::<DisplayDefaultFn>(c"gdk_display_get_default"),
-            gtk.sym::<DisplayMonitorsFn>(c"gdk_display_get_monitors"),
-            gio.sym::<ListNItemsFn>(c"g_list_model_get_n_items"),
-            gio.sym::<ListGetItemFn>(c"g_list_model_get_item"),
-            gtk.sym::<MonitorGeomFn>(c"gdk_monitor_get_geometry"),
-            gtk.sym::<MonitorScaleFn>(c"gdk_monitor_get_scale_factor"),
-            gtk.sym::<MonitorConnectorFn>(c"gdk_monitor_get_connector"),
-            gio.sym::<ObjectUnrefFn>(c"g_object_unref"),
-        )
-        else {
-            return Vec::new();
-        };
-
-        let display = get_default();
-        if display.is_null() {
-            return Vec::new();
-        }
-        let list = get_monitors(display);
-        if list.is_null() {
-            return Vec::new();
-        }
-        let count = n_items(list);
-        let mut out = Vec::with_capacity(count as usize);
-        for idx in 0..count {
-            let mon = get_item(list, idx);
-            if mon.is_null() {
-                continue;
-            }
-            let mut rect = GdkRectangle::default();
-            get_geom(mon, &raw mut rect);
-            let scale = f64::from(get_scale(mon).max(1));
-            let conn_ptr = get_conn(mon);
-            let name = if conn_ptr.is_null() {
-                format!("Monitor {}", idx + 1)
-            } else {
-                CStr::from_ptr(conn_ptr).to_string_lossy().into_owned()
-            };
-            unref(mon);
-            let w = u32::try_from(rect.width.max(320)).unwrap_or(1920);
-            let h = u32::try_from(rect.height.max(240)).unwrap_or(1080);
-            out.push(MonitorInfo {
-                id: format!("monitor-{idx}"),
-                name,
-                x: rect.x,
-                y: rect.y,
-                width: w,
-                height: h,
-                work_x: rect.x,
-                work_y: rect.y,
-                work_width: w,
-                work_height: h,
-                scale_factor: scale,
-                primary: idx == 0,
-            });
-        }
-        out
-    }
-}
-
-#[cfg(all(not(test), target_os = "windows"))]
-fn probe_windows_monitors() -> Vec<MonitorInfo> {
-    #[repr(C)]
-    #[derive(Default)]
-    struct Rect {
-        left: i32,
-        top: i32,
-        right: i32,
-        bottom: i32,
-    }
-    type GetSystemMetricsFn = unsafe extern "C" fn(c_int) -> c_int;
-    type SystemParametersInfoWFn = unsafe extern "C" fn(u32, u32, *mut c_void, u32) -> c_int;
-
-    unsafe {
-        let Some(user32) = DynLib::open(c"user32.dll") else {
-            return Vec::new();
-        };
-        let (Some(get_metrics), Some(sys_params)) = (
-            user32.sym::<GetSystemMetricsFn>(c"GetSystemMetrics"),
-            user32.sym::<SystemParametersInfoWFn>(c"SystemParametersInfoW"),
-        ) else {
-            return Vec::new();
-        };
-        let sw = u32::try_from(get_metrics(0).max(320)).unwrap_or(1920);
-        let sh = u32::try_from(get_metrics(1).max(240)).unwrap_or(1080);
-        let mut rect = Rect::default();
-        let ok = sys_params(0x0030, 0, (&raw mut rect).cast(), 0) != 0;
-        let (wx, wy, ww, wh) = if ok && rect.right > rect.left && rect.bottom > rect.top {
-            (
-                rect.left,
-                rect.top,
-                u32::try_from(rect.right - rect.left).unwrap_or(sw),
-                u32::try_from(rect.bottom - rect.top).unwrap_or(sh),
-            )
-        } else {
-            (0, 0, sw, sh)
-        };
-        vec![MonitorInfo {
-            id: String::from("monitor-0"),
-            name: String::from("Primary Display"),
-            x: 0,
-            y: 0,
-            width: sw,
-            height: sh,
-            work_x: wx,
-            work_y: wy,
-            work_width: ww,
-            work_height: wh,
-            scale_factor: 1.0,
-            primary: true,
-        }]
-    }
-}
-
 /// Enumerates connected OS monitors (falling back to a synthetic primary display in headless/test mode).
 #[must_use]
 pub fn enumerate_monitors() -> Vec<MonitorInfo> {
     #[cfg(all(not(test), target_os = "linux"))]
     {
-        let found = probe_linux_monitors();
+        let found = os_linux::probe_monitors();
         if !found.is_empty() {
             return found;
         }
     }
     #[cfg(all(not(test), target_os = "windows"))]
     {
-        let found = probe_windows_monitors();
+        let found = os_windows::probe_monitors();
         if !found.is_empty() {
             return found;
         }
@@ -381,10 +220,23 @@ impl WakeLockManager {
 
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         let child = {
-            #[cfg(not(test))]
+            #[cfg(all(not(test), target_os = "linux"))]
             {
-                if env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
-                    spawn_os_inhibitor(app_id, kind, clean_reason)
+                if std::env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
+                    let what = match kind {
+                        WakeLockKind::Display => "idle:sleep",
+                        WakeLockKind::System => "sleep",
+                    };
+                    os_linux::spawn_inhibitor(app_id, what, clean_reason)
+                } else {
+                    None
+                }
+            }
+            #[cfg(all(not(test), target_os = "macos"))]
+            {
+                let _ = app_id;
+                if std::env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
+                    os_macos::spawn_inhibitor(kind == WakeLockKind::Display)
                 } else {
                     None
                 }
@@ -400,8 +252,8 @@ impl WakeLockManager {
         {
             let _ = app_id;
             #[cfg(not(test))]
-            if env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
-                set_windows_execution_state(true, kind == WakeLockKind::Display);
+            if std::env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
+                os_windows::set_execution_state(true, kind == WakeLockKind::Display);
             }
         }
 
@@ -434,8 +286,8 @@ impl WakeLockManager {
         {
             let _ = &mut lock;
             #[cfg(not(test))]
-            if self.locks.is_empty() && env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
-                set_windows_execution_state(false, false);
+            if self.locks.is_empty() && std::env::var_os("NG_DESKTOP_WAKELOCK_MEMORY").is_none() {
+                os_windows::set_execution_state(false, false);
             }
         }
         true
@@ -453,65 +305,6 @@ impl Drop for WakeLockManager {
         for id in ids {
             let _ = self.release(id);
         }
-    }
-}
-
-#[cfg(all(not(test), target_os = "linux"))]
-fn spawn_os_inhibitor(app_id: &str, kind: WakeLockKind, reason: &str) -> Option<Child> {
-    let what = match kind {
-        WakeLockKind::Display => "idle:sleep",
-        WakeLockKind::System => "sleep",
-    };
-    Command::new("systemd-inhibit")
-        .args([
-            &format!("--what={what}"),
-            &format!("--who={app_id}"),
-            &format!("--why={reason}"),
-            "sleep",
-            "86400",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
-}
-
-#[cfg(all(not(test), target_os = "macos"))]
-fn spawn_os_inhibitor(_app_id: &str, kind: WakeLockKind, _reason: &str) -> Option<Child> {
-    let flag = match kind {
-        WakeLockKind::Display => "-d",
-        WakeLockKind::System => "-i",
-    };
-    Command::new("caffeinate")
-        .arg(flag)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
-}
-
-#[cfg(all(not(test), target_os = "windows"))]
-fn set_windows_execution_state(active: bool, keep_display: bool) {
-    type SetThreadExecutionStateFn = unsafe extern "C" fn(u32) -> u32;
-    const ES_CONTINUOUS: u32 = 0x8000_0000;
-    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
-    const ES_DISPLAY_REQUIRED: u32 = 0x0000_0002;
-    unsafe {
-        let Some(k32) = DynLib::open(c"kernel32.dll") else {
-            return;
-        };
-        let Some(set_state) = k32.sym::<SetThreadExecutionStateFn>(c"SetThreadExecutionState")
-        else {
-            return;
-        };
-        let flags = if active {
-            ES_CONTINUOUS | ES_SYSTEM_REQUIRED | if keep_display { ES_DISPLAY_REQUIRED } else { 0 }
-        } else {
-            ES_CONTINUOUS
-        };
-        let _ = set_state(flags);
     }
 }
 

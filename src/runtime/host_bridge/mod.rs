@@ -1,3 +1,4 @@
+mod actions;
 mod desktop_ui;
 mod io_pool;
 mod net_and_data;
@@ -21,6 +22,7 @@ use crate::desktop::{
 };
 
 use super::server_worker::NativeServerWorker;
+use actions::{HostAction, HostCapability};
 use desktop_ui::DesktopUiState;
 use io_pool::IoWorkerPool;
 
@@ -131,50 +133,70 @@ impl HostBridge {
     /// Dispatches a JSON service invocation from JS and returns a JSON response string.
     #[must_use]
     pub fn handle_service_call(&self, req_json: &str) -> String {
-        let action = extract_json_string(req_json, "action").unwrap_or_default();
-        match action.as_str() {
-            "httpAsync" => self.handle_http_async(req_json),
-            "httpCancel" => self.handle_http_cancel(req_json),
-            "httpStreamStart" => self.handle_http_stream_start(req_json),
-            "httpStreamCancel" => self.handle_http_stream_cancel(req_json),
-            "httpSync" => self.handle_http_sync(req_json),
-            "httpBatchAsync" => self.handle_http_batch_async(req_json),
-            "downloadImageAsync" => self.handle_download_image_async(req_json),
-            "wsConnect" => self.handle_ws_connect(req_json),
-            "wsSend" => self.handle_ws_send(req_json),
-            "wsClose" => self.handle_ws_close(req_json),
-            "serverResolve" => self.handle_server_resolve(req_json),
-            "sqliteExecute" | "sqliteQuery" | "sqliteOpen" => self.handle_sqlite(&action, req_json),
-            "fsResolvePath" | "fsReadText" | "fsWriteText" | "fsWatchFile"
-            | "fsPollChangedFiles" => self.handle_filesystem(&action, req_json),
-            "computeFuzzyFilter" | "computeHash" => self.handle_compute(&action, req_json),
-            "systemEnv" => self.handle_system_env(req_json),
-            "logError" => self.handle_log_error(req_json),
-            "windowGetGeometry" => self.handle_window_get_geometry(),
-            "windowSetGeometry" => self.handle_window_set_geometry(req_json),
-            "menuGetItems" => self.handle_menu_get_items(),
-            "menuSetItems" => self.handle_menu_set_items(req_json),
-            "trayGetState" => self.handle_tray_get_state(),
-            "traySetState" => self.handle_tray_set_state(req_json),
-            "shortcutRegister" => self.handle_shortcut_register(req_json),
-            "shortcutUnregister" => self.handle_shortcut_unregister(req_json),
-            "shortcutList" => self.handle_shortcut_list(),
-            "dialogConfirm" => self.handle_dialog_confirm(req_json),
-            "dialogConfirmSetNext" => self.handle_dialog_confirm_set_next(req_json),
-            "clipboardGet" => self.handle_clipboard_get(),
-            "clipboardSet" => self.handle_clipboard_set(req_json),
-            "clipboardWatch" => self.handle_clipboard_watch(req_json),
-            "menuTriggerAction" => self.handle_menu_trigger_action(req_json),
-            "trayTriggerAction" => self.handle_tray_trigger_action(req_json),
-            "secretGet" => self.handle_secret_get(req_json),
-            "secretSet" => self.handle_secret_set(req_json),
-            "secretDelete" => self.handle_secret_delete(req_json),
-            "powerGetStatus" => self.handle_power_get_status(),
-            "monitorsList" => Self::handle_monitors_list(),
-            "wakeLockAcquire" => self.handle_wake_lock_acquire(req_json),
-            "wakeLockRelease" => self.handle_wake_lock_release(req_json),
-            "wakeLockStatus" => self.handle_wake_lock_status(),
-            _ => Self::err_json("Unsupported host service action"),
+        let action_raw = extract_json_string(req_json, "action").unwrap_or_default();
+        let Some(parsed) = HostAction::parse(&action_raw) else {
+            return Self::err_json("Unsupported host service action");
+        };
+        if let Some(cap) = parsed.required_capability() {
+            let allowed = match cap {
+                HostCapability::Sqlite => self.permissions.sqlite,
+                HostCapability::FilesystemXdg => self.permissions.filesystem_xdg,
+                HostCapability::Clipboard => self.permissions.clipboard,
+                HostCapability::SecureStorage => self.permissions.secure_storage,
+            };
+            if !self.has_permission(allowed) {
+                return Self::err_json(HostAction::denied_message(cap));
+            }
+        }
+        match parsed {
+            HostAction::HttpAsync => self.handle_http_async(req_json),
+            HostAction::HttpCancel => self.handle_http_cancel(req_json),
+            HostAction::HttpStreamStart => self.handle_http_stream_start(req_json),
+            HostAction::HttpStreamCancel => self.handle_http_stream_cancel(req_json),
+            HostAction::HttpSync => self.handle_http_sync(req_json),
+            HostAction::HttpBatchAsync => self.handle_http_batch_async(req_json),
+            HostAction::DownloadImageAsync => self.handle_download_image_async(req_json),
+            HostAction::WsConnect => self.handle_ws_connect(req_json),
+            HostAction::WsSend => self.handle_ws_send(req_json),
+            HostAction::WsClose => self.handle_ws_close(req_json),
+            HostAction::ServerResolve => self.handle_server_resolve(req_json),
+            HostAction::SqliteExecute | HostAction::SqliteQuery | HostAction::SqliteOpen => {
+                self.handle_sqlite(&action_raw, req_json)
+            }
+            HostAction::FsResolvePath
+            | HostAction::FsReadText
+            | HostAction::FsWriteText
+            | HostAction::FsWatchFile
+            | HostAction::FsPollChangedFiles => self.handle_filesystem(&action_raw, req_json),
+            HostAction::ComputeFuzzyFilter | HostAction::ComputeHash => {
+                self.handle_compute(&action_raw, req_json)
+            }
+            HostAction::SystemEnv => self.handle_system_env(req_json),
+            HostAction::LogError => self.handle_log_error(req_json),
+            HostAction::WindowGetGeometry => self.handle_window_get_geometry(),
+            HostAction::WindowSetGeometry => self.handle_window_set_geometry(req_json),
+            HostAction::MenuGetItems => self.handle_menu_get_items(),
+            HostAction::MenuSetItems => self.handle_menu_set_items(req_json),
+            HostAction::TrayGetState => self.handle_tray_get_state(),
+            HostAction::TraySetState => self.handle_tray_set_state(req_json),
+            HostAction::ShortcutRegister => self.handle_shortcut_register(req_json),
+            HostAction::ShortcutUnregister => self.handle_shortcut_unregister(req_json),
+            HostAction::ShortcutList => self.handle_shortcut_list(),
+            HostAction::DialogConfirm => self.handle_dialog_confirm(req_json),
+            HostAction::DialogConfirmSetNext => self.handle_dialog_confirm_set_next(req_json),
+            HostAction::ClipboardGet => self.handle_clipboard_get(),
+            HostAction::ClipboardSet => self.handle_clipboard_set(req_json),
+            HostAction::ClipboardWatch => self.handle_clipboard_watch(req_json),
+            HostAction::MenuTriggerAction => self.handle_menu_trigger_action(req_json),
+            HostAction::TrayTriggerAction => self.handle_tray_trigger_action(req_json),
+            HostAction::SecretGet => self.handle_secret_get(req_json),
+            HostAction::SecretSet => self.handle_secret_set(req_json),
+            HostAction::SecretDelete => self.handle_secret_delete(req_json),
+            HostAction::PowerGetStatus => self.handle_power_get_status(),
+            HostAction::MonitorsList => Self::handle_monitors_list(),
+            HostAction::WakeLockAcquire => self.handle_wake_lock_acquire(req_json),
+            HostAction::WakeLockRelease => self.handle_wake_lock_release(req_json),
+            HostAction::WakeLockStatus => self.handle_wake_lock_status(),
         }
     }
 

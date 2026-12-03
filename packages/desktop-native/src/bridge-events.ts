@@ -1,4 +1,5 @@
 import { DestroyRef, inject } from '@angular/core';
+import { unwrapHostEventPayload } from '@ng-desktop/platform';
 
 const BARE_MODIFIER_KEYS = new Set([
   'control',
@@ -20,25 +21,12 @@ const BARE_MODIFIER_KEYS = new Set([
 
 /** Extracts a JSON object from a native bridge event payload or `{ value: string }` wrapper. */
 export function parseBridgePayloadObject(raw: unknown): Record<string, unknown> {
-  const tryParse = (candidate: unknown): Record<string, unknown> | null => {
-    if (typeof candidate !== 'string') return null;
-    const trimmed = candidate.trim();
-    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
+  const unwrapped = unwrapHostEventPayload<unknown>(raw);
+  if (unwrapped && typeof unwrapped === 'object' && !Array.isArray(unwrapped)) {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw !== unwrapped) {
+      return { ...(raw as Record<string, unknown>), ...(unwrapped as Record<string, unknown>) };
     }
-  };
-  const direct = tryParse(raw);
-  if (direct) return direct;
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const obj = raw as Record<string, unknown>;
-    const nested = tryParse(obj['value']);
-    return nested ? { ...obj, ...nested } : obj;
+    return unwrapped as Record<string, unknown>;
   }
   return {};
 }
