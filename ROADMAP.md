@@ -4,11 +4,11 @@ This document defines the deep technical analysis and phased engineering roadmap
 
 ---
 
-## 📍 Current Status Snapshot (`v0.7.1` -> `v0.8.0-dev`)
+## 📍 Current Status Snapshot (`v0.9.0`)
 
-**At a glance:** Latest release **`v0.7.1`** (`DX, Signal Directives & Schemas`), next **`v0.8.0`** (`Desktop Workbench, Multi-Project E2E & Rust Modularization`) | **`29` native widget primitives + `<ng-anchor>`** | **`2` showcase apps (`ng-linux-counter` Pokédex + `ng-desktop-workbench`)** | **`7` `@ng-desktop/*` npm packages + `5` prebuilt `@ng-desktop/engine-*` binaries** | **`167` Rust tests across `12` suites (`>= 75%` CI gate) + `3` Vitest suites**
+**At a glance:** Latest release **`v0.9.0`** (`Phase 20 WakeLock & Multi-Monitor, Performance Patterns, Repo Reorganization & CI Hardening`) | **`29` native widget primitives + `<ng-anchor>`** | **`2` showcase apps (`ng-linux-counter` Pokédex + `ng-desktop-workbench`)** | **`7` `@ng-desktop/*` npm packages + `5` prebuilt `@ng-desktop/engine-*` binaries** | **`149` Rust unit + `207` Rust integration tests across `12` suites (`>= 75%` CI gate) + `3` Vitest suites**
 
-### Platform Maturity Matrix (`v0.7.0`)
+### Platform Maturity Matrix (`v0.9.0`)
 
 | Area                   | Linux (`GTK4 / Libadwaita`)                                                                                                 | Windows (`Win32 / WinUI`)                                                                                                                               | macOS (`AppKit`)                                                                                                              |
 | :--------------------- | :-------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------- |
@@ -325,13 +325,13 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain & Resource-Efficient Runtime (Completed ✅)
+### Phase 20 (`v0.9.0`): Fine-Grained Security, OS Keychain, Performance Patterns & Resource-Efficient Runtime (Released ✅)
 
 - [x] **Scoped Capability Permissions (`PR #75`):** Upgraded binary permissions into host/port allowlists (`networkAllowHosts`) for HTTP/WebSockets and directory scopes (`fsAllowPaths`) for filesystem I/O.
 - [x] **OS Keychain & Encrypted Storage (`PR #76` — `NativeSecureStorageService`):** Bound `libsecret` (`secret-tool` / KWallet) on Linux, `Keychain` (`security`) on macOS, and Windows Credential Manager / DPAPI with in-memory test/headless isolation.
-- [x] **Event-Driven 0%-CPU Idle Loop (`PR #75`):** Replaced the fixed polling loop with an adaptive idle event loop (`50ms`–`150ms` sleep when idle, `2ms`–`4ms` active burst).
-- [x] **Streaming Network, WebSockets & Cancellation (`PR #77`):** Added cooperative `AbortSignal` cancellation (`IoWorkerPool`), chunked HTTP/SSE/file streaming (`http_stream.rs`, `streamHttp()`), and native RFC 6455 WebSockets (`websocket.rs`, `NativeWebSocketService`, `globalThis.WebSocket`).
-- [x] **Power, Battery & Multi-Monitor Awareness (`PR #76` + Wake-Lock & Display Recovery):** Live OS `power-changed` push events & `powerGetStatus`, cross-OS `WakeLockManager` (`acquireWakeLock`), multi-monitor work-area/DPI enumeration (`listMonitors`), and automatic off-screen `window-state.json` recovery (`clamp_window_geometry_to_monitors`).
+- [x] **Event-Driven 0%-CPU Idle Loop (`PR #75` + `CondvarWaker`):** Replaced the fixed polling loop with an adaptive idle event loop + `CondvarWaker` immediate wakeup on async I/O/host events and dev-only HMR `stat()`.
+- [x] **Streaming Network, WebSockets & Cancellation (`PR #77` + Bulkhead `IoWorkerPool::submit_stream`):** Added cooperative `AbortSignal` cancellation, isolated SSE/HTTP streams (`MAX_CONCURRENT_STREAMS = 32`), chunked streaming (`http_stream.rs`), and native RFC 6455 WebSockets (`websocket.rs`, `NativeWebSocketService`).
+- [x] **Power, Battery, Multi-Monitor, Performance Patterns & CI Hardening (`PR #78`, `v0.9.0`):** Live `power-changed` push events, cross-OS `WakeLockManager` (`acquireWakeLock`), multi-monitor enumeration (`listMonitors`), off-screen `window-state.json` clamping, `CommandCodec` (`BinaryOpCodec`), GTK4 `fnv1a_64` CSS Flyweight guard, JS `nextTimerDueAt` + single-listener fast-path, TS `parseRuntimeStyles` Flyweight cache, Level-1 `platforms/` & `desktop/` reorganization, Rust `1.88` MSRV + `msrv-and-audit`, and `@ng-desktop/router` + CLI + codec tests.
 
 ---
 

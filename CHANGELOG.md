@@ -5,6 +5,15 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
+### Fine-Grained Security, Streaming, Performance Patterns, Repo Reorganization & CI Hardening (`v0.9.0`)
+
+- **Phase 20 OS capabilities & wake-lock/multi-monitor parity (`PR #75`, `PR #76`, `PR #77`, `PR #78`):** add scoped `networkAllowHosts` / `fsAllowPaths` capability rules, OS keychain storage (`NativeSecureStorageService`), adaptive idle event loop, cooperative `AbortSignal` HTTP/SSE streaming & RFC 6455 WebSockets (`NativeWebSocketService`), live `power-changed` push events, cross-OS `WakeLockManager` (`acquireWakeLock`), multi-monitor enumeration (`listMonitors`), and off-screen `window-state.json` recovery (`clamp_window_geometry_to_monitors`).
+- **Six performance & architecture patterns (`PR #78`):** isolate long-lived streams with Bulkhead `IoWorkerPool::submit_stream` (`MAX_CONCURRENT_STREAMS = 32`), add `CondvarWaker` (`EventLoopWaker`) + dev-only HMR `stat()`, introduce `CommandCodec` (`TextNgbCodec` / `BinaryOpCodec`), guard GTK4 CSS reloads with `fnv1a_64` Flyweight hashing, add `nextTimerDueAt` + single-listener fast-path dispatch in `ng_native_bootstrap.js`, and memoize `parseRuntimeStyles` with a bounded 512-entry Flyweight cache in `@ng-desktop/platform`.
+- **Level-1 repository reorganization (`PR #78`):** organize `src/platforms/` into `core/`, `linux/`, `macos/`, `windows/` and `src/desktop/` into `net/`, `storage/`, `os/` with backwards-compatible re-exports; relocate `examples/counter-app` `tsconfig.{app,spec}.json`, add `rootDir: "."` + `pnpm run typecheck`, rename workspace to `ng-desktop-workspace`, and remove unused `prettier`.
+- **CI/CD hardening & expanded test suites (`PR #78`):** bump Rust MSRV to `1.88` (Edition 2024 let-chains), deduplicate `cargo llvm-cov` and `docker-e2e.yml` (`ubuntu-gtk4` skipped on PRs), add `msrv-and-audit` (`cargo audit` + `pnpm audit --prod`), add pre-release tests/`test:pack`/binary `--version` smoke gates in `release.yml`, eliminate silent `jsc_runtime` skips via `preferred_runtime` (`jsc` -> `quickjs` fallback) + strict `NG_E2E_REQUIRE_FULL=1`, and add unit tests for `@ng-desktop/router`, `ng-desktop` CLI, `http_codec.rs`, and `BinaryOpCodec`.
+
 ## [0.8.0] - 2026-12-01
 
 ### Desktop Workbench, Unified OS Push Events & Full-Stack Modularization (`v0.8.0`)
