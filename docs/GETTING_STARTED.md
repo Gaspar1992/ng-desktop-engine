@@ -114,7 +114,7 @@ bootstrapNativeApplication(AppComponent, appConfig).appRefPromise?.catch((err) =
 
 ## 4. Write Native Templates Without `CUSTOM_ELEMENTS_SCHEMA`
 
-Import `NATIVE_UI_DIRECTIVES` from `@ng-desktop/platform` into standalone components. This provides full Angular template type checking for both native tags (`<ng-window>`, `<ng-box>`, `<ng-button>`, etc.) and standard HTML elements (`<div>`, `<span>`, `<p>`, `<button>`, `<input>`, `<img>`, `<table>`, `<dialog>`, `<menu>` via `HTML_TO_NATIVE_TAG`), with **no `CUSTOM_ELEMENTS_SCHEMA` required**.
+Import only the granular `Ng*` directives your component uses (for example `NgBox`, `NgButton`, `NgLabel`) — or `NATIVE_UI_DIRECTIVES` as a convenience bundle — from `@ng-desktop/platform` into standalone components. Each granular directive composes common layout/accessibility inputs (`width`, `height`, `hexpand`, `disabled`, `tooltip`, etc.) via `hostDirectives`, provides full Angular template type checking with **no `CUSTOM_ELEMENTS_SCHEMA` required**, and enables optimal tree-shaking. Standard HTML elements (`<div>`, `<span>`, `<p>`, `<button>`, `<input>`, `<img>`, `<table>`, `<dialog>`, `<menu>`) also map automatically via `HTML_TO_NATIVE_TAG`.
 
 You can also style containers using standard CSS Flexbox/Grid properties (`display: flex`, `display: grid`, `flex-direction`, `flex-wrap`, `gap`, `min-width`, `min-height`, `border-radius`, `padding`), which `@ng-desktop/builders` and `@ng-desktop/platform` project directly onto native `GtkFlowBox`, `GtkBox`, and `GtkGrid` layouts.
 

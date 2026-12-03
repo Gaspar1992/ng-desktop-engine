@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
-import { NATIVE_UI_DIRECTIVES } from '@ng-desktop/platform';
+import { NgBox, NgLabel, NgLevelBar } from '@ng-desktop/platform';
 
 @Component({
   selector: 'app-stat-meter',
-  imports: [NATIVE_UI_DIRECTIVES],
+  imports: [NgBox, NgLabel, NgLevelBar],
   templateUrl: './stat-meter.html',
   styleUrl: './stat-meter.css',
 })

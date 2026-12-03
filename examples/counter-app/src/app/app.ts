@@ -13,13 +13,36 @@ import {
 import { form, max, min } from '@angular/forms/signals';
 import { NativeDesktopService } from '@ng-desktop/desktop';
 import { NATIVE_SIGNAL_FORM_DIRECTIVES } from '@ng-desktop/forms';
-import { NATIVE_UI_DIRECTIVES, NativeElementNode } from '@ng-desktop/platform';
+import {
+  NativeElementNode,
+  NgBox,
+  NgButton,
+  NgHeaderBar,
+  NgLabel,
+  NgSearchEntry,
+  NgSpinButton,
+  NgSpinner,
+  NgSwitch,
+  NgWindow,
+} from '@ng-desktop/platform';
 import { Router, RouterOutlet } from '@ng-desktop/router';
 import { PokedexService } from './core/services/pokedex.service';
 
 @Component({
   selector: 'app-root',
-  imports: [NATIVE_SIGNAL_FORM_DIRECTIVES, NATIVE_UI_DIRECTIVES, RouterOutlet],
+  imports: [
+    NATIVE_SIGNAL_FORM_DIRECTIVES,
+    NgWindow,
+    NgHeaderBar,
+    NgBox,
+    NgSearchEntry,
+    NgSpinButton,
+    NgSwitch,
+    NgButton,
+    NgSpinner,
+    NgLabel,
+    RouterOutlet,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.css',
   encapsulation: ViewEncapsulation.None,

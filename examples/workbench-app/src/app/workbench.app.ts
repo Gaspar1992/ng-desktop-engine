@@ -1,6 +1,24 @@
 import { Component, computed, DestroyRef, inject, viewChild } from '@angular/core';
 import { NativeDesktopService, NativeDropTargetDirective } from '@ng-desktop/desktop';
-import { NATIVE_UI_DIRECTIVES, NativeVirtualListComponent } from '@ng-desktop/platform';
+import {
+  NativeVirtualListComponent,
+  NgBox,
+  NgButton,
+  NgCheckbox,
+  NgDialog,
+  NgHeaderBar,
+  NgLabel,
+  NgPaned,
+  NgPasswordEntry,
+  NgPopover,
+  NgProgressBar,
+  NgScroll,
+  NgSelect,
+  NgSlider,
+  NgStack,
+  NgTextView,
+  NgWindow,
+} from '@ng-desktop/platform';
 import {
   BACKDROP_OPTIONS,
   type LogEntry,
@@ -11,7 +29,26 @@ import { WorkbenchService } from './workbench.service';
 
 @Component({
   selector: 'app-workbench',
-  imports: [NATIVE_UI_DIRECTIVES, NativeVirtualListComponent, NativeDropTargetDirective],
+  imports: [
+    NgWindow,
+    NgHeaderBar,
+    NgPaned,
+    NgLabel,
+    NgButton,
+    NgPopover,
+    NgBox,
+    NgStack,
+    NgScroll,
+    NgTextView,
+    NgSlider,
+    NgSelect,
+    NgCheckbox,
+    NgPasswordEntry,
+    NgProgressBar,
+    NgDialog,
+    NativeVirtualListComponent,
+    NativeDropTargetDirective,
+  ],
   templateUrl: './workbench.app.html',
 })
 export class WorkbenchApp {

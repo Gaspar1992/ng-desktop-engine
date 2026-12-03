@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
-import { NATIVE_UI_DIRECTIVES } from '@ng-desktop/platform';
+import { NgLabel } from '@ng-desktop/platform';
 
 @Component({
   selector: 'app-type-badge',
-  imports: [NATIVE_UI_DIRECTIVES],
+  imports: [NgLabel],
   templateUrl: './type-badge.html',
   styleUrl: './type-badge.css',
 })

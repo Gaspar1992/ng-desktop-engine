@@ -1,7 +1,16 @@
 import { Component, computed, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { NATIVE_SIGNAL_FORM_DIRECTIVES } from '@ng-desktop/forms';
-import { NATIVE_UI_DIRECTIVES } from '@ng-desktop/platform';
+import {
+  NgBox,
+  NgButton,
+  NgExpander,
+  NgGrid,
+  NgLabel,
+  NgPaned,
+  NgScroll,
+  NgTextView,
+} from '@ng-desktop/platform';
 import type { PokemonDetailRecord } from '../../../server/pokedex-store';
 import { PokemonCard } from '../../shared/ui/pokemon-card/pokemon-card';
 import { StatMeter } from '../../shared/ui/stat-meter/stat-meter';
@@ -9,7 +18,20 @@ import { TypeBadge } from '../../shared/ui/type-badge/type-badge';
 
 @Component({
   selector: 'app-pokemon-detail-view',
-  imports: [NATIVE_SIGNAL_FORM_DIRECTIVES, NATIVE_UI_DIRECTIVES, PokemonCard, TypeBadge, StatMeter],
+  imports: [
+    NATIVE_SIGNAL_FORM_DIRECTIVES,
+    NgScroll,
+    NgBox,
+    NgButton,
+    NgPaned,
+    NgLabel,
+    NgGrid,
+    NgExpander,
+    NgTextView,
+    PokemonCard,
+    TypeBadge,
+    StatMeter,
+  ],
   templateUrl: './pokemon-detail-view.html',
   styleUrl: './pokemon-detail-view.css',
 })
