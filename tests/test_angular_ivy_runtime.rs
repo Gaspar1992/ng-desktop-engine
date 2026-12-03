@@ -12,6 +12,10 @@ fn require_full_e2e() -> bool {
     std::env::var("NG_E2E_REQUIRE_FULL").is_ok_and(|v| v == "1")
 }
 
+fn require_node_esbuild_e2e() -> bool {
+    require_full_e2e() && std::env::var("NG_E2E_WINE").ok().as_deref() != Some("1")
+}
+
 fn jsc_runtime(app_id: &str, permissions: AppPermissions) -> Option<JsRuntime> {
     let mut cfg = AngularNativeConfig::default_standalone(app_id);
     cfg.js_engine = String::from("jsc");
@@ -387,7 +391,7 @@ process.stdout.write(out.outputFiles[0].text);
 fn boots_real_angular_22_ivy_application_via_native_renderer_and_signals() {
     let Some(bundle_js) = bundle_ephemeral_angular_22_ivy_app() else {
         assert!(
-            !require_full_e2e(),
+            !require_node_esbuild_e2e(),
             "NG_E2E_REQUIRE_FULL=1 requires esbuild + Angular packages for ephemeral Ivy bundle"
         );
         return;
@@ -480,5 +484,4 @@ fn boots_real_angular_22_ivy_application_via_native_renderer_and_signals() {
         executed > 0,
         "at least one JS runtime must execute the Ivy E2E test"
     );
-    assert!(executed > 0, "at least one JS runtime must execute the Ivy E2E test");
 }

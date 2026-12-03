@@ -186,7 +186,7 @@ jobs:
           hdiutil verify "${DMG_FILE}"
 
   msrv-and-audit:
-    name: Rust MSRV (1.87) & Security Audits
+    name: Rust MSRV (1.88) & Security Audits
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -217,8 +217,8 @@ jobs:
             libsoup-3.0-0 \
             libsqlite3-0
 
-      - name: Setup Rust MSRV toolchain (1.87)
-        uses: dtolnay/rust-toolchain@1.87
+      - name: Setup Rust MSRV toolchain (1.88)
+        uses: dtolnay/rust-toolchain@1.88
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
