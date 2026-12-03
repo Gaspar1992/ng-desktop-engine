@@ -339,7 +339,8 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 - [x] **Physical OS System Tray & Native App Menu (`PR #81`):** Connected `traySetState` and `menuSetItems` to real OS widgets (`StatusNotifierItem` D-Bus / `NSStatusItem` & `NSMenu` / Win32 `Shell_NotifyIconW`) wired to `menu-action` / `tray-action`.
 - [x] **FFI Native Clipboard (Text, Images, Files) & Outgoing Drag-and-Drop (`PR #82`):** Replaced subprocess clipboard helpers with direct `GdkClipboard`, `NSPasteboard`, and Win32 clipboard APIs (`CF_UNICODETEXT` / `CF_HDROP`), and added `startDrag()` + `NativeDragSourceDirective` (`[ngNativeDragSource]`).
-- [x] **HTML-First Ergonomics (`<input type>` morphing, CSS container promotion & inline rich-text):** Dynamically upgrade `<input type="checkbox|range|password|search|number|switch">` and `<div>` (`display: grid` → `ng-grid`, `overflow: auto` → `ng-scroll`) in `NativeRenderer2` + `template-compiler.mjs`, and collapse inline `<strong>`/`<em>`/`<code>`/`<a>` inside `<p>`/`<span>` into Pango markup (`gtk_label_set_markup`).
+- [x] **HTML-First Ergonomics (`PR #83` — `HtmlTagResolver` Registry & `RichTextFormatter` Strategy):** Dynamically upgrade `<input type="checkbox|range|password|search|number|switch">` and `<div>` (`display: grid` → `ng-grid`, `overflow: auto` → `ng-scroll`) in `NativeRenderer2` + `template-compiler.mjs`, and collapse inline `<strong>`/`<em>`/`<code>`/`<a>` inside `<p>`/`<span>` into Pango markup (`gtk_label_set_markup`).
+- [x] **First-Party ESLint & Oxlint Native Rules (`PR #84`):** Shipped `@ng-desktop/builders/eslint` and `@ng-desktop/builders/oxlint` (`no-unsupported-html-tag`, `no-unsupported-html-attr`, `no-browser-only-globals`) backed by a shared capability contract so developers and AI agents get immediate IDE/CI diagnostics with exact `@ng-desktop/*` replacements.
 - [ ] **Single-Instance Lock, Deep Links & File Associations:** Prevent duplicate app processes, route `myapp://...` URLs and double-clicked OS files directly into `@ng-desktop/router`.
 - [ ] **Global OS Shortcuts, Rich Notifications & IME/Text Polish:** Support system-wide shortcuts (even unfocused), actionable notifications with reply/button callbacks, full IME composition, and native undo/redo stacks.
 
@@ -358,7 +359,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 - [ ] **Enterprise Data Grid (`@ng-desktop/grid`) & TanStack Table Adapter:** Provide a virtualized multi-column native data table (sorting, pinning, column resize, inline editing, keyboard nav) built on `FenwickOffsetTree` with a clean migration guide from **AG Grid** / **TanStack Table**.
 - [ ] **Familiar UI & Headless Accessibility (`@ng-desktop/ui` + Angular Aria):** Ship higher-level desktop presets (DataTable, CommandPalette, Tabs, Toast, SplitLayout) and bind `@angular/aria` / `cdk/a11y` focus-trap/listbox patterns to native primitives.
 - [ ] **3D & Visualization Bridge (`angular-three` / `Three.js` / ECharts):** Provide a WebGL2/WebGPU surface adapter targeting `<ng-canvas>` so web Angular 3D/chart libraries render natively without a WebView.
-- [ ] **Web-to-Native Migration Linter & Schematic:** Detect unsupported browser-only APIs (`window.localStorage`, raw `document.*`, unmapped third-party DOM libs) during `ng build` / `ng add` and suggest exact `@ng-desktop/*` replacements.
+- [ ] **Web-to-Native Migration Linter & Schematic:** Expand the first-party ESLint/Oxlint rules shipped in `PR #84` (`@ng-desktop/builders/eslint` & `@ng-desktop/builders/oxlint`) with automated `ng add` wiring, `ng build` diagnostic hints, and codemod schematics.
 
 ---
 

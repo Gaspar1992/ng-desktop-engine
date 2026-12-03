@@ -11,7 +11,7 @@ import { RouterLink } from '@angular/router';
         <h1>Getting Started with ng-desktop-engine</h1>
         <p>
           Create a native Linux, Windows, or macOS desktop app from any Angular 22+ workspace in
-          four small steps.
+          five small steps.
         </p>
       </header>
 
@@ -76,6 +76,26 @@ import { RouterLink } from '@angular/router';
           </button>
         </div>
         <pre><code>{{ cliCommands }}</code></pre>
+      </section>
+
+      <section class="card step-card">
+        <div class="card-head">
+          <h2>5. Enable Native ESLint &amp; Oxlint Rules</h2>
+          <button type="button" class="btn btn-ghost" (click)="copyBlock('lint', lintSnippet)">
+            {{ copiedKey() === 'lint' ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+        <p>
+          Standard HTML ergonomics (<code>&lt;input type="checkbox|range|switch"&gt;</code>,
+          <code>display: grid</code>, <code>overflow: auto</code>, and inline
+          <code>&lt;strong&gt;</code>/<code>&lt;em&gt;</code>/<code>&lt;code&gt;</code>) compile
+          automatically. Wire <code>&#64;ng-desktop/builders/eslint</code> and
+          <code>&#64;ng-desktop/builders/oxlint</code> to flag unsupported tags
+          (<code>&lt;svg&gt;</code>, <code>&lt;iframe&gt;</code>), attributes
+          (<code>[innerHTML]</code>, <code>&lt;input type="file"&gt;</code>), and browser globals
+          (<code>localStorage</code>, <code>document.*</code>) with exact native replacements.
+        </p>
+        <pre><code>{{ lintSnippet }}</code></pre>
         <div class="next-links">
           <a routerLink="/widgets" class="btn btn-primary">Browse 29 Primitives</a>
           <a routerLink="/architecture" class="btn">Read Architecture</a>
@@ -174,6 +194,26 @@ pnpm exec ng-desktop run
 
 # Package OS installers
 pnpm exec ng-desktop package --installer=deb   # or appimage | flatpak | msix | dmg`;
+
+  readonly lintSnippet = `// eslint.config.js (ESLint Flat Config)
+import { createNativeEslintConfig } from '@ng-desktop/builders/eslint';
+
+export default [
+  ...createNativeEslintConfig({
+    tsFiles: ['src/**/*.ts'],
+    htmlFiles: ['src/**/*.html'],
+  }),
+];
+
+// .oxlintrc.json (Oxlint jsPlugins)
+{
+  "jsPlugins": [{ "name": "ng-desktop", "specifier": "@ng-desktop/builders/oxlint" }],
+  "rules": {
+    "ng-desktop/no-browser-only-globals": "error",
+    "ng-desktop/no-unsupported-html-tag": "error",
+    "ng-desktop/no-unsupported-html-attr": "error"
+  }
+}`;
 
   constructor() {
     this.destroyRef.onDestroy(() => {

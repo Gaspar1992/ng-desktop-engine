@@ -256,24 +256,24 @@ cargo run                # or: NG_NATIVE_BATCH=1 cargo run
 
 ## 🛠️ Quality & Verification Commands
 
-| Command                                             | Description                                                              |
-| :-------------------------------------------------- | :----------------------------------------------------------------------- |
-| `pnpm run dev`                                      | Watch Angular files & hot-reload native GTK4 window via Unix socket      |
-| `pnpm run build:packages`                           | Compile all 7 `@ng-desktop/*` packages into `dist/packages/*`            |
-| `pnpm run build:engine-packages -- --all-manifests` | Stage `@ng-desktop/engine-*` optional binary packages                    |
-| `pnpm run test:pack`                                | Pack `.tgz` archives and validate external out-of-monorepo consumption   |
-| `pnpm run check`                                    | Run full verification gate (OxFmt + OxLint + ESLint + Clippy + Test)     |
-| `pnpm run package:all`                              | Build bundle and stage Linux, Windows, and macOS distribution packages   |
-| `pnpm run format:all`                               | Format both TypeScript/Angular/Markdown (`oxfmt`) and Rust (`cargo fmt`) |
-| `pnpm run format:check`                             | Verify formatting with `oxfmt`                                           |
-| `pnpm run lint`                                     | Lint TypeScript & Angular templates via `oxlint` + `angular-eslint`      |
-| `pnpm run test --watch=false`                       | Run all 102 Vitest specs across 17 test files (`ng-linux-counter`)       |
-| `pnpm run docs:test`                                | Run Docs Portal & API pipeline Vitest specs (`ng-desktop-docs`)          |
-| `pnpm run docs:site`                                | Build Docs Portal + `/api-ts/` (285 symbols) + `/api-rust/` rustdoc      |
-| `pnpm run test:containers`                          | Run Xvfb + GTK4 + FFI test suite in Ubuntu 24.04 & Fedora 41 containers  |
-| `cargo fmt --all -- --check`                        | Verify Rust formatting                                                   |
-| `cargo clippy --all-targets -- -D warnings`         | Run strict Rust Clippy lints (pedantic + nursery, zero warnings)         |
-| `cargo test`                                        | Execute all 90 unit tests + 46 integration tests (8 suites) in Rust      |
+| Command                                             | Description                                                                                                                  |
+| :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run dev`                                      | Watch Angular files & hot-reload native GTK4 window via Unix socket                                                          |
+| `pnpm run build:packages`                           | Compile all 7 `@ng-desktop/*` packages into `dist/packages/*`                                                                |
+| `pnpm run build:engine-packages -- --all-manifests` | Stage `@ng-desktop/engine-*` optional binary packages                                                                        |
+| `pnpm run test:pack`                                | Pack `.tgz` archives and validate external out-of-monorepo consumption                                                       |
+| `pnpm run check`                                    | Run full verification gate (OxFmt + OxLint + ESLint + Clippy + Test)                                                         |
+| `pnpm run package:all`                              | Build bundle and stage Linux, Windows, and macOS distribution packages                                                       |
+| `pnpm run format:all`                               | Format both TypeScript/Angular/Markdown (`oxfmt`) and Rust (`cargo fmt`)                                                     |
+| `pnpm run format:check`                             | Verify formatting with `oxfmt`                                                                                               |
+| `pnpm run lint`                                     | Lint TypeScript, Angular templates & native rules via `oxlint` + `angular-eslint` (`@ng-desktop/builders/eslint` & `oxlint`) |
+| `pnpm run test --watch=false`                       | Run all 102 Vitest specs across 17 test files (`ng-linux-counter`)                                                           |
+| `pnpm run docs:test`                                | Run Docs Portal & API pipeline Vitest specs (`ng-desktop-docs`)                                                              |
+| `pnpm run docs:site`                                | Build Docs Portal + `/api-ts/` (285 symbols) + `/api-rust/` rustdoc                                                          |
+| `pnpm run test:containers`                          | Run Xvfb + GTK4 + FFI test suite in Ubuntu 24.04 & Fedora 41 containers                                                      |
+| `cargo fmt --all -- --check`                        | Verify Rust formatting                                                                                                       |
+| `cargo clippy --all-targets -- -D warnings`         | Run strict Rust Clippy lints (pedantic + nursery, zero warnings)                                                             |
+| `cargo test`                                        | Execute all 90 unit tests + 46 integration tests (8 suites) in Rust                                                          |
 
 ---
 
