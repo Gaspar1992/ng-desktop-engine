@@ -23,7 +23,7 @@
     {
       "name": "@ng-desktop/platform",
       "slug": "platform",
-      "symbolCount": 148,
+      "symbolCount": 151,
       "symbols": [
         {
           "name": "bootstrapNativeApplication",
@@ -206,6 +206,11 @@
           "signature": "class NativeElementNode"
         },
         {
+          "name": "NativeImeCompositionTracker",
+          "kind": "Class",
+          "signature": "class NativeImeCompositionTracker"
+        },
+        {
           "name": "NativeInputWidgetDirective",
           "kind": "Class",
           "signature": "class NativeInputWidgetDirective"
@@ -254,6 +259,11 @@
           "name": "NativeSystemErrorHandler",
           "kind": "Class",
           "signature": "class NativeSystemErrorHandler"
+        },
+        {
+          "name": "NativeTextUndoStack",
+          "kind": "Class",
+          "signature": "class NativeTextUndoStack"
         },
         {
           "name": "NativeTextWidgetDirective",
@@ -539,6 +549,11 @@
           "name": "NativeHttpStreamOptions",
           "kind": "Interface",
           "signature": "interface NativeHttpStreamOptions"
+        },
+        {
+          "name": "NativeImeCompositionState",
+          "kind": "Interface",
+          "signature": "interface NativeImeCompositionState"
         },
         {
           "name": "NativeKeyEventPayload",
@@ -1166,7 +1181,7 @@
     {
       "name": "@ng-desktop/desktop",
       "slug": "desktop",
-      "symbolCount": 34,
+      "symbolCount": 40,
       "symbols": [
         {
           "name": "provideNativeDesktop",
@@ -1249,6 +1264,11 @@
           "signature": "interface NativeFileDropPayload"
         },
         {
+          "name": "NativeGlobalShortcutEvent",
+          "kind": "Interface",
+          "signature": "interface NativeGlobalShortcutEvent"
+        },
+        {
           "name": "NativeLiveQueryRef",
           "kind": "Interface",
           "signature": "interface NativeLiveQueryRef"
@@ -1269,6 +1289,21 @@
           "signature": "interface NativeNetworkStatusEvent"
         },
         {
+          "name": "NativeNotificationAction",
+          "kind": "Interface",
+          "signature": "interface NativeNotificationAction"
+        },
+        {
+          "name": "NativeNotificationActionEvent",
+          "kind": "Interface",
+          "signature": "interface NativeNotificationActionEvent"
+        },
+        {
+          "name": "NativeNotificationClosedEvent",
+          "kind": "Interface",
+          "signature": "interface NativeNotificationClosedEvent"
+        },
+        {
           "name": "NativePowerStatus",
           "kind": "Interface",
           "signature": "interface NativePowerStatus"
@@ -1277,6 +1312,11 @@
           "name": "NativeResizeEvent",
           "kind": "Interface",
           "signature": "interface NativeResizeEvent"
+        },
+        {
+          "name": "NativeRichNotificationOptions",
+          "kind": "Interface",
+          "signature": "interface NativeRichNotificationOptions"
         },
         {
           "name": "NativeScoredItem",
@@ -1327,6 +1367,11 @@
           "name": "ConfirmDialogOptions",
           "kind": "Type",
           "signature": "type ConfirmDialogOptions = NativeConfirmDialogOptions"
+        },
+        {
+          "name": "NativeNotificationUrgency",
+          "kind": "Type",
+          "signature": "type NativeNotificationUrgency = NativeNotificationUrgency"
         },
         {
           "name": "NativeThemeMode",

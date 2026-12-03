@@ -41,11 +41,11 @@
 
 ## Packages
 
-- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 148 exported TypeScript symbols
+- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 151 exported TypeScript symbols
 - [@ng-desktop/forms](https://gaspar1992.github.io/ng-desktop-engine/api-ts/forms.html): 31 exported TypeScript symbols
 - [@ng-desktop/router](https://gaspar1992.github.io/ng-desktop-engine/api-ts/router.html): 18 exported TypeScript symbols
 - [@ng-desktop/http](https://gaspar1992.github.io/ng-desktop-engine/api-ts/http.html): 26 exported TypeScript symbols
-- [@ng-desktop/desktop](https://gaspar1992.github.io/ng-desktop-engine/api-ts/desktop.html): 34 exported TypeScript symbols
+- [@ng-desktop/desktop](https://gaspar1992.github.io/ng-desktop-engine/api-ts/desktop.html): 40 exported TypeScript symbols
 - [@ng-desktop/server](https://gaspar1992.github.io/ng-desktop-engine/api-ts/server.html): 30 exported TypeScript symbols
 - [@ng-desktop/builders](https://gaspar1992.github.io/ng-desktop-engine/api-ts/builders.html): 78 exported TypeScript symbols (subpaths: @ng-desktop/builders/eslint, @ng-desktop/builders/oxlint)
 
