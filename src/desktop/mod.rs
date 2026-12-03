@@ -15,8 +15,8 @@ pub use clipboard_and_dnd::{
 };
 pub use net::{http_codec, http_native, http_stream, url, websocket};
 pub use os::{
-    clipboard_and_dnd, compute_pool, display_and_power, fs_watcher, os_portals, single_instance,
-    system_env, tray_and_menu,
+    clipboard_and_dnd, compute_pool, display_and_power, fs_watcher, os_portals,
+    shortcuts_and_notifications, single_instance, system_env, tray_and_menu,
 };
 pub use storage::{secure_storage, sqlite_sys};
 pub use tray_and_menu::{
@@ -38,6 +38,12 @@ pub use os_portals::{
     read_os_clipboard, write_os_clipboard,
 };
 pub use secure_storage::NativeSecureStorage;
+pub use shortcuts_and_notifications::{
+    GlobalShortcutActivation, GlobalShortcutBinding, NativeGlobalShortcutController,
+    NativeNotificationController, NotificationActionButton, NotificationEvent, NotificationUrgency,
+    OsGlobalShortcutBackend, OsNotificationBackend, RichNotificationRequest,
+    parse_global_accelerator,
+};
 pub use single_instance::{
     LaunchActivation, SingleInstanceGuard, SingleInstanceOutcome, acquire_single_instance,
     classify_launch_args, parse_activation_json, serialize_activation_json,

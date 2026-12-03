@@ -335,14 +335,14 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 21 (`v0.9.x`): First-Class OS Desktop Integration & UX Parity (In Progress 🚧)
+### Phase 21 (`v0.9.x`): First-Class OS Desktop Integration & UX Parity (Completed ✅)
 
 - [x] **Physical OS System Tray & Native App Menu (`PR #81`):** Connected `traySetState` and `menuSetItems` to real OS widgets (`StatusNotifierItem` D-Bus / `NSStatusItem` & `NSMenu` / Win32 `Shell_NotifyIconW`) wired to `menu-action` / `tray-action`.
 - [x] **FFI Native Clipboard (Text, Images, Files) & Outgoing Drag-and-Drop (`PR #82`):** Replaced subprocess clipboard helpers with direct `GdkClipboard`, `NSPasteboard`, and Win32 clipboard APIs (`CF_UNICODETEXT` / `CF_HDROP`), and added `startDrag()` + `NativeDragSourceDirective` (`[ngNativeDragSource]`).
 - [x] **HTML-First Ergonomics (`PR #83` — `HtmlTagResolver` Registry & `RichTextFormatter` Strategy):** Dynamically upgrade `<input type="checkbox|range|password|search|number|switch">` and `<div>` (`display: grid` → `ng-grid`, `overflow: auto` → `ng-scroll`) in `NativeRenderer2` + `template-compiler.mjs`, and collapse inline `<strong>`/`<em>`/`<code>`/`<a>` inside `<p>`/`<span>` into Pango markup (`gtk_label_set_markup`).
 - [x] **First-Party ESLint & Oxlint Native Rules (`PR #84`):** Shipped `@ng-desktop/builders/eslint` and `@ng-desktop/builders/oxlint` (`no-unsupported-html-tag`, `no-unsupported-html-attr`, `no-browser-only-globals`) backed by a shared capability contract so developers and AI agents get immediate IDE/CI diagnostics with exact `@ng-desktop/*` replacements.
 - [x] **Single-Instance Lock, Deep Links & File Associations (`PR #87`):** Cross-OS single-instance IPC lock (`src/desktop/os/single_instance.rs`) forwarding secondary launches to the primary instance, `open-url`/`open-file`/`second-instance` events in `HostBridge` + `NativeDesktopService`, `provideNativeDeepLinkRouting` in `@ng-desktop/router`, and `urlSchemes`/`fileAssociations` manifest generation across `.desktop`, `Info.plist`, and `AppxManifest.xml`.
-- [ ] **Global OS Shortcuts, Rich Notifications & IME/Text Polish:** Support system-wide shortcuts (even unfocused), actionable notifications with reply/button callbacks, full IME composition, and native undo/redo stacks.
+- [x] **Global OS Shortcuts, Rich Notifications & IME/Text Polish (`PR #88`):** Added system-wide `NativeGlobalShortcutController` + `registerGlobalShortcut()` / `onGlobalShortcut()`, actionable `NativeNotificationController` with button/inline-reply callbacks (`sendRichNotification()`, `onNotificationAction()`, `onNotificationClosed()`), `compositionstart`/`compositionupdate`/`compositionend` + `NativeImeCompositionTracker`, and bounded `NativeTextUndoStack`.
 
 ---
 

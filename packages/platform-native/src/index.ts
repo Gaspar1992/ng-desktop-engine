@@ -144,6 +144,11 @@ export {
 } from './system-providers';
 export { NativeViewportScroller, provideNativeViewportScroller } from './viewport-scroller';
 export {
+  NativeImeCompositionTracker,
+  NativeTextUndoStack,
+  type NativeImeCompositionState,
+} from './text-editing';
+export {
   computeVariableVirtualSliceRange,
   computeVirtualGridSliceRange,
   computeVirtualSliceRange,

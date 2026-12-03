@@ -163,6 +163,12 @@ export function mapNativeEventNames(eventName: string): string[] {
       return ['keydown'];
     case 'keyup':
       return ['keyup'];
+    case 'compositionstart':
+      return ['compositionstart'];
+    case 'compositionupdate':
+      return ['compositionupdate'];
+    case 'compositionend':
+      return ['compositionend'];
     case 'input':
       return ['input'];
     case 'change':

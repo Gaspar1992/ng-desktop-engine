@@ -18,9 +18,10 @@ use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
 use crate::desktop::websocket::NativeWebSocketManager;
 use crate::desktop::{
-    DesktopServices, LaunchActivation, NativeClipboardDndController, NativeMenuTrayEvent,
-    NativeSecureStorage, NativeTrayMenuController, SingleInstanceGuard, TrayMenuDriverSnapshot,
-    detect_live_os_theme, read_os_clipboard, serialize_activation_json,
+    DesktopServices, LaunchActivation, NativeClipboardDndController,
+    NativeGlobalShortcutController, NativeMenuTrayEvent, NativeNotificationController,
+    NativeSecureStorage, NativeTrayMenuController, NotificationEvent, SingleInstanceGuard,
+    TrayMenuDriverSnapshot, detect_live_os_theme, read_os_clipboard, serialize_activation_json,
 };
 
 use super::server_worker::NativeServerWorker;
@@ -67,6 +68,8 @@ pub struct HostBridge {
     tray_menu: Mutex<NativeTrayMenuController>,
     clipboard_dnd: Mutex<NativeClipboardDndController>,
     single_instance: Mutex<Option<SingleInstanceGuard>>,
+    global_shortcuts: Mutex<NativeGlobalShortcutController>,
+    notifications: Mutex<NativeNotificationController>,
     next_stream_id: AtomicU64,
 }
 
@@ -106,6 +109,8 @@ impl HostBridge {
             tray_menu: Mutex::new(NativeTrayMenuController::new_auto(&app_id)),
             clipboard_dnd: Mutex::new(NativeClipboardDndController::new_auto()),
             single_instance: Mutex::new(None),
+            global_shortcuts: Mutex::new(NativeGlobalShortcutController::new_auto()),
+            notifications: Mutex::new(NativeNotificationController::new_auto(&app_id)),
             next_stream_id: AtomicU64::new(1),
             app_id,
         }
@@ -154,6 +159,7 @@ impl HostBridge {
                 HostCapability::FilesystemXdg => self.permissions.filesystem_xdg,
                 HostCapability::Clipboard => self.permissions.clipboard,
                 HostCapability::SecureStorage => self.permissions.secure_storage,
+                HostCapability::Notifications => self.permissions.notifications,
             };
             if !self.has_permission(allowed) {
                 return Self::err_json(HostAction::denied_message(cap));
@@ -213,6 +219,16 @@ impl HostBridge {
             HostAction::WakeLockAcquire => self.handle_wake_lock_acquire(req_json),
             HostAction::WakeLockRelease => self.handle_wake_lock_release(req_json),
             HostAction::WakeLockStatus => self.handle_wake_lock_status(),
+            HostAction::GlobalShortcutRegister => self.handle_global_shortcut_register(req_json),
+            HostAction::GlobalShortcutUnregister => {
+                self.handle_global_shortcut_unregister(req_json)
+            }
+            HostAction::GlobalShortcutList => self.handle_global_shortcut_list(),
+            HostAction::NotificationSend => self.handle_notification_send(req_json),
+            HostAction::NotificationDismiss => self.handle_notification_dismiss(req_json),
+            HostAction::NotificationTriggerAction => {
+                self.handle_notification_trigger_action(req_json)
+            }
         }
     }
 
@@ -324,11 +340,74 @@ impl HostBridge {
         count
     }
 
+    /// Drains global shortcut activations and actionable notification events into `__host__`.
+    pub fn poll_shortcuts_and_notifications(&self) -> usize {
+        let mut count = 0;
+        let shortcut_events = self
+            .global_shortcuts
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut ctrl| ctrl.poll_activations());
+        for ev in shortcut_events {
+            count += 1;
+            self.push_host_event(
+                "global-shortcut",
+                format!(
+                    r#"{{"accelerator":"{}","actionId":"{}"}}"#,
+                    escape_json(&ev.accelerator),
+                    escape_json(&ev.action_id),
+                ),
+            );
+        }
+
+        let notif_events = self
+            .notifications
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut ctrl| ctrl.poll_events());
+        for ev in notif_events {
+            count += 1;
+            match ev {
+                NotificationEvent::Action {
+                    notification_id,
+                    action_id,
+                    reply_text,
+                } => {
+                    let reply_json = reply_text.map_or_else(
+                        || String::from("null"),
+                        |text| format!(r#""{}""#, escape_json(&text)),
+                    );
+                    self.push_host_event(
+                        "notification-action",
+                        format!(
+                            r#"{{"notificationId":"{}","actionId":"{}","replyText":{reply_json}}}"#,
+                            escape_json(&notification_id),
+                            escape_json(&action_id),
+                        ),
+                    );
+                }
+                NotificationEvent::Closed {
+                    notification_id,
+                    reason,
+                } => {
+                    self.push_host_event(
+                        "notification-closed",
+                        format!(
+                            r#"{{"notificationId":"{}","reason":"{}"}}"#,
+                            escape_json(&notification_id),
+                            escape_json(&reason),
+                        ),
+                    );
+                }
+            }
+        }
+        count
+    }
+
     /// Drains queued host events, kernel filesystem changes, and throttled OS state deltas.
     #[must_use]
     pub fn drain_host_events(&self) -> Vec<HostEvent> {
         let _ = self.poll_tray_menu_events();
         let _ = self.poll_single_instance_events();
+        let _ = self.poll_shortcuts_and_notifications();
         let mut out = self
             .pending_host_events
             .lock()
@@ -1074,5 +1153,65 @@ mod tests {
                 .iter()
                 .any(|e| e.event_name == "open-file" && e.payload_json.contains("/tmp/deck.ngb"))
         );
+    }
+
+    #[test]
+    fn global_shortcuts_and_actionable_notifications_enforce_permissions_and_push_events() {
+        let denied_desktop =
+            DesktopServices::with_app_config("ng-notif-denied", AppPermissions::minimal());
+        let denied_bridge = HostBridge::new(&denied_desktop);
+        assert!(
+            denied_bridge
+                .handle_service_call(
+                    r#"{"action":"notificationSend","title":"Hi","body":"Denied"}"#,
+                )
+                .contains("Permission denied: notifications")
+        );
+
+        let desktop = DesktopServices::with_app_config(
+            "ng-notif-allowed",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+
+        let reg = bridge.handle_service_call(
+            r#"{"action":"globalShortcutRegister","accelerator":"CommandOrControl+Shift+K","actionId":"quick-capture"}"#,
+        );
+        assert!(reg.contains("quick-capture"), "{reg}");
+        bridge
+            .global_shortcuts
+            .lock()
+            .unwrap()
+            .inject_activation("CommandOrControl+Shift+K")
+            .unwrap();
+
+        let sent = bridge.handle_service_call(
+            r#"{"action":"notificationSend","title":"New Reply","body":"Ping","urgency":"critical","actions":[{"id":"open","label":"Open"}],"replyPlaceholder":"Reply..."}"#,
+        );
+        assert!(sent.contains("notif-1"), "{sent}");
+
+        let triggered = bridge.handle_service_call(
+            r#"{"action":"notificationTriggerAction","id":"notif-1","actionId":"reply","replyText":"On it!"}"#,
+        );
+        assert!(triggered.contains(r#""ok":true"#), "{triggered}");
+
+        let events = bridge.drain_host_events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e.event_name == "global-shortcut"
+                    && e.payload_json.contains("quick-capture"))
+        );
+        assert!(events.iter().any(|e| {
+            e.event_name == "notification-action" && e.payload_json.contains("On it!")
+        }));
+
+        let dismissed =
+            bridge.handle_service_call(r#"{"action":"notificationDismiss","id":"notif-1"}"#);
+        assert!(dismissed.contains(r#""dismissed":true"#), "{dismissed}");
+        let close_events = bridge.drain_host_events();
+        assert!(close_events.iter().any(|e| {
+            e.event_name == "notification-closed" && e.payload_json.contains("dismissed")
+        }));
     }
 }
