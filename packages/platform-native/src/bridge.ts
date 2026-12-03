@@ -49,6 +49,7 @@ export function ensureNgNativeBridge(): NgNativeBridge {
     const sqliteStore = new InMemorySqliteStore();
     const fsStore = new InMemoryFsStore();
     const secretsStore = new Map<string, string>();
+    const wakeLocks = new Set<number>();
     let windowGeometry: NativeWindowGeometry = {
       width: 1020,
       height: 720,
@@ -219,6 +220,35 @@ export function ensureNgNativeBridge(): NgNativeBridge {
       },
       getPowerStatus() {
         return { onBattery: false, batteryPercent: null, charging: false };
+      },
+      listMonitors() {
+        return [
+          {
+            id: 'primary',
+            name: 'Primary Display',
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            workX: 0,
+            workY: 0,
+            workWidth: 1920,
+            workHeight: 1080,
+            scaleFactor: 1,
+            primary: true,
+          },
+        ];
+      },
+      acquireWakeLock() {
+        const id = nextListenerId++;
+        wakeLocks.add(id);
+        return id;
+      },
+      releaseWakeLock(lockId) {
+        return wakeLocks.delete(lockId);
+      },
+      getWakeLockCount() {
+        return wakeLocks.size;
       },
       sendNotification(title, body, icon = resolveDefaultAppId()) {
         emit(`comment notify_${nextListenerId++} [${icon}] ${title}: ${body}`);

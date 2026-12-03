@@ -1,4 +1,5 @@
 use super::http_codec::escape_json;
+use super::url::ParsedUrl;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs::{self, File};
@@ -25,55 +26,12 @@ pub struct HttpStreamRequest {
     pub dest_path: Option<PathBuf>,
 }
 
-struct ParsedHttpUrl {
-    is_https: bool,
-    host_header: String,
-    connect_addr: String,
-    path_and_query: String,
-}
-
-fn parse_http_url(url: &str) -> Result<ParsedHttpUrl, String> {
-    let trimmed = url.trim();
-    let (is_https, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
-        (true, r)
-    } else if let Some(r) = trimmed.strip_prefix("http://") {
-        (false, r)
-    } else {
+fn parse_http_url(url: &str) -> Result<ParsedUrl, String> {
+    let parsed = ParsedUrl::parse(url)?;
+    if parsed.scheme != "http" && parsed.scheme != "https" {
         return Err(String::from("Only http:// and https:// URLs are supported"));
-    };
-
-    let (authority, path_and_query) = rest.find(['/', '?', '#']).map_or_else(
-        || (rest, String::from("/")),
-        |idx| {
-            let auth = &rest[..idx];
-            let tail = &rest[idx..];
-            let path = if tail.starts_with('/') {
-                tail.to_string()
-            } else {
-                format!("/{tail}")
-            };
-            (auth, path)
-        },
-    );
-
-    let host_port = authority.rsplit('@').next().unwrap_or(authority).trim();
-    if host_port.is_empty() {
-        return Err(String::from("Missing host in URL"));
     }
-
-    let default_port = if is_https { 443 } else { 80 };
-    let connect_addr = if host_port.contains(':') {
-        host_port.to_string()
-    } else {
-        format!("{host_port}:{default_port}")
-    };
-
-    Ok(ParsedHttpUrl {
-        is_https,
-        host_header: host_port.to_string(),
-        connect_addr,
-        path_and_query,
-    })
+    Ok(parsed)
 }
 
 fn is_timeout_error(err: &io::Error) -> bool {
@@ -500,7 +458,7 @@ fn read_plain_http_body<F: FnMut(String)>(
 fn send_plain_http_request(
     tcp: &mut TcpStream,
     req: &HttpStreamRequest,
-    parsed: &ParsedHttpUrl,
+    parsed: &ParsedUrl,
 ) -> Result<(), String> {
     let method = if req.method.trim().is_empty() {
         "GET"
@@ -537,7 +495,7 @@ fn send_plain_http_request(
 
 fn execute_plain_http_stream<F: FnMut(String)>(
     req: &HttpStreamRequest,
-    parsed: &ParsedHttpUrl,
+    parsed: &ParsedUrl,
     cancel_flag: &Arc<AtomicBool>,
     emit: &mut F,
 ) {
@@ -771,7 +729,7 @@ pub fn execute_http_stream<F: FnMut(String)>(
         }
     };
 
-    if parsed.is_https {
+    if parsed.is_https() {
         execute_https_curl_stream(req, cancel_flag, &mut emit);
     } else {
         execute_plain_http_stream(req, &parsed, cancel_flag, &mut emit);

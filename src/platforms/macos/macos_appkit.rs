@@ -1,18 +1,18 @@
 #![allow(unsafe_code)]
 
-use super::PlatformBackend;
 #[cfg(target_os = "macos")]
 use super::appkit_sys::{
     AppKitHandle, AppKitSys, NsPoint, NsRect, NsSize, can_activate_live_appkit,
 };
-use super::layout_solver::LayoutRect;
-#[cfg(target_os = "macos")]
-use super::layout_solver::compute_parent_relative_bounds;
-use super::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
-use super::scene_state::{NativeSceneNode, NativeSceneState};
 use crate::engine::{EventMask, NativeEvent, NodeId, RenderCommand};
 #[cfg(target_os = "macos")]
 use crate::ffi_dl::DynLib;
+use crate::platforms::PlatformBackend;
+use crate::platforms::layout_solver::LayoutRect;
+#[cfg(target_os = "macos")]
+use crate::platforms::layout_solver::compute_parent_relative_bounds;
+use crate::platforms::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
+use crate::platforms::scene_state::{NativeSceneNode, NativeSceneState};
 use std::collections::{HashMap, HashSet};
 #[cfg(target_os = "macos")]
 use std::ffi::{CString, c_char, c_void};
@@ -692,37 +692,39 @@ impl MacOsAppKitBackend {
     }
 
     fn map_appkit_tag(tag: &str) -> &'static str {
-        match super::WidgetTag::from_tag(tag) {
-            super::WidgetTag::Window => "NSWindow",
-            super::WidgetTag::Dialog => "NSPanel",
-            super::WidgetTag::HeaderBar => "NSToolbar",
-            super::WidgetTag::Scroll => "NSScrollView",
-            super::WidgetTag::Box => "NSStackView",
-            super::WidgetTag::Grid => "NSGridView",
-            super::WidgetTag::Separator => "NSBoxSeparator",
-            super::WidgetTag::Label => "NSTextField",
-            super::WidgetTag::Button => "NSButton",
-            super::WidgetTag::Entry => "NSTextFieldEditable",
-            super::WidgetTag::Switch => "NSSwitch",
-            super::WidgetTag::CheckButton => "NSButtonCheckbox",
-            super::WidgetTag::Slider => "NSSlider",
-            super::WidgetTag::DropDown => "NSPopUpButton",
-            super::WidgetTag::Image => "NSImageView",
-            super::WidgetTag::LevelBar => "NSLevelIndicator",
-            super::WidgetTag::Spinner | super::WidgetTag::ProgressBar => "NSProgressIndicator",
-            super::WidgetTag::FlowBox => "NSCollectionView",
-            super::WidgetTag::Paned => "NSSplitView",
-            super::WidgetTag::Stack => "NSTabView",
-            super::WidgetTag::Expander => "NSDisclosureButton",
-            super::WidgetTag::TextView => "NSTextView",
-            super::WidgetTag::PasswordEntry => "NSSecureTextField",
-            super::WidgetTag::SearchEntry => "NSSearchField",
-            super::WidgetTag::SpinButton => "NSStepper",
-            super::WidgetTag::Clamp => "NSBox",
-            super::WidgetTag::ListView => "NSTableView",
-            super::WidgetTag::Popover => "NSPopover",
-            super::WidgetTag::Anchor => "NSAnchorComment",
-            super::WidgetTag::Unknown => "NSView",
+        match crate::platforms::WidgetTag::from_tag(tag) {
+            crate::platforms::WidgetTag::Window => "NSWindow",
+            crate::platforms::WidgetTag::Dialog => "NSPanel",
+            crate::platforms::WidgetTag::HeaderBar => "NSToolbar",
+            crate::platforms::WidgetTag::Scroll => "NSScrollView",
+            crate::platforms::WidgetTag::Box => "NSStackView",
+            crate::platforms::WidgetTag::Grid => "NSGridView",
+            crate::platforms::WidgetTag::Separator => "NSBoxSeparator",
+            crate::platforms::WidgetTag::Label => "NSTextField",
+            crate::platforms::WidgetTag::Button => "NSButton",
+            crate::platforms::WidgetTag::Entry => "NSTextFieldEditable",
+            crate::platforms::WidgetTag::Switch => "NSSwitch",
+            crate::platforms::WidgetTag::CheckButton => "NSButtonCheckbox",
+            crate::platforms::WidgetTag::Slider => "NSSlider",
+            crate::platforms::WidgetTag::DropDown => "NSPopUpButton",
+            crate::platforms::WidgetTag::Image => "NSImageView",
+            crate::platforms::WidgetTag::LevelBar => "NSLevelIndicator",
+            crate::platforms::WidgetTag::Spinner | crate::platforms::WidgetTag::ProgressBar => {
+                "NSProgressIndicator"
+            }
+            crate::platforms::WidgetTag::FlowBox => "NSCollectionView",
+            crate::platforms::WidgetTag::Paned => "NSSplitView",
+            crate::platforms::WidgetTag::Stack => "NSTabView",
+            crate::platforms::WidgetTag::Expander => "NSDisclosureButton",
+            crate::platforms::WidgetTag::TextView => "NSTextView",
+            crate::platforms::WidgetTag::PasswordEntry => "NSSecureTextField",
+            crate::platforms::WidgetTag::SearchEntry => "NSSearchField",
+            crate::platforms::WidgetTag::SpinButton => "NSStepper",
+            crate::platforms::WidgetTag::Clamp => "NSBox",
+            crate::platforms::WidgetTag::ListView => "NSTableView",
+            crate::platforms::WidgetTag::Popover => "NSPopover",
+            crate::platforms::WidgetTag::Anchor => "NSAnchorComment",
+            crate::platforms::WidgetTag::Unknown => "NSView",
         }
     }
 }
@@ -763,7 +765,7 @@ impl PlatformBackend for MacOsAppKitBackend {
     }
 
     fn gpu_telemetry_summary(&self) -> String {
-        let pref = super::GpuRendererPreference::from_env();
+        let pref = crate::platforms::GpuRendererPreference::from_env();
         let accel = pref.prefers_hardware_acceleration();
         let compositor = if accel {
             "CoreAnimation/Metal"

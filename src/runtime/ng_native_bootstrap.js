@@ -13,6 +13,7 @@ globalThis.__NG_NATIVE__ = (() => {
   };
   let timers = new Map();
   let nextTimerId = 1;
+  let nextTimerDueAt = Number.POSITIVE_INFINITY;
   let rafQueue = new Map();
   let nextRafId = 1;
   const startTime = Date.now();
@@ -31,6 +32,8 @@ globalThis.__NG_NATIVE__ = (() => {
   let fsWatched = new Set();
   let fsChanged = new Set();
   let secretsStore = new Map();
+  let wakeLocks = new Set();
+  let nextWakeLockId = 1;
   let windowGeometry = { width: 1020, height: 720, x: null, y: null, maximized: false };
   let appMenuItems = [];
   let trayState = { visible: false, icon: '', tooltip: '', menuItems: [] };
@@ -107,23 +110,37 @@ globalThis.__NG_NATIVE__ = (() => {
   globalThis.setTimeout = (cb, ms = 0, ...args) => {
     const id = nextTimerId++;
     const delay = Math.max(0, Number(ms) || 0);
-    timers.set(id, { id, cb, args, dueAt: Date.now() + delay, interval: 0 });
+    const dueAt = Date.now() + delay;
+    timers.set(id, { id, cb, args, dueAt, interval: 0 });
+    if (dueAt < nextTimerDueAt) {
+      nextTimerDueAt = dueAt;
+    }
     return id;
   };
 
   globalThis.clearTimeout = (id) => {
     timers.delete(id);
+    if (timers.size === 0) {
+      nextTimerDueAt = Number.POSITIVE_INFINITY;
+    }
   };
 
   globalThis.setInterval = (cb, ms = 0, ...args) => {
     const id = nextTimerId++;
     const delay = Math.max(1, Number(ms) || 0);
-    timers.set(id, { id, cb, args, dueAt: Date.now() + delay, interval: delay });
+    const dueAt = Date.now() + delay;
+    timers.set(id, { id, cb, args, dueAt, interval: delay });
+    if (dueAt < nextTimerDueAt) {
+      nextTimerDueAt = dueAt;
+    }
     return id;
   };
 
   globalThis.clearInterval = (id) => {
     timers.delete(id);
+    if (timers.size === 0) {
+      nextTimerDueAt = Number.POSITIVE_INFINITY;
+    }
   };
 
   globalThis.requestAnimationFrame = (cb) => {
@@ -225,6 +242,13 @@ globalThis.__NG_NATIVE__ = (() => {
     __dispatchEvent(id, eventName, eventPayload = {}) {
       const callbacks = listenersByNode.get(id)?.get(eventName);
       if (!callbacks || callbacks.size === 0) return;
+      if (callbacks.size === 1) {
+        const single = callbacks.values().next().value;
+        if (typeof single === 'function') {
+          single(eventPayload);
+        }
+        return;
+      }
       for (const callback of Array.from(callbacks.values())) {
         callback(eventPayload);
       }
@@ -248,7 +272,7 @@ globalThis.__NG_NATIVE__ = (() => {
           }
         }
       }
-      if (timers.size > 0 || rafQueue.size > 0) {
+      if (rafQueue.size > 0 || (timers.size > 0 && nowMs >= nextTimerDueAt)) {
         bridge.__tickTimers(nowMs);
       }
       return bridge.__drainQueue();
@@ -281,6 +305,13 @@ globalThis.__NG_NATIVE__ = (() => {
       for (const entry of due) {
         entry.cb(...(entry.args || []));
       }
+      let nextDue = Number.POSITIVE_INFINITY;
+      for (const entry of timers.values()) {
+        if (entry.dueAt < nextDue) {
+          nextDue = entry.dueAt;
+        }
+      }
+      nextTimerDueAt = nextDue;
       if (rafQueue.size > 0) {
         const frames = Array.from(rafQueue.values());
         rafQueue.clear();
@@ -380,6 +411,57 @@ globalThis.__NG_NATIVE__ = (() => {
         }
       }
       return { onBattery: false, batteryPercent: null, charging: false };
+    },
+    listMonitors() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'monitorsList' });
+        if (res && res.ok && Array.isArray(res.monitors)) {
+          return res.monitors;
+        }
+      }
+      return [
+        {
+          id: 'primary',
+          name: 'Primary Display',
+          x: 0,
+          y: 0,
+          width: 1920,
+          height: 1080,
+          workX: 0,
+          workY: 0,
+          workWidth: 1920,
+          workHeight: 1080,
+          scaleFactor: 1,
+          primary: true,
+        },
+      ];
+    },
+    acquireWakeLock(kind = 'display', reason = 'Application activity') {
+      if (hasHostService()) {
+        const res = callHostService({
+          action: 'wakeLockAcquire',
+          kind: String(kind || 'display'),
+          reason: String(reason || 'Application activity'),
+        });
+        return res && res.ok ? Number(res.lockId || 0) : 0;
+      }
+      const id = nextWakeLockId++;
+      wakeLocks.add(id);
+      return id;
+    },
+    releaseWakeLock(lockId) {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'wakeLockRelease', lockId: Number(lockId) });
+        return Boolean(res && res.ok && res.released);
+      }
+      return wakeLocks.delete(Number(lockId));
+    },
+    getWakeLockCount() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'wakeLockStatus' });
+        return res && res.ok ? Number(res.activeCount || 0) : 0;
+      }
+      return wakeLocks.size;
     },
     sendNotification(title, body, icon = resolveAppId()) {
       emit(

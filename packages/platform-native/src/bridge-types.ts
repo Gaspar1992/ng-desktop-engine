@@ -126,6 +126,23 @@ export interface NativePowerStatus {
   charging: boolean;
 }
 
+export type NativeWakeLockKind = 'display' | 'system';
+
+export interface NativeMonitorInfo {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  workX: number;
+  workY: number;
+  workWidth: number;
+  workHeight: number;
+  scaleFactor: number;
+  primary: boolean;
+}
+
 /**
  * Host FFI bridge contract injected at `globalThis.__NG_NATIVE__` by the Rust `JsEngineBackend`
  * (`JscEngine` or `QuickJsEngine`).
@@ -166,6 +183,10 @@ export interface NgNativeBridge {
   secretSet?(key: string, value: string): boolean;
   secretDelete?(key: string): boolean;
   getPowerStatus?(): NativePowerStatus;
+  listMonitors?(): NativeMonitorInfo[];
+  acquireWakeLock?(kind?: NativeWakeLockKind, reason?: string): number;
+  releaseWakeLock?(lockId: number): boolean;
+  getWakeLockCount?(): number;
   sendNotification(title: string, body: string, icon?: string): void;
   openFileDialog(title?: string, defaultPath?: string): string;
   saveFileDialog(title?: string, suggestedName?: string): string;

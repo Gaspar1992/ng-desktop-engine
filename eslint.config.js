@@ -11,6 +11,7 @@ export default [
       '**/dist/**',
       '**/target/**',
       '**/out-tsc/**',
+      '**/coverage/**',
       '**/.angular/**',
       '**/node_modules/**',
     ],

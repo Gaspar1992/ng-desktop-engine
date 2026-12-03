@@ -2,6 +2,7 @@
 //! bytecode parser, reactive signal/attribute bindings, `HostBridge`, and `NativeServerWorker`.
 
 pub mod bootstrap_js;
+pub mod codec;
 pub mod host_bridge;
 mod js_bridge;
 pub mod js_engine;

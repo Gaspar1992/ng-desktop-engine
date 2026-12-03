@@ -10,17 +10,21 @@ export {
   type NativeHttpStreamEvent,
   type NativeHttpStreamOptions,
   type NativeMenuItem,
+  type NativeMonitorInfo,
   type NativeNetworkStatus,
   type NativePowerStatus,
   type NativeShortcutBinding,
   type NativeTrayState,
+  type NativeWakeLockKind,
   type NativeWindowGeometry,
   type NativeWsEvent,
   type NativeXdgDirKind,
   type NgNativeBridge,
 } from './bridge';
 export {
+  clearRuntimeStyleCache,
   formatParsedStyleExtensions,
+  getRuntimeStyleCacheSize,
   parseRuntimeStyles,
   type ParsedStyleRule,
 } from './css-style-parser';
@@ -66,6 +70,7 @@ export {
   type NativeEventListener,
 } from './native-element';
 export { HTML_TO_NATIVE_TAG, NativeRenderer2, resolveNativeTag } from './native-renderer';
+export { listenHostEvent, unwrapHostEventPayload } from './host-events';
 export { NativeRendererFactory2 } from './native-renderer-factory';
 export { NATIVE_WINDOW_NODE_ID, NativeTitleService, provideNativeTitle } from './native-title';
 export {

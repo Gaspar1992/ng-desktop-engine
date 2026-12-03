@@ -1,3 +1,6 @@
+use crate::desktop::display_and_power::{
+    WakeLockKind, clamp_window_geometry_to_monitors, encode_monitors_json, enumerate_monitors,
+};
 use crate::desktop::fs_watcher::XdgDirKind;
 use crate::desktop::http_codec::{
     escape_json, extract_json_bool, extract_json_i64, extract_json_object_array,
@@ -130,7 +133,9 @@ impl HostBridge {
             return Self::err_json("Desktop UI mutex poisoned");
         };
         if let Some(raw) = disk_json {
-            state.window_geometry = Self::apply_geometry_patch(&state.window_geometry, &raw);
+            let patched = Self::apply_geometry_patch(&state.window_geometry, &raw);
+            state.window_geometry =
+                clamp_window_geometry_to_monitors(&patched, &enumerate_monitors());
         }
         Self::encode_geometry_json(&state.window_geometry, true)
     }
@@ -443,5 +448,46 @@ impl HostBridge {
             r#"{{"ok":true,"onBattery":{},"batteryPercent":{pct},"charging":{}}}"#,
             ps.on_battery, ps.charging
         )
+    }
+
+    pub(super) fn handle_monitors_list() -> String {
+        let monitors = enumerate_monitors();
+        format!(
+            r#"{{"ok":true,"monitors":{}}}"#,
+            encode_monitors_json(&monitors)
+        )
+    }
+
+    pub(super) fn handle_wake_lock_acquire(&self, req_json: &str) -> String {
+        let kind_raw =
+            extract_json_string(req_json, "kind").unwrap_or_else(|| String::from("display"));
+        let reason = extract_json_string(req_json, "reason")
+            .unwrap_or_else(|| String::from("Application activity"));
+        let kind = WakeLockKind::from_str_lossy(&kind_raw);
+        let Ok(mut locks) = self.wake_locks.lock() else {
+            return Self::err_json("WakeLock mutex poisoned");
+        };
+        let lock_id = locks.acquire(&self.app_id, kind, &reason);
+        let active_count = locks.active_count();
+        format!(r#"{{"ok":true,"lockId":{lock_id},"activeCount":{active_count}}}"#)
+    }
+
+    pub(super) fn handle_wake_lock_release(&self, req_json: &str) -> String {
+        let Some(lock_id) = extract_json_u64(req_json, "lockId") else {
+            return Self::err_json("Missing lockId for wakeLockRelease");
+        };
+        let Ok(mut locks) = self.wake_locks.lock() else {
+            return Self::err_json("WakeLock mutex poisoned");
+        };
+        let released = locks.release(lock_id);
+        let active_count = locks.active_count();
+        format!(r#"{{"ok":true,"released":{released},"activeCount":{active_count}}}"#)
+    }
+
+    pub(super) fn handle_wake_lock_status(&self) -> String {
+        let Ok(locks) = self.wake_locks.lock() else {
+            return Self::err_json("WakeLock mutex poisoned");
+        };
+        format!(r#"{{"ok":true,"activeCount":{}}}"#, locks.active_count())
     }
 }

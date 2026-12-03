@@ -1,9 +1,9 @@
 use super::gtk4_callbacks::{pack_node_id, set_window_prevent_close};
 use super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::linux_gtk::{GtkLinuxBackend, GtkWidgetType, WidgetVisibility};
-use super::scene_state::NativeSceneState;
 use crate::desktop::DesktopTheme;
 use crate::engine::{EventMask, NodeId, StyleRule};
+use crate::platforms::scene_state::NativeSceneState;
 use std::fmt::Write as _;
 
 /// Translates a single engine `StyleRule` into a GTK4 CSS class block (pure, unit-testable).

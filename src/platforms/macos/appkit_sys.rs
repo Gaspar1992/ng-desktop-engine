@@ -181,7 +181,7 @@ unsafe extern "C" {
 
 #[cfg(target_os = "macos")]
 pub(super) fn can_activate_live_appkit() -> bool {
-    if super::win32_sys::is_headless_env() {
+    if crate::platforms::win32_sys::is_headless_env() {
         return false;
     }
     let force_live = std::env::var("NG_DESKTOP_FORCE_LIVE_APPKIT").is_ok_and(|raw| {

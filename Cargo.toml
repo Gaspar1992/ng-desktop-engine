@@ -2,7 +2,7 @@
 name = "ng-native-engine"
 version = "0.8.0"
 edition = "2024"
-rust-version = "1.87"
+rust-version = "1.88"
 description = "High-performance Native Desktop Rendering Engine for Angular 22+ (GTK4/Libadwaita, WinUI 3, AppKit)"
 license = "MIT"
 repository = "https://github.com/Gaspar1992/ng-desktop-engine"
@@ -53,5 +53,3 @@ must_use_candidate = "allow"
 missing_const_for_fn = "allow"
 unnecessary_literal_bound = "allow"
 too_long_first_doc_paragraph = "allow"
-
-

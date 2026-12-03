@@ -193,8 +193,18 @@
           </ng-box>
 
           <ng-label text="OS Power State"></ng-label>
+          <ng-box orientation="horizontal" [spacing]="8">
+            <ng-label
+              [text]="wb.powerStatus().onBattery ? 'On Battery (' + (wb.powerStatus().batteryPercent ?? '?') + '%)' : 'AC Power'"
+            ></ng-label>
+            <button id="btn_toggle_wakelock" type="button" (click)="wb.toggleWakeLock()">
+              {{ wb.wakeLockActive() ? 'Release Wake Lock' : 'Keep Awake' }}
+            </button>
+          </ng-box>
+
+          <ng-label text="Displays"></ng-label>
           <ng-label
-            [text]="wb.powerStatus().onBattery ? 'On Battery (' + (wb.powerStatus().batteryPercent ?? '?') + '%)' : 'AC Power'"
+            [text]="wb.monitors().length + ' display(s) — Primary ' + (wb.monitors()[0]?.workWidth ?? 1920) + 'x' + (wb.monitors()[0]?.workHeight ?? 1080)"
           ></ng-label>
 
           <ng-label text="Workspace Sync"></ng-label>

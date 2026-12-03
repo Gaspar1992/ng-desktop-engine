@@ -8,7 +8,8 @@ use std::collections::HashMap;
 ///
 /// Separates OS handle realization, live event pumping, and layout/attribute application
 /// (`WinUiFfiDriver`, `AppKitFfiDriver`) from the shared retained scene-graph lifecycle.
-pub(super) trait RetainedNativeDriver {
+#[allow(clippy::redundant_pub_crate)]
+pub(crate) trait RetainedNativeDriver {
     fn is_native_display_active(&self) -> bool;
     fn is_ffi_loaded(&self) -> bool;
     fn open_window_count(&self) -> u32;
@@ -28,16 +29,17 @@ pub(super) trait RetainedNativeDriver {
 }
 
 /// Shared Bridge/Template-Method engine for retained native OS backends (`Windows WinUI`, `macOS AppKit`).
-pub(super) struct RetainedSceneBackend<D: RetainedNativeDriver> {
+#[allow(clippy::redundant_pub_crate)]
+pub(crate) struct RetainedSceneBackend<D: RetainedNativeDriver> {
     pub flushed_frames: u64,
-    pub(super) state: NativeSceneState,
-    pub(super) layout_rects: HashMap<NodeId, LayoutRect>,
-    pub(super) layout_dirty: Cell<bool>,
-    pub(super) driver: D,
+    pub(crate) state: NativeSceneState,
+    pub(crate) layout_rects: HashMap<NodeId, LayoutRect>,
+    pub(crate) layout_dirty: Cell<bool>,
+    pub(crate) driver: D,
 }
 
 impl<D: RetainedNativeDriver> RetainedSceneBackend<D> {
-    pub(super) fn new(driver: D) -> Self {
+    pub(crate) fn new(driver: D) -> Self {
         Self {
             flushed_frames: 0,
             state: NativeSceneState::default(),
@@ -47,15 +49,15 @@ impl<D: RetainedNativeDriver> RetainedSceneBackend<D> {
         }
     }
 
-    pub(super) fn is_ffi_loaded(&self) -> bool {
+    pub(crate) fn is_ffi_loaded(&self) -> bool {
         self.driver.is_ffi_loaded()
     }
 
-    pub(super) fn open_window_count(&self) -> u32 {
+    pub(crate) fn open_window_count(&self) -> u32 {
         self.driver.open_window_count()
     }
 
-    pub(super) fn recompute_layout(&mut self) {
+    pub(crate) fn recompute_layout(&mut self) {
         self.layout_rects.clear();
         for (root_id, default_w, default_h) in self.driver.root_default_sizes() {
             let (win_w, win_h) = self.state.window_size_or(root_id, default_w, default_h);
@@ -64,7 +66,7 @@ impl<D: RetainedNativeDriver> RetainedSceneBackend<D> {
         }
     }
 
-    pub(super) fn step_native_events(&self) -> Vec<NativeEvent> {
+    pub(crate) fn step_native_events(&self) -> Vec<NativeEvent> {
         let mut merged = self.driver.pump_live_events();
         merged.retain(|ev| self.state.get_node(ev.node).is_some());
         merged.extend(self.state.drain_events());
@@ -76,7 +78,7 @@ impl<D: RetainedNativeDriver> RetainedSceneBackend<D> {
         coalesced
     }
 
-    pub(super) fn flush_commands(
+    pub(crate) fn flush_commands(
         &mut self,
         backend_name: &str,
         commands: &[RenderCommand],
@@ -89,7 +91,12 @@ impl<D: RetainedNativeDriver> RetainedSceneBackend<D> {
         }
         if !commands.is_empty() {
             self.flushed_frames += 1;
-            super::trace_flush_commands(backend_name, self.flushed_frames, commands, map_tag);
+            crate::platforms::trace_flush_commands(
+                backend_name,
+                self.flushed_frames,
+                commands,
+                map_tag,
+            );
             for cmd in commands {
                 self.state.apply_command(cmd, anchor_tag, map_tag);
                 match cmd {

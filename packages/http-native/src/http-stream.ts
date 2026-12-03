@@ -4,32 +4,11 @@ import {
   type NativeHttpStreamEvent,
   type NativeHttpStreamOptions,
   type NativeWsEvent,
+  unwrapHostEventPayload,
 } from '@ng-desktop/platform';
 import { Observable, Subject } from 'rxjs';
 
 export type NativeWebSocketState = 'connecting' | 'open' | 'closing' | 'closed';
-
-function unwrapHostEventPayload<T>(raw: unknown): T | null {
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return null;
-    }
-  }
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const obj = raw as Record<string, unknown>;
-  if (typeof obj['value'] === 'string') {
-    try {
-      return JSON.parse(obj['value']) as T;
-    } catch {
-      return null;
-    }
-  }
-  return raw as T;
-}
 
 export interface NativeWebSocketConnection {
   readonly socketId: number;

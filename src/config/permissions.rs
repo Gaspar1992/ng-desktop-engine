@@ -372,23 +372,9 @@ impl AppPermissions {
 }
 
 fn extract_url_host_port(url: &str) -> Option<String> {
-    let rest = ["https://", "http://", "wss://", "ws://"]
-        .iter()
-        .find_map(|prefix| {
-            url.get(..prefix.len())
-                .filter(|head| head.eq_ignore_ascii_case(prefix))
-                .map(|_| &url[prefix.len()..])
-        })?;
-    let authority = rest.split(['/', '?', '#']).next()?.trim();
-    if authority.is_empty() {
-        return None;
-    }
-    let host_port = authority.rsplit('@').next()?.trim().to_ascii_lowercase();
-    if host_port.is_empty() {
-        None
-    } else {
-        Some(host_port)
-    }
+    crate::desktop::url::ParsedUrl::parse(url)
+        .ok()
+        .map(|parsed| parsed.host_port_lowercase())
 }
 
 #[cfg(test)]

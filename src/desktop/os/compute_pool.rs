@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::thread;
 
-use super::http_codec::escape_json;
+use crate::desktop::http_codec::escape_json;
 
 /// Scored item returned by `NativeComputePool::fuzzy_filter`.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -62,13 +62,9 @@ import {
           <table class="docs-table">
             <caption id="widgets-table-title">
               Showing
-              {{
-                filteredPrimitives().length
-              }}
+              {{ filteredPrimitives().length }}
               of
-              {{
-                allPrimitives.length
-              }}
+              {{ allPrimitives.length }}
               native UI primitives
             </caption>
             <thead>

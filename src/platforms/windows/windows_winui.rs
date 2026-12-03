@@ -1,11 +1,5 @@
 #![allow(unsafe_code)]
 
-use super::PlatformBackend;
-use super::layout_solver::LayoutRect;
-#[cfg(target_os = "windows")]
-use super::layout_solver::compute_parent_relative_bounds;
-use super::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
-use super::scene_state::{NativeSceneNode, NativeSceneState};
 #[cfg(target_os = "windows")]
 use super::win32_sys::{
     Win32Handle, Win32Sys, is_headless_env, resolve_dwm_backdrop_type,
@@ -14,6 +8,12 @@ use super::win32_sys::{
 use crate::engine::{EventMask, NativeEvent, NodeId, RenderCommand};
 #[cfg(target_os = "windows")]
 use crate::ffi_dl::DynLib;
+use crate::platforms::PlatformBackend;
+use crate::platforms::layout_solver::LayoutRect;
+#[cfg(target_os = "windows")]
+use crate::platforms::layout_solver::compute_parent_relative_bounds;
+use crate::platforms::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
+use crate::platforms::scene_state::{NativeSceneNode, NativeSceneState};
 use std::collections::{HashMap, HashSet};
 #[cfg(target_os = "windows")]
 use std::ffi::c_void;
@@ -614,39 +614,41 @@ impl WinUiBackend {
     }
 
     fn map_winui_tag(tag: &str) -> &'static str {
-        match super::WidgetTag::from_tag(tag) {
-            super::WidgetTag::Window => "Microsoft.UI.Xaml.Window",
-            super::WidgetTag::Dialog => "Microsoft.UI.Xaml.Controls.ContentDialog",
-            super::WidgetTag::HeaderBar => "Microsoft.UI.Xaml.Controls.TitleBar",
-            super::WidgetTag::Scroll => "Microsoft.UI.Xaml.Controls.ScrollViewer",
-            super::WidgetTag::Box => "Microsoft.UI.Xaml.Controls.StackPanel",
-            super::WidgetTag::Grid | super::WidgetTag::Clamp => "Microsoft.UI.Xaml.Controls.Grid",
-            super::WidgetTag::Separator => "Microsoft.UI.Xaml.Controls.AppBarSeparator",
-            super::WidgetTag::Label => "Microsoft.UI.Xaml.Controls.TextBlock",
-            super::WidgetTag::Button => "Microsoft.UI.Xaml.Controls.Button",
-            super::WidgetTag::Entry => "Microsoft.UI.Xaml.Controls.TextBox",
-            super::WidgetTag::Switch => "Microsoft.UI.Xaml.Controls.ToggleSwitch",
-            super::WidgetTag::CheckButton => "Microsoft.UI.Xaml.Controls.CheckBox",
-            super::WidgetTag::Slider => "Microsoft.UI.Xaml.Controls.Slider",
-            super::WidgetTag::DropDown => "Microsoft.UI.Xaml.Controls.ComboBox",
-            super::WidgetTag::Image => "Microsoft.UI.Xaml.Controls.Image",
+        match crate::platforms::WidgetTag::from_tag(tag) {
+            crate::platforms::WidgetTag::Window => "Microsoft.UI.Xaml.Window",
+            crate::platforms::WidgetTag::Dialog => "Microsoft.UI.Xaml.Controls.ContentDialog",
+            crate::platforms::WidgetTag::HeaderBar => "Microsoft.UI.Xaml.Controls.TitleBar",
+            crate::platforms::WidgetTag::Scroll => "Microsoft.UI.Xaml.Controls.ScrollViewer",
+            crate::platforms::WidgetTag::Box => "Microsoft.UI.Xaml.Controls.StackPanel",
+            crate::platforms::WidgetTag::Grid | crate::platforms::WidgetTag::Clamp => {
+                "Microsoft.UI.Xaml.Controls.Grid"
+            }
+            crate::platforms::WidgetTag::Separator => "Microsoft.UI.Xaml.Controls.AppBarSeparator",
+            crate::platforms::WidgetTag::Label => "Microsoft.UI.Xaml.Controls.TextBlock",
+            crate::platforms::WidgetTag::Button => "Microsoft.UI.Xaml.Controls.Button",
+            crate::platforms::WidgetTag::Entry => "Microsoft.UI.Xaml.Controls.TextBox",
+            crate::platforms::WidgetTag::Switch => "Microsoft.UI.Xaml.Controls.ToggleSwitch",
+            crate::platforms::WidgetTag::CheckButton => "Microsoft.UI.Xaml.Controls.CheckBox",
+            crate::platforms::WidgetTag::Slider => "Microsoft.UI.Xaml.Controls.Slider",
+            crate::platforms::WidgetTag::DropDown => "Microsoft.UI.Xaml.Controls.ComboBox",
+            crate::platforms::WidgetTag::Image => "Microsoft.UI.Xaml.Controls.Image",
             // WinUI has no read-only meter control: both map to ProgressBar.
-            super::WidgetTag::LevelBar | super::WidgetTag::ProgressBar => {
+            crate::platforms::WidgetTag::LevelBar | crate::platforms::WidgetTag::ProgressBar => {
                 "Microsoft.UI.Xaml.Controls.ProgressBar"
             }
-            super::WidgetTag::Spinner => "Microsoft.UI.Xaml.Controls.ProgressRing",
-            super::WidgetTag::FlowBox => "Microsoft.UI.Xaml.Controls.ItemsRepeater",
-            super::WidgetTag::Paned => "Microsoft.UI.Xaml.Controls.SplitView",
-            super::WidgetTag::Stack => "Microsoft.UI.Xaml.Controls.NavigationView",
-            super::WidgetTag::Expander => "Microsoft.UI.Xaml.Controls.Expander",
-            super::WidgetTag::TextView => "Microsoft.UI.Xaml.Controls.RichEditBox",
-            super::WidgetTag::PasswordEntry => "Microsoft.UI.Xaml.Controls.PasswordBox",
-            super::WidgetTag::SearchEntry => "Microsoft.UI.Xaml.Controls.AutoSuggestBox",
-            super::WidgetTag::SpinButton => "Microsoft.UI.Xaml.Controls.NumberBox",
-            super::WidgetTag::ListView => "Microsoft.UI.Xaml.Controls.ListView",
-            super::WidgetTag::Popover => "Microsoft.UI.Xaml.Controls.Flyout",
-            super::WidgetTag::Anchor => "Microsoft.UI.Xaml.AnchorComment",
-            super::WidgetTag::Unknown => "Microsoft.UI.Xaml.UIElement",
+            crate::platforms::WidgetTag::Spinner => "Microsoft.UI.Xaml.Controls.ProgressRing",
+            crate::platforms::WidgetTag::FlowBox => "Microsoft.UI.Xaml.Controls.ItemsRepeater",
+            crate::platforms::WidgetTag::Paned => "Microsoft.UI.Xaml.Controls.SplitView",
+            crate::platforms::WidgetTag::Stack => "Microsoft.UI.Xaml.Controls.NavigationView",
+            crate::platforms::WidgetTag::Expander => "Microsoft.UI.Xaml.Controls.Expander",
+            crate::platforms::WidgetTag::TextView => "Microsoft.UI.Xaml.Controls.RichEditBox",
+            crate::platforms::WidgetTag::PasswordEntry => "Microsoft.UI.Xaml.Controls.PasswordBox",
+            crate::platforms::WidgetTag::SearchEntry => "Microsoft.UI.Xaml.Controls.AutoSuggestBox",
+            crate::platforms::WidgetTag::SpinButton => "Microsoft.UI.Xaml.Controls.NumberBox",
+            crate::platforms::WidgetTag::ListView => "Microsoft.UI.Xaml.Controls.ListView",
+            crate::platforms::WidgetTag::Popover => "Microsoft.UI.Xaml.Controls.Flyout",
+            crate::platforms::WidgetTag::Anchor => "Microsoft.UI.Xaml.AnchorComment",
+            crate::platforms::WidgetTag::Unknown => "Microsoft.UI.Xaml.UIElement",
         }
     }
 }
@@ -687,7 +689,7 @@ impl PlatformBackend for WinUiBackend {
     }
 
     fn gpu_telemetry_summary(&self) -> String {
-        let pref = super::GpuRendererPreference::from_env();
+        let pref = crate::platforms::GpuRendererPreference::from_env();
         let accel = pref.prefers_hardware_acceleration();
         let compositor = if accel {
             "DWM/DirectComposition"

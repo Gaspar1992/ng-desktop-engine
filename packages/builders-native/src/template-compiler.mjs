@@ -1,6 +1,5 @@
 import { parseTemplate } from '@angular/compiler';
 import {
-  applyPipeTransform,
   evaluateBoundValue,
   evaluateScalarAst,
   extractExpressionIdentifier,

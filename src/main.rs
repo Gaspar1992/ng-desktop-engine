@@ -185,6 +185,7 @@ fn run_interactive_loop(
     );
 
     let mut idle_frames: u32 = 0;
+    let waker = js_runtime.host_bridge().waker();
 
     while engine.backend().open_window_count() > 0 {
         let mut had_activity = false;
@@ -217,27 +218,29 @@ fn run_interactive_loop(
             had_activity = true;
         }
 
-        let current_mtime = bundle_modified_time(ctx.bundle_path);
-        if current_mtime.is_some()
-            && current_mtime != ctx.last_mtime
-            && let Ok(updated_script) = fs::read_to_string(ctx.bundle_path)
-            && !updated_script.trim().is_empty()
-        {
-            had_activity = true;
-            ctx.last_mtime = current_mtime;
-            let update_res = if ctx.is_js_bundle {
-                js_runtime.eval_js(&mut engine, &updated_script).map(|_| ())
-            } else {
-                js_runtime.hot_reload(&mut engine, &updated_script)
-            };
-            if let Err(err) = update_res {
-                eprintln!("[Hot Reload Error] Failed to apply bundle update: {err:?}");
-            } else {
-                println!(
-                    "\n[Hot Reload] Applied live update from '{}' (signals preserved):",
-                    ctx.bundle_path
-                );
-                println!("{}", engine.render_window_preview(ctx.win_id).unwrap());
+        if hmr_server.is_some() {
+            let current_mtime = bundle_modified_time(ctx.bundle_path);
+            if current_mtime.is_some()
+                && current_mtime != ctx.last_mtime
+                && let Ok(updated_script) = fs::read_to_string(ctx.bundle_path)
+                && !updated_script.trim().is_empty()
+            {
+                had_activity = true;
+                ctx.last_mtime = current_mtime;
+                let update_res = if ctx.is_js_bundle {
+                    js_runtime.eval_js(&mut engine, &updated_script).map(|_| ())
+                } else {
+                    js_runtime.hot_reload(&mut engine, &updated_script)
+                };
+                if let Err(err) = update_res {
+                    eprintln!("[Hot Reload Error] Failed to apply bundle update: {err:?}");
+                } else {
+                    println!(
+                        "\n[Hot Reload] Applied live update from '{}' (signals preserved):",
+                        ctx.bundle_path
+                    );
+                    println!("{}", engine.render_window_preview(ctx.win_id).unwrap());
+                }
             }
         }
 
@@ -249,7 +252,7 @@ fn run_interactive_loop(
         } else {
             idle_frames.saturating_add(1)
         };
-        thread::sleep(Duration::from_millis(compute_idle_sleep_ms(idle_frames)));
+        let _ = waker.wait_timeout(Duration::from_millis(compute_idle_sleep_ms(idle_frames)));
     }
 
     println!("\n--- Scene Graph Snapshot ---");

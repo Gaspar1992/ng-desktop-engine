@@ -51,7 +51,7 @@ const SUBSYSTEMS = ['gtk4-host', 'vdom-bridge', 'fs-watcher', 'sqlite-pool', 'co
  * with 10,000+ rows and `FenwickOffsetTree` prefix-sum lookups.
  */
 export function createSeedLogs(count = 10_000): LogEntry[] {
-  const entries: LogEntry[] = new Array<LogEntry>(count);
+  const entries: LogEntry[] = [];
   for (let i = 0; i < count; i++) {
     const seq = i + 1;
     const subsystem = SUBSYSTEMS[i % SUBSYSTEMS.length];
@@ -69,7 +69,7 @@ export function createSeedLogs(count = 10_000): LogEntry[] {
 
     const minutes = String(Math.floor(i / 60) % 60).padStart(2, '0');
     const seconds = String(i % 60).padStart(2, '0');
-    entries[i] = {
+    entries.push({
       id: `log-${seq}`,
       seq,
       level,
@@ -77,7 +77,7 @@ export function createSeedLogs(count = 10_000): LogEntry[] {
       message: `[#${seq}] ${subsystem}: processed frame batch (${level})`,
       details,
       timestamp: `08:${minutes}:${seconds}`,
-    };
+    });
   }
   return entries;
 }

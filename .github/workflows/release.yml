@@ -49,9 +49,14 @@ jobs:
       - name: Build Pokédex native bundle & @ng-desktop/* APF packages
         run: |
           pnpm install --frozen-lockfile
+          pnpm run typecheck
+          pnpm run test --watch=false
+          pnpm run workbench:test
+          pnpm run docs:test
           pnpm exec ng build ng-linux-counter
           node packages/builders-native/src/build-bundle.mjs --version="${APP_VERSION}"
           pnpm run build:packages -- --version="${APP_VERSION}"
+          pnpm run test:pack
           mkdir -p apf-tarballs
           for pkg in platform-native forms-native router-native http-native desktop-native server-native builders-native; do
             (cd "dist/packages/${pkg}" && npm pack --pack-destination "../../../apf-tarballs")
@@ -154,6 +159,15 @@ jobs:
 
       - name: Build release engine binary
         run: cargo build --release --locked
+
+      - name: Smoke test release engine binary (Unix)
+        if: matrix.platform != 'windows'
+        run: ./target/release/ng-native-engine --version
+
+      - name: Smoke test release engine binary (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: .\target\release\ng-native-engine.exe --version
 
       - name: Package Linux (Engine tarball + .deb Installer + Engine npm package)
         if: matrix.platform == 'linux'

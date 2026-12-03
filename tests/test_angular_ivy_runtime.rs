@@ -8,6 +8,14 @@ use std::process::{self, Command};
 use std::thread;
 use std::time::Duration;
 
+fn require_full_e2e() -> bool {
+    std::env::var("NG_E2E_REQUIRE_FULL").is_ok_and(|v| v == "1")
+}
+
+fn require_node_esbuild_e2e() -> bool {
+    require_full_e2e() && std::env::var("NG_E2E_WINE").ok().as_deref() != Some("1")
+}
+
 fn jsc_runtime(app_id: &str, permissions: AppPermissions) -> Option<JsRuntime> {
     let mut cfg = AngularNativeConfig::default_standalone(app_id);
     cfg.js_engine = String::from("jsc");
@@ -22,12 +30,16 @@ fn quickjs_runtime(app_id: &str, permissions: AppPermissions) -> Option<JsRuntim
     JsRuntime::from_config(&cfg).ok()
 }
 
+fn preferred_runtime(app_id: &str, permissions: AppPermissions) -> JsRuntime {
+    jsc_runtime(app_id, permissions.clone())
+        .or_else(|| quickjs_runtime(app_id, permissions))
+        .expect("at least one JS runtime (jsc or quickjs) must initialize")
+}
+
 #[test]
 fn async_host_services_timers_and_permissions_work_end_to_end() {
     let app_id = format!("ng-ivy-runtime-async-{}", process::id());
-    let Some(mut rt) = jsc_runtime(&app_id, AppPermissions::allow_all_sandboxed()) else {
-        return;
-    };
+    let mut rt = preferred_runtime(&app_id, AppPermissions::allow_all_sandboxed());
     let mut engine = RenderEngine::new(HeadlessBackend::new());
 
     {
@@ -115,9 +127,7 @@ fn host_service_permission_denial_and_image_cache_hit() {
     // Verify permission denial (`403` and `downloadImageAsync`) on minimal permissions,
     // and verify local disk cache hits when network permission is enabled.
     let denied_app_id = format!("ng-ivy-runtime-denied-{}", process::id());
-    let Some(mut denied_rt) = jsc_runtime(&denied_app_id, AppPermissions::minimal()) else {
-        return;
-    };
+    let mut denied_rt = preferred_runtime(&denied_app_id, AppPermissions::minimal());
     let mut denied_engine = RenderEngine::new(HeadlessBackend::new());
     let img_url = format!("https://cdn.example.test/cached-{}.png", process::id());
 
@@ -153,10 +163,7 @@ fn host_service_permission_denial_and_image_cache_hit() {
     );
 
     let cached_app_id = format!("ng-ivy-runtime-cache-{}", process::id());
-    let Some(mut cached_rt) = jsc_runtime(&cached_app_id, AppPermissions::allow_all_sandboxed())
-    else {
-        return;
-    };
+    let mut cached_rt = preferred_runtime(&cached_app_id, AppPermissions::allow_all_sandboxed());
     let mut cached_engine = RenderEngine::new(HeadlessBackend::new());
     let env_json = cached_rt
         .host_bridge()
@@ -209,9 +216,7 @@ fn host_service_permission_denial_and_image_cache_hit() {
 #[test]
 fn remove_class_dynamic_for_reordering_and_angular_dom_shims_execute_cleanly() {
     let app_id = format!("ng-ivy-runtime-dom-{}", process::id());
-    let Some(mut rt) = jsc_runtime(&app_id, AppPermissions::allow_all_sandboxed()) else {
-        return;
-    };
+    let mut rt = preferred_runtime(&app_id, AppPermissions::allow_all_sandboxed());
     let mut engine = RenderEngine::new(HeadlessBackend::new());
 
     let script = r##"
@@ -385,9 +390,14 @@ process.stdout.write(out.outputFiles[0].text);
 #[test]
 fn boots_real_angular_22_ivy_application_via_native_renderer_and_signals() {
     let Some(bundle_js) = bundle_ephemeral_angular_22_ivy_app() else {
+        assert!(
+            !require_node_esbuild_e2e(),
+            "NG_E2E_REQUIRE_FULL=1 requires esbuild + Angular packages for ephemeral Ivy bundle"
+        );
         return;
     };
 
+    let mut executed = 0usize;
     for (engine_label, rt_opt) in [
         (
             "jsc",
@@ -404,7 +414,14 @@ fn boots_real_angular_22_ivy_application_via_native_renderer_and_signals() {
             ),
         ),
     ] {
-        let mut rt = rt_opt.unwrap_or_else(|| panic!("runtime '{engine_label}' should initialize"));
+        let Some(mut rt) = rt_opt else {
+            assert!(
+                engine_label != "quickjs",
+                "quickjs runtime must always initialize"
+            );
+            continue;
+        };
+        executed += 1;
         let mut engine = RenderEngine::new(HeadlessBackend::new());
         rt.eval_js(&mut engine, &bundle_js).unwrap();
         for _ in 0..30 {
@@ -463,4 +480,8 @@ fn boots_real_angular_22_ivy_application_via_native_renderer_and_signals() {
             "[{engine_label}] updated_preview:\n{updated_preview}"
         );
     }
+    assert!(
+        executed > 0,
+        "at least one JS runtime must execute the Ivy E2E test"
+    );
 }

@@ -1,5 +1,5 @@
-use super::PlatformBackend;
 use crate::engine::RenderCommand;
+use crate::platforms::PlatformBackend;
 
 /// Headless platform backend designed for automated unit/integration tests and CI pipelines.
 /// Records every flushed frame of `RenderCommand`s in memory for assertions.
@@ -26,7 +26,7 @@ impl PlatformBackend for HeadlessBackend {
     fn map_native_widget(&self, tag: &str) -> &'static str {
         match tag {
             "ng-dialog" | "gtk-dialog" | "adw-dialog" => "HeadlessDialog",
-            other => super::default_map_native_widget(other),
+            other => crate::platforms::default_map_native_widget(other),
         }
     }
 
@@ -37,7 +37,7 @@ impl PlatformBackend for HeadlessBackend {
     }
 
     fn gpu_telemetry_summary(&self) -> String {
-        let pref = super::GpuRendererPreference::from_env();
+        let pref = crate::platforms::GpuRendererPreference::from_env();
         format!(
             "preference={} compositor=headless hardware_accel=false",
             pref.as_str()

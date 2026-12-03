@@ -720,12 +720,39 @@ function parseRuntimeStyleEntries(
   return [...entriesByKey.values()];
 }
 
+const MAX_RUNTIME_STYLE_CACHE = 512;
+const runtimeStyleFlyweightCache = new Map<string, readonly ParsedStyleRule[]>();
+
+export function clearRuntimeStyleCache(): void {
+  runtimeStyleFlyweightCache.clear();
+}
+
+export function getRuntimeStyleCacheSize(): number {
+  return runtimeStyleFlyweightCache.size;
+}
+
 /**
  * Parses component CSS rules at runtime into `ParsedStyleRule` descriptors compatible with
  * the Rust engine's CSS Flexbox/Grid, pseudo-classes, `@media`, variables, and encapsulation syntax.
+ * Uses a bounded Flyweight memoization cache to avoid re-parsing identical stylesheets.
  */
 export function parseRuntimeStyles(cssSource: string): ParsedStyleRule[] {
-  return parseRuntimeStyleEntries(cssSource).map((entry) => entry.rule);
+  const cached = runtimeStyleFlyweightCache.get(cssSource);
+  if (cached) {
+    return cached.map((rule) => ({ ...rule }));
+  }
+  const parsed = parseRuntimeStyleEntries(cssSource).map((entry) => entry.rule);
+  if (runtimeStyleFlyweightCache.size >= MAX_RUNTIME_STYLE_CACHE) {
+    const oldestKey = runtimeStyleFlyweightCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      runtimeStyleFlyweightCache.delete(oldestKey);
+    }
+  }
+  runtimeStyleFlyweightCache.set(
+    cssSource,
+    parsed.map((rule) => ({ ...rule })),
+  );
+  return parsed.map((rule) => ({ ...rule }));
 }
 
 /**

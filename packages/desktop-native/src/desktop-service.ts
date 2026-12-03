@@ -5,6 +5,7 @@ import {
   Injectable,
   makeEnvironmentProviders,
   provideEnvironmentInitializer,
+  type ProviderToken,
   Signal,
   signal,
   WritableSignal,
@@ -12,9 +13,11 @@ import {
 import {
   ensureNgNativeBridge,
   type NativeMenuItem,
+  type NativeMonitorInfo,
   type NativePowerStatus,
   type NativeShortcutBinding,
   type NativeTrayState,
+  type NativeWakeLockKind,
   type NativeWindowGeometry,
 } from '@ng-desktop/platform';
 import {
@@ -23,6 +26,8 @@ import {
   parseBridgePayloadObject,
 } from './bridge-events';
 import { NativeComputeService } from './compute-service';
+import { NativeDisplayService } from './display-service';
+import { NativePowerService } from './power-service';
 import {
   type ConfirmDialogOptions,
   DEFAULT_WINDOW_GEOMETRY,
@@ -35,6 +40,25 @@ import {
   type ProvideNativeDesktopOptions,
   type SaveFileDialogOptions,
   WINDOW_STATE_FILE,
+} from './desktop-types';
+
+export type {
+  ConfirmDialogOptions,
+  NativeCloseRequestEvent,
+  NativeDisplayEvent,
+  NativeMenuItem,
+  NativeMonitorInfo,
+  NativePowerStatus,
+  NativeResizeEvent,
+  NativeScrollEvent,
+  NativeShortcutBinding,
+  NativeThemeMode,
+  NativeTrayState,
+  NativeWakeLockKind,
+  NativeWindowGeometry,
+  OpenFileDialogOptions,
+  ProvideNativeDesktopOptions,
+  SaveFileDialogOptions,
 } from './desktop-types';
 import { NativeFileSystemService } from './fs-service';
 import { NativeNetworkService } from './network-service';
@@ -51,27 +75,39 @@ export * from './desktop-types';
  * - Native File Dialogs (`GtkFileDialog` open/save)
  * - Window geometry, focus, DPI scale, application menu, tray, and keyboard shortcuts
  */
+function resolveInjectedOrNew<T>(token: ProviderToken<T>, create: () => T): T {
+  try {
+    return inject(token);
+  } catch {
+    return create();
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class NativeDesktopService {
   private readonly bridge = ensureNgNativeBridge();
+  private readonly powerService = resolveInjectedOrNew(
+    NativePowerService,
+    () => new NativePowerService(),
+  );
+  private readonly displayService = resolveInjectedOrNew(
+    NativeDisplayService,
+    () => new NativeDisplayService(),
+  );
   private readonly actionHandlers = new Map<string, () => void>();
   private readonly windowEventMasks = new Map<string, Set<string>>();
   private readonly themeListeners = new Set<(theme: NativeThemeMode) => void>();
   private readonly clipboardListeners = new Set<(text: string) => void>();
-  private readonly displayListeners = new Set<(event: NativeDisplayEvent) => void>();
   private readonly menuActionListeners = new Set<(actionId: string) => void>();
   private readonly trayActionListeners = new Set<(actionId: string) => void>();
-  private readonly powerListeners = new Set<(status: NativePowerStatus) => void>();
 
   private readonly _theme: WritableSignal<NativeThemeMode>;
   private readonly _clipboardText: WritableSignal<string>;
-  private readonly _displayScaleFactor: WritableSignal<number> = signal(1);
   private readonly _windowGeometry: WritableSignal<NativeWindowGeometry>;
   private readonly _appMenu: WritableSignal<readonly NativeMenuItem[]>;
   private readonly _trayState: WritableSignal<NativeTrayState>;
   private readonly _shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
   private readonly _windowFocused: WritableSignal<boolean> = signal(true);
-  private readonly _powerStatus: WritableSignal<NativePowerStatus>;
 
   readonly theme: Signal<NativeThemeMode>;
   readonly clipboardText: Signal<string>;
@@ -82,6 +118,7 @@ export class NativeDesktopService {
   readonly shortcuts: Signal<readonly NativeShortcutBinding[]>;
   readonly windowFocused: Signal<boolean>;
   readonly powerStatus: Signal<NativePowerStatus>;
+  readonly wakeLockCount: Signal<number>;
 
   constructor() {
     this._theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
@@ -101,23 +138,17 @@ export class NativeDesktopService {
     this._shortcuts = signal<readonly NativeShortcutBinding[]>(
       this.bridge.getRegisteredShortcuts?.() ?? [],
     );
-    this._powerStatus = signal<NativePowerStatus>(
-      this.bridge.getPowerStatus?.() ?? {
-        onBattery: false,
-        batteryPercent: null,
-        charging: false,
-      },
-    );
 
     this.theme = this._theme.asReadonly();
     this.clipboardText = this._clipboardText.asReadonly();
-    this.displayScaleFactor = this._displayScaleFactor.asReadonly();
+    this.displayScaleFactor = this.displayService.displayScaleFactor;
     this.windowGeometry = this._windowGeometry.asReadonly();
     this.appMenu = this._appMenu.asReadonly();
     this.trayState = this._trayState.asReadonly();
     this.shortcuts = this._shortcuts.asReadonly();
     this.windowFocused = this._windowFocused.asReadonly();
-    this.powerStatus = this._powerStatus.asReadonly();
+    this.powerStatus = this.powerService.powerStatus;
+    this.wakeLockCount = this.powerService.wakeLockCount;
 
     this.bindHostAndWindowListeners();
   }
@@ -182,40 +213,10 @@ export class NativeDesktopService {
         handler(actionId);
       }
     });
-    this.bridge.listen?.('win', 'display-changed', (raw) => {
-      const parsed = parseBridgePayloadObject(raw);
-      const scaleFactor = Number(parsed['scaleFactor'] ?? this._displayScaleFactor()) || 1;
-      const current = this._windowGeometry();
-      const event: NativeDisplayEvent = {
-        scaleFactor,
-        width: Number(parsed['width'] ?? current.width),
-        height: Number(parsed['height'] ?? current.height),
-      };
-      this._displayScaleFactor.set(scaleFactor);
-      for (const handler of Array.from(this.displayListeners)) {
-        handler(event);
-      }
-    });
-    this.bridge.listen?.('__host__', 'power-changed', (raw) => {
-      const parsed = parseBridgePayloadObject(raw);
-      const next: NativePowerStatus = {
-        onBattery: Boolean(parsed['onBattery']),
-        batteryPercent:
-          typeof parsed['batteryPercent'] === 'number' ? parsed['batteryPercent'] : null,
-        charging: Boolean(parsed['charging']),
-      };
-      this._powerStatus.set(next);
-      for (const handler of Array.from(this.powerListeners)) {
-        handler(next);
-      }
-    });
   }
 
   onPowerChange(handler: (status: NativePowerStatus) => void, destroyRef?: DestroyRef): () => void {
-    this.powerListeners.add(handler);
-    return bindDestroyRefCleanup(() => {
-      this.powerListeners.delete(handler);
-    }, destroyRef);
+    return this.powerService.onPowerChange(handler, destroyRef);
   }
 
   onThemeChange(handler: (theme: NativeThemeMode) => void, destroyRef?: DestroyRef): () => void {
@@ -242,10 +243,7 @@ export class NativeDesktopService {
     handler: (event: NativeDisplayEvent) => void,
     destroyRef?: DestroyRef,
   ): () => void {
-    this.displayListeners.add(handler);
-    return bindDestroyRefCleanup(() => {
-      this.displayListeners.delete(handler);
-    }, destroyRef);
+    return this.displayService.onDisplayChange(handler, destroyRef);
   }
 
   onMenuAction(handler: (actionId: string) => void, destroyRef?: DestroyRef): () => void {
@@ -534,11 +532,30 @@ export class NativeDesktopService {
       unlisten();
     }, options?.destroyRef);
   }
+
+  /** Enumerates connected OS displays, work areas, and DPI scale factors. */
+  listMonitors(): NativeMonitorInfo[] {
+    return this.displayService.listMonitors();
+  }
+
+  /**
+   * Acquires an OS display/system wake lock and returns an idempotent release callback.
+   * When `destroyRef` is provided, the wake lock is automatically released on destroy.
+   */
+  acquireWakeLock(
+    kind: NativeWakeLockKind = 'display',
+    reason = 'Application activity',
+    destroyRef?: DestroyRef,
+  ): () => void {
+    return this.powerService.acquireWakeLock(kind, reason, destroyRef);
+  }
 }
 
 export function provideNativeDesktop(options?: ProvideNativeDesktopOptions): EnvironmentProviders {
   const providers = [
     NativeDesktopService,
+    NativePowerService,
+    NativeDisplayService,
     NativeSqliteService,
     NativeNetworkService,
     NativeComputeService,

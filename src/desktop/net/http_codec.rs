@@ -139,7 +139,7 @@ fn find_json_value_start<'a>(json: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn parse_json_string_at(after_colon: &str) -> Option<(String, usize)> {
-    super::json::parse_json_string_at(after_colon).ok()
+    crate::desktop::json::parse_json_string_at(after_colon).ok()
 }
 
 pub(crate) fn extract_json_string(json: &str, key: &str) -> Option<String> {
@@ -350,4 +350,77 @@ pub(crate) fn escape_json(raw: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_bridge_request_extracts_method_headers_credentials_and_defaults() {
+        let req = parse_bridge_request(
+            r#"{"method":"POST","url":"https://pokeapi.co/api/v2/pokemon","body":"{\"id\":25}","withCredentials":true,"headers":{"Authorization":"Bearer tok","X-Trace":"1"}}"#,
+        );
+        assert_eq!(req.method, "POST");
+        assert_eq!(req.url, "https://pokeapi.co/api/v2/pokemon");
+        assert_eq!(req.body.as_deref(), Some(r#"{"id":25}"#));
+        assert!(req.with_credentials);
+        assert_eq!(
+            req.headers.get("Authorization").map(String::as_str),
+            Some("Bearer tok")
+        );
+        assert_eq!(req.headers.get("X-Trace").map(String::as_str), Some("1"));
+
+        let defaults = parse_bridge_request("{}");
+        assert_eq!(defaults.method, "GET");
+        assert_eq!(defaults.url, "");
+        assert!(!defaults.with_credentials);
+    }
+
+    #[test]
+    fn extract_json_helpers_handle_arrays_nested_objects_and_malformed_inputs() {
+        let payload = r#"{"tags":["electric","kanto"],"meta":{"nested":[1,2]},"count":42,"broken":{"unclosed":true"#;
+        assert_eq!(
+            extract_json_string_array(payload, "tags"),
+            vec![String::from("electric"), String::from("kanto")]
+        );
+        assert_eq!(
+            extract_json_raw_value(payload, "meta").as_deref(),
+            Some(r#"{"nested":[1,2]}"#)
+        );
+        assert_eq!(
+            extract_json_raw_value(payload, "count").as_deref(),
+            Some("42")
+        );
+        assert_eq!(extract_json_raw_value(payload, "broken"), None);
+        assert_eq!(
+            extract_json_string_array("not json", "tags"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn escape_json_and_encode_response_sanitize_control_characters() {
+        let escaped = escape_json("line1\nline2\t\"quoted\"\\\x07");
+        assert_eq!(escaped, r#"line1\nline2\t\"quoted\"\\\u0007"#);
+
+        let mut headers = HashMap::new();
+        headers.insert(
+            String::from("Content-Type"),
+            String::from("application/json"),
+        );
+        let res = NativeHttpResponse {
+            status: 200,
+            status_text: String::from("OK"),
+            body: String::from("ok\nline"),
+            headers,
+            transport: String::from("libsoup3"),
+            call_kind: NativeHttpCallKind::JsonApi,
+            cached: true,
+        };
+        let encoded = encode_response_json(&res);
+        assert!(encoded.contains(r#""status":200"#));
+        assert!(encoded.contains(r#""body":"ok\nline""#));
+        assert!(encoded.contains(r#""cached":true"#));
+    }
 }

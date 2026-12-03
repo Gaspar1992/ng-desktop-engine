@@ -1,6 +1,6 @@
-use super::appkit_sys::{NsPoint, NsRect, NsSize};
 use super::scene_state::{NativeSceneNode, NativeSceneState};
 use crate::engine::{NodeId, StyleRule};
+use crate::platforms::appkit_sys::{NsPoint, NsRect, NsSize};
 use std::collections::HashMap;
 
 /// Computed screen rectangle (in logical DIP / points) produced by the shared Rust layout solver.
