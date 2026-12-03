@@ -58,16 +58,21 @@ export const PIPELINE_STAGES: readonly PipelineStage[] = [
     title: 'Shared Layout Solver & Style Engine',
     summary:
       'Deterministic 1D Flexbox + 2D Grid geometry solver shared across Windows and macOS alongside GTK4 CSS.',
-    modules: ['src/platforms/layout_solver.rs', 'src/engine/styles.rs'],
+    modules: ['src/platforms/core/layout_solver.rs', 'src/engine/styles.rs'],
     detail:
-      'Viewport resize, ng-clamp tightening, ng-paned split positions, and @media (prefers-color-scheme) token cascades compute consistent bounding rects in layout_solver.rs while GTK4 integrates natively via GSK GPU/CSS providers.',
+      'Viewport resize, ng-clamp tightening, ng-paned split positions, and @media (prefers-color-scheme) token cascades compute consistent bounding rects in src/platforms/core/layout_solver.rs while GTK4 integrates natively via GSK GPU/CSS providers.',
   },
   {
     id: 'native-backends',
     step: '06',
     title: 'GTK4, Win32/WinUI, AppKit & OS Packaging',
     summary: 'Direct native OS widgets plus .deb, AppImage, Flatpak, .msix, and .dmg installers.',
-    modules: ['src/platforms/', 'src/packager/builders.rs'],
+    modules: [
+      'src/platforms/linux/',
+      'src/platforms/macos/',
+      'src/platforms/windows/',
+      'src/packager/builders.rs',
+    ],
     detail:
       'Linux GTK4 renders through GPU-accelerated GSK (Vulkan/GL), macOS AppKit composites via WindowServer Metal layers, Windows drives native DWM-composited HWNDs, and builders package native OS installers.',
   },

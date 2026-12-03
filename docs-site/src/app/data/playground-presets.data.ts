@@ -12,7 +12,7 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
     name: 'Counter & Signals',
     description:
       'Native window, Libadwaita header bar, stack container, label, and action buttons.',
-    template: `<ng-window title="Counter Studio" [default-width]="720" [default-height]="460">
+    template: `<ng-window title="Counter Studio" [width]="720" [height]="460">
   <ng-header-bar title="Counter Studio">
     <ng-button label="Increment (+1)" class="primary-action" (click)="count.update(n => n + 1)"></ng-button>
   </ng-header-bar>
@@ -161,6 +161,25 @@ export const PLAYGROUND_PRESETS: readonly PlaygroundPreset[] = [
 .poke-heading {
   font-size: 20px;
   font-weight: 700;
+}`,
+  },
+  {
+    id: 'html-first-ergonomics',
+    name: 'HTML-First Ergonomics',
+    description:
+      'Standard HTML tags (<input type="checkbox|range">, <button>, <p>, <div>) promoted automatically to native widgets.',
+    template: `<div class="ergo-card">
+  <p>HTML-First Native Controls</p>
+  <input type="checkbox" [checked]="true" />
+  <input type="range" [value]="60" [min]="0" [max]="100" />
+  <button type="button">Apply</button>
+</div>`,
+    css: `.ergo-card {
+  background: #ffffff;
+  color: #0f172a;
+  padding: 16px;
+  gap: 10px;
+  border-radius: 10px;
 }`,
   },
 ];
