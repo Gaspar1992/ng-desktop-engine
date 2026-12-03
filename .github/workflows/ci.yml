@@ -6,10 +6,15 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build-and-test:
     name: Linux GTK4 + Xvfb + Angular 22
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -31,6 +36,9 @@ jobs:
 
       - name: Lint Angular & TypeScript (Oxlint + Angular ESLint)
         run: pnpm run lint
+
+      - name: Typecheck Angular & TypeScript projects
+        run: pnpm run typecheck
 
       - name: Run Angular & Docs Portal Vitest suites with V8 coverage thresholds
         run: pnpm run test:coverage
@@ -73,22 +81,16 @@ jobs:
       - name: Run Clippy linter
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Run unit, integration & strict E2E tests (Headless + Xvfb GTK4 Display)
-        env:
-          NG_DESKTOP_GPU_BACKEND: 'software'
-          NG_E2E_REQUIRE_FULL: '1'
-        run: xvfb-run -a cargo test --verbose -- --test-threads=1
-
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov
 
-      - name: Enforce Rust line coverage threshold (cargo-llvm-cov)
+      - name: Run unit, integration, strict E2E & enforce Rust line coverage (cargo-llvm-cov)
         env:
           NG_DESKTOP_GPU_BACKEND: 'software'
           NG_E2E_REQUIRE_FULL: '1'
-        run: xvfb-run -a cargo llvm-cov --summary-only --fail-under-lines 75 -- --test-threads=1
+        run: xvfb-run -a cargo llvm-cov --verbose --summary-only --fail-under-lines 75 -- --test-threads=1
 
       - name: Build Docs Portal & TypeScript/Rust API Reference
         run: |
@@ -112,6 +114,7 @@ jobs:
   cross-os-matrix:
     name: Native ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -140,7 +143,11 @@ jobs:
           pnpm run workbench:build:native
 
       - name: Run Angular & TypeScript unit tests (Vitest - ${{ matrix.label }})
-        run: pnpm run test --watch=false
+        run: |
+          pnpm run test --watch=false
+          pnpm run workbench:test
+          pnpm run build:packages
+          pnpm run test:pack
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -177,3 +184,52 @@ jobs:
           DMG_FILE="$(ls dist/ng-linux-counter/packages/ng-linux-counter-*.dmg | head -n1)"
           test -s "${DMG_FILE}"
           hdiutil verify "${DMG_FILE}"
+
+  msrv-and-audit:
+    name: Rust MSRV (1.87) & Security Audits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install npm dependencies & audit production packages
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm audit --prod --audit-level=high
+
+      - name: Install Linux native runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-1 \
+            libadwaita-1-0 \
+            libjavascriptcoregtk-6.0-1 \
+            libsoup-3.0-0 \
+            libsqlite3-0
+
+      - name: Setup Rust MSRV toolchain (1.87)
+        uses: dtolnay/rust-toolchain@1.87
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify MSRV compilation (cargo check --all-targets)
+        run: cargo check --all-targets
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Run cargo audit
+        run: cargo audit
