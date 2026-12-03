@@ -4,7 +4,9 @@ use super::gtk4_callbacks::enqueue_event_with_payload;
 use crate::engine::EventPayload;
 #[cfg(target_os = "linux")]
 use crate::ffi_dl::DynLib;
-use crate::platforms::core::canvas_commands::{CanvasDrawCommand, RgbaColor};
+use crate::platforms::core::canvas_commands::CanvasDrawCommand;
+#[cfg(target_os = "linux")]
+use crate::platforms::core::canvas_commands::RgbaColor;
 use std::cell::RefCell;
 use std::collections::HashMap;
 #[cfg(target_os = "linux")]
