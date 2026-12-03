@@ -105,6 +105,8 @@ export interface NativeTrayState {
   icon: string;
   tooltip: string;
   menuItems?: readonly NativeMenuItem[];
+  driver?: string;
+  attached?: boolean;
 }
 
 export interface NativeShortcutBinding {
