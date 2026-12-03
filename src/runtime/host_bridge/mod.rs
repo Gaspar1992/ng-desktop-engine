@@ -25,6 +25,7 @@ use super::server_worker::NativeServerWorker;
 use actions::{HostAction, HostCapability};
 use desktop_ui::DesktopUiState;
 use io_pool::IoWorkerPool;
+pub use io_pool::{CondvarWaker, EventLoopWaker};
 
 pub(crate) type ServerResolveSlot = Arc<(Mutex<Option<(u64, String)>>, Condvar)>;
 
@@ -58,6 +59,7 @@ pub struct HostBridge {
     server_worker: Mutex<Option<Arc<NativeServerWorker>>>,
     server_resolve: Mutex<Option<ServerResolveSlot>>,
     io_pool: IoWorkerPool,
+    waker: Arc<CondvarWaker>,
     websockets: Mutex<NativeWebSocketManager>,
     wake_locks: Mutex<WakeLockManager>,
     next_stream_id: AtomicU64,
@@ -93,6 +95,7 @@ impl HostBridge {
             server_worker: Mutex::new(None),
             server_resolve: Mutex::new(None),
             io_pool: IoWorkerPool::new(),
+            waker: Arc::new(CondvarWaker::new()),
             websockets: Mutex::new(NativeWebSocketManager::new()),
             wake_locks: Mutex::new(WakeLockManager::new()),
             next_stream_id: AtomicU64::new(1),
@@ -200,6 +203,12 @@ impl HostBridge {
         }
     }
 
+    /// Returns the shared [`CondvarWaker`] signaled when async I/O or host events arrive.
+    #[must_use]
+    pub fn waker(&self) -> Arc<CondvarWaker> {
+        Arc::clone(&self.waker)
+    }
+
     /// Queues a host-level OS event for automatic push to Angular on the next tick.
     pub fn push_host_event(&self, event_name: &str, payload_json: String) {
         if let Ok(mut queue) = self.pending_host_events.lock() {
@@ -208,6 +217,7 @@ impl HostBridge {
                 payload_json,
             });
         }
+        self.waker.wake();
     }
 
     /// Drains queued host events, kernel filesystem changes, and throttled OS state deltas.

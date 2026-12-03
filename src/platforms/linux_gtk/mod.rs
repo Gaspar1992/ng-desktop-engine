@@ -170,6 +170,7 @@ pub struct GtkLinuxBackend {
     pub(super) dom_id_to_node: HashMap<String, NodeId>,
     pub(super) parent_of: HashMap<NodeId, NodeId>,
     pub(super) css_dirty: bool,
+    last_css_hash: u64,
     css_reload_count: u64,
     pub(super) active_theme: DesktopTheme,
     pub(super) viewport_width: i32,
@@ -246,6 +247,7 @@ impl GtkLinuxBackend {
             dom_id_to_node: HashMap::new(),
             parent_of: HashMap::new(),
             css_dirty: false,
+            last_css_hash: 0,
             css_reload_count: 0,
             active_theme: DesktopTheme::Dark,
             viewport_width: 1020,
@@ -269,6 +271,7 @@ impl GtkLinuxBackend {
             dom_id_to_node: HashMap::new(),
             parent_of: HashMap::new(),
             css_dirty: false,
+            last_css_hash: 0,
             css_reload_count: 0,
             active_theme: DesktopTheme::Dark,
             viewport_width: 1020,
@@ -633,13 +636,26 @@ impl PlatformBackend for GtkLinuxBackend {
         }
         if self.css_dirty {
             let stylesheet = self.rebuild_css_stylesheet();
-            if let Some(gtk) = &self.gtk {
-                gtk.load_css(&stylesheet);
+            let css_hash = fnv1a_64(stylesheet.as_bytes());
+            if css_hash != self.last_css_hash {
+                if let Some(gtk) = &self.gtk {
+                    gtk.load_css(&stylesheet);
+                }
+                self.last_css_hash = css_hash;
+                self.css_reload_count += 1;
             }
             self.css_dirty = false;
-            self.css_reload_count += 1;
         }
     }
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3_u64);
+    }
+    hash
 }
 
 #[cfg(test)]
@@ -1110,5 +1126,32 @@ mod tests {
                 .any(|ev| ev.node == scroll_id && ev.event_name == "scroll"),
             "Programmatic scroll-to must not emit spurious scroll event: {events:?}"
         );
+    }
+
+    #[test]
+    fn skips_css_reload_when_registering_identical_style_rule() {
+        let mut backend = GtkLinuxBackend::new_headless();
+        let rule = StyleRule {
+            class_name: String::from("btn-primary"),
+            background: Some(String::from("#2563eb")),
+            foreground: Some(String::from("#ffffff")),
+            padding: 8,
+            spacing: 4,
+            border_radius: Some(6),
+            font_size: Some(14),
+            font_weight: Some(600),
+            ..StyleRule::default()
+        };
+        backend.flush_commands(&[RenderCommand::RegisterStyle {
+            style_id: StyleId(1),
+            rule: rule.clone(),
+        }]);
+        assert_eq!(backend.css_reload_count(), 1);
+
+        backend.flush_commands(&[RenderCommand::RegisterStyle {
+            style_id: StyleId(1),
+            rule,
+        }]);
+        assert_eq!(backend.css_reload_count(), 1);
     }
 }

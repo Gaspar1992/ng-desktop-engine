@@ -42,8 +42,10 @@ impl GtkLinuxBackend {
     pub(super) fn apply_command_to_gtk(&mut self, cmd: &RenderCommand) {
         match cmd {
             RenderCommand::RegisterStyle { style_id, rule } => {
-                self.styles.insert(*style_id, rule.clone());
-                self.css_dirty = true;
+                if self.styles.get(style_id) != Some(rule) {
+                    self.styles.insert(*style_id, rule.clone());
+                    self.css_dirty = true;
+                }
             }
             RenderCommand::CreateWidget { id, tag } => self.create_native_widget(*id, tag),
             RenderCommand::CreateComment { id, .. } => {

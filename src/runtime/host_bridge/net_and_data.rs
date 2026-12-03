@@ -13,6 +13,7 @@ use crate::desktop::http_stream::{HttpStreamRequest, execute_http_stream};
 use crate::desktop::sqlite_sys::{NativeSqliteDatabase, SqlParam, parse_json_params};
 
 use super::super::server_worker::is_local_api_url;
+use super::io_pool::EventLoopWaker;
 use super::{HostBridge, HostEvent};
 
 const STREAM_JOB_BIT: u64 = 1_u64 << 63;
@@ -90,6 +91,7 @@ impl HostBridge {
 
         let engine = Arc::clone(&self.http_engine);
         let completions = Arc::clone(&self.async_completions);
+        let waker = Arc::clone(&self.waker);
         self.io_pool
             .submit_cancellable(callback_id, move |cancelled| {
                 if cancelled.load(Ordering::SeqCst) {
@@ -98,6 +100,7 @@ impl HostBridge {
                 let result_json = NativeHttpEngine::execute_bridge_detached(&engine, &payload);
                 if !cancelled.load(Ordering::SeqCst) {
                     Self::push_completion(&completions, callback_id, result_json);
+                    waker.wake();
                 }
             });
         String::from(r#"{"ok":true,"queued":true}"#)
@@ -154,7 +157,8 @@ impl HostBridge {
             dest_path,
         };
         let host_events = Arc::clone(&self.pending_host_events);
-        self.io_pool.submit_cancellable(job_id, move |cancel_flag| {
+        let waker = Arc::clone(&self.waker);
+        if !self.io_pool.submit_stream(job_id, move |cancel_flag| {
             execute_http_stream(&stream_req, &cancel_flag, |payload_json| {
                 if let Ok(mut queue) = host_events.lock() {
                     queue.push(HostEvent {
@@ -162,8 +166,11 @@ impl HostBridge {
                         payload_json,
                     });
                 }
+                waker.wake();
             });
-        });
+        }) {
+            return Self::err_json("Too many concurrent streams");
+        }
 
         format!(r#"{{"ok":true,"streamId":{stream_id}}}"#)
     }

@@ -22,7 +22,9 @@ export {
   type NgNativeBridge,
 } from './bridge';
 export {
+  clearRuntimeStyleCache,
   formatParsedStyleExtensions,
+  getRuntimeStyleCacheSize,
   parseRuntimeStyles,
   type ParsedStyleRule,
 } from './css-style-parser';

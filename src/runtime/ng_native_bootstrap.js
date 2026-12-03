@@ -13,6 +13,7 @@ globalThis.__NG_NATIVE__ = (() => {
   };
   let timers = new Map();
   let nextTimerId = 1;
+  let nextTimerDueAt = Number.POSITIVE_INFINITY;
   let rafQueue = new Map();
   let nextRafId = 1;
   const startTime = Date.now();
@@ -109,23 +110,37 @@ globalThis.__NG_NATIVE__ = (() => {
   globalThis.setTimeout = (cb, ms = 0, ...args) => {
     const id = nextTimerId++;
     const delay = Math.max(0, Number(ms) || 0);
-    timers.set(id, { id, cb, args, dueAt: Date.now() + delay, interval: 0 });
+    const dueAt = Date.now() + delay;
+    timers.set(id, { id, cb, args, dueAt, interval: 0 });
+    if (dueAt < nextTimerDueAt) {
+      nextTimerDueAt = dueAt;
+    }
     return id;
   };
 
   globalThis.clearTimeout = (id) => {
     timers.delete(id);
+    if (timers.size === 0) {
+      nextTimerDueAt = Number.POSITIVE_INFINITY;
+    }
   };
 
   globalThis.setInterval = (cb, ms = 0, ...args) => {
     const id = nextTimerId++;
     const delay = Math.max(1, Number(ms) || 0);
-    timers.set(id, { id, cb, args, dueAt: Date.now() + delay, interval: delay });
+    const dueAt = Date.now() + delay;
+    timers.set(id, { id, cb, args, dueAt, interval: delay });
+    if (dueAt < nextTimerDueAt) {
+      nextTimerDueAt = dueAt;
+    }
     return id;
   };
 
   globalThis.clearInterval = (id) => {
     timers.delete(id);
+    if (timers.size === 0) {
+      nextTimerDueAt = Number.POSITIVE_INFINITY;
+    }
   };
 
   globalThis.requestAnimationFrame = (cb) => {
@@ -227,6 +242,13 @@ globalThis.__NG_NATIVE__ = (() => {
     __dispatchEvent(id, eventName, eventPayload = {}) {
       const callbacks = listenersByNode.get(id)?.get(eventName);
       if (!callbacks || callbacks.size === 0) return;
+      if (callbacks.size === 1) {
+        const single = callbacks.values().next().value;
+        if (typeof single === 'function') {
+          single(eventPayload);
+        }
+        return;
+      }
       for (const callback of Array.from(callbacks.values())) {
         callback(eventPayload);
       }
@@ -250,7 +272,7 @@ globalThis.__NG_NATIVE__ = (() => {
           }
         }
       }
-      if (timers.size > 0 || rafQueue.size > 0) {
+      if (rafQueue.size > 0 || (timers.size > 0 && nowMs >= nextTimerDueAt)) {
         bridge.__tickTimers(nowMs);
       }
       return bridge.__drainQueue();
@@ -283,6 +305,13 @@ globalThis.__NG_NATIVE__ = (() => {
       for (const entry of due) {
         entry.cb(...(entry.args || []));
       }
+      let nextDue = Number.POSITIVE_INFINITY;
+      for (const entry of timers.values()) {
+        if (entry.dueAt < nextDue) {
+          nextDue = entry.dueAt;
+        }
+      }
+      nextTimerDueAt = nextDue;
       if (rafQueue.size > 0) {
         const frames = Array.from(rafQueue.values());
         rafQueue.clear();
