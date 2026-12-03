@@ -35,7 +35,7 @@ impl MacOsAppKitMenuDriver {
             let appkit = DynLib::open(c"/System/Library/Frameworks/AppKit.framework/AppKit")?;
             let get_class: ObjcGetClassFn = objc.sym(c"objc_getClass")?;
             let sel_register: SelRegisterNameFn = objc.sym(c"sel_registerName")?;
-            let msg_send_raw: *mut c_void = objc.sym_raw(c"objc_msgSend")?;
+            let msg_send_raw: *mut c_void = objc.sym::<*mut c_void>(c"objc_msgSend")?;
 
             let ns_menu_cls = get_class(c"NSMenu".as_ptr());
             if ns_menu_cls.is_null() {

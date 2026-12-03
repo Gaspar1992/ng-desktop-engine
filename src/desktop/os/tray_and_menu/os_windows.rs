@@ -110,7 +110,7 @@ impl WindowsShellTrayMenuDriver {
 
     fn make_nid(tooltip: &str) -> NotifyIconDataW {
         let mut nid = NotifyIconDataW {
-            cb_size: u32::try_from(std::mem::size_of::<NotifyIconDataW>()).unwrap_or(0),
+            cb_size: u32::try_from(size_of::<NotifyIconDataW>()).unwrap_or(0),
             h_wnd: ptr::null_mut(),
             u_id: 1,
             u_flags: NIF_TIP,
