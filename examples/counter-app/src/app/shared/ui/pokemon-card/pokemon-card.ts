@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
-import { NATIVE_UI_DIRECTIVES } from '@ng-desktop/platform';
+import { NgBox, NgImage, NgLabel } from '@ng-desktop/platform';
 
 @Component({
   selector: 'app-pokemon-card',
-  imports: [NATIVE_UI_DIRECTIVES],
+  imports: [NgBox, NgImage, NgLabel],
   templateUrl: './pokemon-card.html',
   styleUrl: './pokemon-card.css',
 })

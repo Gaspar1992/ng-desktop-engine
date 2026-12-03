@@ -1,10 +1,16 @@
 import { Component, input, output } from '@angular/core';
-import { NATIVE_UI_DIRECTIVES, NativeVirtualGridComponent } from '@ng-desktop/platform';
+import {
+  NativeVirtualGridComponent,
+  NgBox,
+  NgButton,
+  NgImage,
+  NgLabel,
+} from '@ng-desktop/platform';
 import type { PokedexCatalogCard } from '../../core/services/pokedex.service';
 
 @Component({
   selector: 'app-catalog-view',
-  imports: [NATIVE_UI_DIRECTIVES, NativeVirtualGridComponent],
+  imports: [NgBox, NgLabel, NgImage, NgButton, NativeVirtualGridComponent],
   templateUrl: './catalog-view.html',
   styleUrl: './catalog-view.css',
 })

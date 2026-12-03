@@ -16,6 +16,9 @@ import {
   NativeTitleService,
   NativeVirtualListComponent,
   type NativeVirtualRowActivatedEvent,
+  NgBox,
+  NgButton,
+  NgLabel,
   parseRuntimeStyles,
   provideNativePlatform,
   resolveNativeTag,
@@ -1300,5 +1303,59 @@ describe('@ng-desktop/platform — NativeRenderer2 & Bridge', () => {
     const cmds = bridge.__drainQueue();
     expect(cmds).toContain('backdrop mica');
     expect(cmds).toContain('theme dark');
+  });
+
+  it('supports granular tree-shakeable Ng* directives with composed NativeElementInputs', () => {
+    @Component({
+      standalone: true,
+      imports: [NgBox, NgButton, NgLabel],
+      template: `
+        <ng-box [spacing]="12" [width]="320" [hexpand]="true">
+          <ng-label [text]="'Granular'" [tooltip]="'Composed tooltip'"></ng-label>
+          <ng-button [label]="'Save'" [disabled]="true"></ng-button>
+        </ng-box>
+      `,
+    })
+    class GranularHost {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [GranularHost],
+      providers: [provideNativePlatform()],
+    });
+    const bridge = ensureNgNativeBridge();
+    bridge.__drainQueue();
+    const fixture = TestBed.createComponent(GranularHost);
+    fixture.detectChanges();
+    const cmds = bridge.__drainQueue().split('\n');
+
+    expect(cmds.some((l) => l.includes(' spacing 12'))).toBe(true);
+    expect(cmds.some((l) => l.includes(' width 320'))).toBe(true);
+    expect(cmds.some((l) => l.includes(' hexpand true'))).toBe(true);
+    expect(cmds.some((l) => l.includes(' tooltip Composed tooltip'))).toBe(true);
+    expect(cmds.some((l) => l.includes(' sensitive false'))).toBe(true);
+    fixture.destroy();
+  });
+
+  it('deduplicates NATIVE_UI_DIRECTIVES combined with individual Ng* directives without NG0309', () => {
+    @Component({
+      standalone: true,
+      imports: [NATIVE_UI_DIRECTIVES, NgButton],
+      template: `<ng-button [label]="'Combined'"></ng-button>`,
+    })
+    class CombinedHost {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [CombinedHost],
+      providers: [provideNativePlatform()],
+    });
+    const bridge = ensureNgNativeBridge();
+    bridge.__drainQueue();
+    const fixture = TestBed.createComponent(CombinedHost);
+    fixture.detectChanges();
+    const cmds = bridge.__drainQueue();
+    expect(cmds).toContain('text ng_node_1 Combined');
+    fixture.destroy();
   });
 });
