@@ -1,0 +1,84 @@
+# ng-desktop-engine
+
+> Angular 22+ native desktop rendering engine (v0.9.0) compiling Angular templates, Signals, and scoped CSS directly into GTK4 / Libadwaita, Windows 11 WinUI 3, and macOS AppKit widgets powered by Rust — zero WebView, zero Electron.
+
+## Core Rules for AI Coding Agents
+
+- **Granular Directive Imports:** Import only the standalone `Ng*` directives you need (`import { NgWindow, NgBox, NgLabel, NgButton } from '@ng-desktop/platform'`). Each directive composes `NativeElementInputs` (`width`, `height`, `hexpand`, `disabled`, `tooltip`, etc.) via `hostDirectives`. `NATIVE_UI_DIRECTIVES` is also exported as a convenience bundle.
+- **HTML-First Ergonomics:** Standard HTML elements (`<div>`, `<p>`, `<button>`, `<input type="text|checkbox|range|password|search|number|switch">`, `<select>`, `<textarea>`, `<dialog>`, `<hr>`, `<img>`) and inline rich-text (`<strong>`, `<em>`, `<code>`, `<a>`) map automatically to native widgets.
+- **IDE/CI Linting:** Enable `@ng-desktop/builders/eslint` (`createNativeEslintConfig`) and `@ng-desktop/builders/oxlint` (`jsPlugins`) to catch invalid tags, attributes, and browser globals immediately.
+
+### Unsupported HTML Tags & Replacements
+- `<iframe>`: Use `NativeDesktopService.openExternal(url)` from `@ng-desktop/desktop` or compose native Angular components.
+- `<svg>`: Use `<ng-icon name="...">` for system icons, `<img src="...">` / `<ng-image>` for image assets, or `<ng-canvas>` for 2D vector drawing.
+- `<canvas>`: Use `<ng-canvas>` from `@ng-desktop/platform` (backed by Cairo / Direct2D / CoreGraphics).
+- `<video>`: Use `NativeDesktopService.openExternal(url)` or a native media integration.
+- `<audio>`: Use `NativeDesktopService.openExternal(url)` or a native audio service.
+- `<object>`: Use native Angular components or `<ng-image>`.
+- `<embed>`: Use native Angular components or `<ng-image>`.
+
+### Unsupported Browser Globals & Replacements
+- `localStorage`: Use `NativeSecureStorageService` (secrets/tokens) or `NativeSqliteService` / `NativeFsService` from `@ng-desktop/desktop`.
+- `sessionStorage`: Use Angular signals/services in memory or `NativeSqliteService` from `@ng-desktop/desktop`.
+- `alert`: Use `NativeDesktopService.showNotification(...)` or `NativeDesktopService.confirmDialog(...)` from `@ng-desktop/desktop`.
+- `confirm`: Use `NativeDesktopService.confirmDialog(...)` from `@ng-desktop/desktop`.
+- `prompt`: Use a native `<ng-dialog>` with `<input>` / `<ng-entry>`.
+- `document.querySelector* / createElement`: Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services.
+
+## Machine-Readable & Full Context
+
+- [ai-catalog.json](docs/ai-catalog.json): Structured JSON catalog of all 7 packages, 29 native primitives, and lint rule replacements
+- [llms-full.txt](https://gaspar1992.github.io/ng-desktop-engine/llms-full.txt): Single-file complete context with all exported symbols and guides
+- [api-index.json](https://gaspar1992.github.io/ng-desktop-engine/api-ts/api-index.json): TypeScript API index JSON
+
+## Documentation & Guides
+
+- [Getting Started](docs/GETTING_STARTED.md): Setup, Signal Forms, HTML-First authoring, and ESLint/Oxlint config
+- [Ecosystem Compatibility](docs/ECOSYSTEM_COMPATIBILITY.md): NgRx, Angular Aria, CDK, Material gap analysis, and Nx
+- [Roadmap](ROADMAP.md): Release status and upcoming milestones
+- [TypeScript API Reference](https://gaspar1992.github.io/ng-desktop-engine/api-ts/): Generated HTML reference for all 7 @ng-desktop/* packages
+- [Rust Crate Docs](https://gaspar1992.github.io/ng-desktop-engine/api-rust/): Generated rustdoc for ng_native_engine
+
+## Packages
+
+- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 151 exported TypeScript symbols
+- [@ng-desktop/forms](https://gaspar1992.github.io/ng-desktop-engine/api-ts/forms.html): 31 exported TypeScript symbols
+- [@ng-desktop/router](https://gaspar1992.github.io/ng-desktop-engine/api-ts/router.html): 18 exported TypeScript symbols
+- [@ng-desktop/http](https://gaspar1992.github.io/ng-desktop-engine/api-ts/http.html): 26 exported TypeScript symbols
+- [@ng-desktop/desktop](https://gaspar1992.github.io/ng-desktop-engine/api-ts/desktop.html): 40 exported TypeScript symbols
+- [@ng-desktop/server](https://gaspar1992.github.io/ng-desktop-engine/api-ts/server.html): 30 exported TypeScript symbols
+- [@ng-desktop/builders](https://gaspar1992.github.io/ng-desktop-engine/api-ts/builders.html): 78 exported TypeScript symbols (subpaths: @ng-desktop/builders/eslint, @ng-desktop/builders/oxlint)
+
+## Native UI Primitives (29)
+
+| Tag | Granular Directive | HTML-First Shortcut | GTK4 / WinUI 3 / AppKit |
+| :--- | :--- | :--- | :--- |
+| `<ng-window>` | `NgWindow` | — | AdwApplicationWindow / Microsoft.UI.Xaml.Window / NSWindow |
+| `<ng-dialog>` | `NgDialog` | `<dialog>` | AdwDialog / ContentDialog / NSPanel |
+| `<ng-header-bar>` | `NgHeaderBar` | — | AdwHeaderBar / TitleBar / NSToolbar |
+| `<ng-popover>` | `NgPopover` | — | GtkPopover / Flyout / NSPopover |
+| `<ng-scroll>` | `NgScroll` | `<div style="overflow: auto">` | GtkScrolledWindow / ScrollViewer / NSScrollView |
+| `<ng-box>` | `NgBox` | `<div> / <section> / <main>` | GtkBox / StackPanel / NSStackView |
+| `<ng-grid>` | `NgGrid` | `<div style="display: grid">` | GtkGrid / Grid / NSGridView |
+| `<ng-flow>` | `NgFlow` | — | GtkFlowBox / ItemsRepeater / NSCollectionView |
+| `<ng-paned>` | `NgPaned` | — | GtkPaned / SplitView / NSSplitView |
+| `<ng-stack>` | `NgStack` | — | GtkStack / NavigationView / NSTabView |
+| `<ng-expander>` | `NgExpander` | — | GtkExpander / Expander / NSDisclosureButton |
+| `<ng-clamp>` | `NgClamp` | — | AdwClamp / Grid / NSBox |
+| `<ng-list>` | `NgList` | `<table> / <ul>` | GtkListBox / ListView / NSTableView |
+| `<ng-separator>` | `NgSeparator` | `<hr>` | GtkSeparator / AppBarSeparator / NSBoxSeparator |
+| `<ng-button>` | `NgButton` | `<button>` | GtkButton / Button / NSButton |
+| `<ng-label>` | `NgLabel` | `<p> / <span> (+ <strong>, <em>, <code>, <a>)` | GtkLabel / TextBlock / NSTextField |
+| `<ng-image>` | `NgImage` | `<img>` | GtkPicture / Image / NSImageView |
+| `<ng-level-bar>` | `NgLevelBar` | — | GtkLevelBar / ProgressBar / NSLevelIndicator |
+| `<ng-spinner>` | `NgSpinner` | — | GtkSpinner / ProgressRing / NSProgressIndicator |
+| `<ng-progress-bar>` | `NgProgressBar` | — | GtkProgressBar / ProgressBar / NSProgressIndicator |
+| `<ng-entry>` | `NgEntry` | `<input type="text">` | GtkEntry / TextBox / NSTextFieldEditable |
+| `<ng-text-view>` | `NgTextView` | `<textarea>` | GtkTextView / RichEditBox / NSTextView |
+| `<ng-password-entry>` | `NgPasswordEntry` | `<input type="password">` | GtkPasswordEntry / PasswordBox / NSSecureTextField |
+| `<ng-search-entry>` | `NgSearchEntry` | `<input type="search">` | GtkSearchEntry / AutoSuggestBox / NSSearchField |
+| `<ng-spin-button>` | `NgSpinButton` | `<input type="number">` | GtkSpinButton / NumberBox / NSStepper |
+| `<ng-switch>` | `NgSwitch` | `<input type="switch">` | GtkSwitch / ToggleSwitch / NSSwitch |
+| `<ng-checkbox>` | `NgCheckbox` | `<input type="checkbox">` | GtkCheckButton / CheckBox / NSButtonCheckbox |
+| `<ng-slider>` | `NgSlider` | `<input type="range">` | GtkScale / Slider / NSSlider |
+| `<ng-select>` | `NgSelect` | `<select>` | GtkDropDown / ComboBox / NSPopUpButton |

@@ -281,6 +281,7 @@ cargo run                # or: NG_NATIVE_BATCH=1 cargo run
 
 - See [**GETTING_STARTED.md**](./docs/GETTING_STARTED.md) for a copy-paste tutorial integrating `@ng-desktop/*` into an external Angular 22+ or Nx app.
 - See [**ECOSYSTEM_COMPATIBILITY.md**](./docs/ECOSYSTEM_COMPATIBILITY.md) for integration with **NgRx**, **Angular Aria**, **Angular CDK**, **Angular Material** gap analysis, **@ng-desktop/server**, and **Nx**.
+- See [**llms.txt**](./llms.txt) and [**docs/ai-catalog.json**](./docs/ai-catalog.json) for machine-readable AI coding agent context (29 native primitives, granular `Ng*` directives, and lint replacement rules).
 - See [**ROADMAP.md**](./ROADMAP.md) for the `v0.9.0` platform maturity matrix and upcoming milestones.
 - See [**CHANGELOG.md**](./CHANGELOG.md) for release notes and detailed version history.
 

@@ -27,6 +27,17 @@ import { PACKAGES_CATALOG, type PackageSpec } from '../data/packages-catalog.dat
             Inspect Rust module graphs, arena safety invariants, and FFI backends under /api-rust/.
           </p>
         </a>
+        <article class="card api-card">
+          <span class="eyebrow">AI &amp; LLM Discovery</span>
+          <h2>llms.txt &amp; ai-catalog.json</h2>
+          <p>
+            Machine-readable specs for coding agents:
+            <a href="llms.txt"><code>llms.txt</code></a
+            >, <a href="llms-full.txt"><code>llms-full.txt</code></a
+            >, and <a href="ai-catalog.json"><code>ai-catalog.json</code></a
+            >.
+          </p>
+        </article>
       </section>
 
       <section class="card filter-bar">

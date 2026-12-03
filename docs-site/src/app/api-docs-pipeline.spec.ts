@@ -88,6 +88,40 @@ describe('build-api-docs pipeline and docs catalog parity', () => {
           }
         }
       }
+
+      // Verify AI/LLM discovery artifacts (llms.txt, llms-full.txt, ai-catalog.json)
+      expect(existsSync(join(outDir, 'llms.txt'))).toBe(true);
+      expect(existsSync(join(outDir, 'llms-full.txt'))).toBe(true);
+      expect(existsSync(join(outDir, 'ai-catalog.json'))).toBe(true);
+
+      const llmsTxt = readFileSync(join(outDir, 'llms.txt'), 'utf8');
+      expect(llmsTxt).toContain('# ng-desktop-engine');
+      expect(llmsTxt).toContain('ai-catalog.json');
+      expect(llmsTxt).toContain('llms-full.txt');
+      expect(llmsTxt).toContain('@ng-desktop/builders/eslint');
+
+      const aiCatalog = JSON.parse(readFileSync(join(outDir, 'ai-catalog.json'), 'utf8')) as {
+        schemaVersion: string;
+        packages: Array<{ name: string }>;
+        primitives: Array<{ directive: string }>;
+        lintRules: {
+          unsupportedHtmlTags: Record<string, unknown>;
+          browserOnlyGlobals: { BARE_OR_WINDOW_GLOBALS: Record<string, unknown> };
+        };
+      };
+      expect(aiCatalog.schemaVersion).toBe('1.0');
+      expect(aiCatalog.packages.length).toBe(7);
+      expect(aiCatalog.primitives.length).toBe(29);
+      for (const p of aiCatalog.primitives) {
+        expect(p.directive.startsWith('Ng')).toBe(true);
+      }
+      expect(aiCatalog.lintRules.unsupportedHtmlTags['svg']).toBeDefined();
+      expect(
+        aiCatalog.lintRules.browserOnlyGlobals.BARE_OR_WINDOW_GLOBALS['localStorage'],
+      ).toBeDefined();
+
+      expect(existsSync(resolve(repoRoot, 'llms.txt'))).toBe(true);
+      expect(existsSync(resolve(repoRoot, 'docs/ai-catalog.json'))).toBe(true);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
