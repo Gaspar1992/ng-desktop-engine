@@ -22,6 +22,18 @@ impl Gtk4Sys {
         }
     }
 
+    pub fn set_label_markup(&self, lbl: GtkHandle, markup: &str) {
+        if let Some(set_markup) = self.gtk_label_set_markup
+            && let Ok(c_str) = CString::new(markup)
+        {
+            unsafe {
+                set_markup(lbl.0, c_str.as_ptr());
+            }
+            return;
+        }
+        self.set_label_text(lbl, markup);
+    }
+
     pub fn set_button_label(&self, btn: GtkHandle, text: &str) {
         if let Ok(c_str) = CString::new(text) {
             unsafe {

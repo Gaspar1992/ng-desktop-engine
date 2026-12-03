@@ -9,7 +9,8 @@ use super::super::gtk4_callbacks::{
 };
 use super::super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::{
-    DialogConfig, GtkLinuxBackend, GtkWidgetType, NativeGtkWidget, PopoverConfig, WidgetVisibility,
+    DialogConfig, GtkLinuxBackend, GtkWidgetType, LabelTextMode, NativeGtkWidget, PopoverConfig,
+    WidgetVisibility,
 };
 use crate::engine::{EventMask, NodeId};
 
@@ -60,6 +61,7 @@ impl GtkLinuxBackend {
                 value_range: (0.0, 100.0),
                 dom_id: None,
                 active_stack_page: None,
+                text_mode: LabelTextMode::Plain,
             },
         );
     }

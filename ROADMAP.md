@@ -335,10 +335,11 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 21 (`v0.9.x`): First-Class OS Desktop Integration & UX Parity (Planned 🎯)
+### Phase 21 (`v0.9.x`): First-Class OS Desktop Integration & UX Parity (In Progress 🚧)
 
-- [ ] **Physical OS System Tray & Native App Menu:** Connect `traySetState` and `menuSetItems` to real OS widgets (`StatusNotifierItem` D-Bus / `NSStatusItem` & `NSMenu` / Win32 `Shell_NotifyIconW`) wired to `menu-action` / `tray-action`.
-- [ ] **FFI Native Clipboard (Text, Images, Files) & Outgoing Drag-and-Drop:** Replace subprocess clipboard helpers with direct `GdkClipboard`, `NSPasteboard`, and Win32 clipboard APIs, and support dragging files/data out of Angular widgets.
+- [x] **Physical OS System Tray & Native App Menu (`PR #81`):** Connected `traySetState` and `menuSetItems` to real OS widgets (`StatusNotifierItem` D-Bus / `NSStatusItem` & `NSMenu` / Win32 `Shell_NotifyIconW`) wired to `menu-action` / `tray-action`.
+- [x] **FFI Native Clipboard (Text, Images, Files) & Outgoing Drag-and-Drop (`PR #82`):** Replaced subprocess clipboard helpers with direct `GdkClipboard`, `NSPasteboard`, and Win32 clipboard APIs (`CF_UNICODETEXT` / `CF_HDROP`), and added `startDrag()` + `NativeDragSourceDirective` (`[ngNativeDragSource]`).
+- [x] **HTML-First Ergonomics (`<input type>` morphing, CSS container promotion & inline rich-text):** Dynamically upgrade `<input type="checkbox|range|password|search|number|switch">` and `<div>` (`display: grid` → `ng-grid`, `overflow: auto` → `ng-scroll`) in `NativeRenderer2` + `template-compiler.mjs`, and collapse inline `<strong>`/`<em>`/`<code>`/`<a>` inside `<p>`/`<span>` into Pango markup (`gtk_label_set_markup`).
 - [ ] **Single-Instance Lock, Deep Links & File Associations:** Prevent duplicate app processes, route `myapp://...` URLs and double-clicked OS files directly into `@ng-desktop/router`.
 - [ ] **Global OS Shortcuts, Rich Notifications & IME/Text Polish:** Support system-wide shortcuts (even unfocused), actionable notifications with reply/button callbacks, full IME composition, and native undo/redo stacks.
 

@@ -36,9 +36,10 @@ export function setNativeActiveElement(node: NativeElementNode | null): void {
  */
 export class NativeElementNode {
   readonly id: string;
-  readonly tag: string;
+  tag: string;
+  readonly sourceTag: string;
   readonly isComment: boolean;
-  readonly isVirtual: boolean;
+  isVirtual: boolean;
   readonly isText: boolean;
   parent: NativeElementNode | null = null;
   readonly children: NativeElementNode[] = [];
@@ -57,9 +58,17 @@ export class NativeElementNode {
     contains: (token: string) => boolean;
   };
 
-  constructor(id: string, tag: string, isComment = false, isVirtual = false, isText = false) {
+  constructor(
+    id: string,
+    tag: string,
+    isComment = false,
+    isVirtual = false,
+    isText = false,
+    sourceTag?: string,
+  ) {
     this.id = id;
     this.tag = tag;
+    this.sourceTag = (sourceTag ?? tag).trim().toLowerCase();
     this.isComment = isComment;
     this.isVirtual = isVirtual;
     this.isText = isText;

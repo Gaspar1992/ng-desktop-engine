@@ -289,6 +289,7 @@ describe('Native template compiler (Angular AST)', () => {
           <input id="q" type="search" />
           <input id="secret" type="password" />
           <input id="flag" type="checkbox" />
+          <input id="toggle" type="switch" />
           <input id="slider" type="range" />
           <input id="qty" type="number" />
           <input id="plain" />
@@ -297,6 +298,8 @@ describe('Native template compiler (Angular AST)', () => {
           <hr id="divider" />
           <progress id="meter" value="0.5"></progress>
           <details id="more" label="Info"><span>Inner</span></details>
+          <div id="grid_box" style="display: grid"></div>
+          <div id="scroll_box" style="overflow: auto"></div>
           <button id="submit_btn">Go</button>
         </div>
       `,
@@ -312,7 +315,8 @@ describe('Native template compiler (Angular AST)', () => {
       'preview:ng-image',
       'q:ng-search-entry',
       'secret:ng-password-entry',
-      'flag:ng-checkbox',
+      'flag:ng-check-button',
+      'toggle:ng-switch',
       'slider:ng-slider',
       'qty:ng-spin-button',
       'plain:ng-entry',
@@ -321,13 +325,18 @@ describe('Native template compiler (Angular AST)', () => {
       'divider:ng-separator',
       'meter:ng-progress-bar',
       'more:ng-expander',
+      'grid_box:ng-grid',
+      'scroll_box:ng-scroll',
       'submit_btn:ng-button',
     ]);
 
     const bundle = emitNgbBundle([], {}, {}, ast, null, 'html-tags.html');
     expect(bundle).toContain('create wrap ng-box');
     expect(bundle).toContain('create q ng-search-entry');
-    expect(bundle).toContain('create flag ng-checkbox');
+    expect(bundle).toContain('create flag ng-check-button');
+    expect(bundle).toContain('create toggle ng-switch');
+    expect(bundle).toContain('create grid_box ng-grid');
+    expect(bundle).toContain('create scroll_box ng-scroll');
     expect(bundle).toContain('create submit_btn ng-button');
   });
 });

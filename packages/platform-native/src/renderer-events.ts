@@ -1,4 +1,47 @@
+import {
+  DEFAULT_HTML_TAG_RULES,
+  defaultHtmlTagResolver,
+  HTML_CONTAINER_TAGS,
+  HTML_TO_NATIVE_TAG,
+  type HtmlElementDescriptor,
+  type HtmlTagRule,
+  HtmlTagResolver,
+  resolveHtmlInputNativeTag,
+} from './html-resolution';
 import { NativeElementNode } from './native-element';
+import {
+  defaultRichTextFormatter,
+  escapePangoText,
+  extractInlineRichTree,
+  formatRichTextNode,
+  INLINE_RICH_TEXT_TAGS,
+  type InlineRichNode,
+  PangoMarkupFormatter,
+  PlainTextFormatter,
+  type RichTextFormatter,
+  type RichTextStyleKind,
+} from './rich-text';
+
+export {
+  DEFAULT_HTML_TAG_RULES,
+  defaultHtmlTagResolver,
+  defaultRichTextFormatter,
+  escapePangoText,
+  extractInlineRichTree,
+  formatRichTextNode,
+  HTML_CONTAINER_TAGS,
+  HTML_TO_NATIVE_TAG,
+  type HtmlElementDescriptor,
+  type HtmlTagRule,
+  HtmlTagResolver,
+  INLINE_RICH_TEXT_TAGS,
+  type InlineRichNode,
+  PangoMarkupFormatter,
+  PlainTextFormatter,
+  resolveHtmlInputNativeTag,
+  type RichTextFormatter,
+  type RichTextStyleKind,
+};
 
 export const VIRTUAL_ANGULAR_TAGS = new Set([
   'ng-container',
@@ -46,55 +89,6 @@ export const TEXT_INPUT_TAGS = new Set([
   'ng-text-view',
   'gtk-text-view',
 ]);
-
-/**
- * 1:1 mapping from standard HTML elements to native desktop widget primitives.
- * Containers map to `ng-box` (1D Flexbox); text elements map to `ng-label`.
- * Angular component selectors (e.g. `app-*`, `router-outlet`, `ng-container`) are omitted
- * so they continue operating as virtual hosts.
- */
-export const HTML_TO_NATIVE_TAG: Readonly<Record<string, string>> = {
-  div: 'ng-box',
-  section: 'ng-box',
-  main: 'ng-box',
-  article: 'ng-box',
-  aside: 'ng-box',
-  nav: 'ng-box',
-  header: 'ng-box',
-  footer: 'ng-box',
-  form: 'ng-box',
-  ul: 'ng-box',
-  ol: 'ng-box',
-  li: 'ng-box',
-  figure: 'ng-box',
-  figcaption: 'ng-box',
-  p: 'ng-label',
-  span: 'ng-label',
-  label: 'ng-label',
-  h1: 'ng-label',
-  h2: 'ng-label',
-  h3: 'ng-label',
-  h4: 'ng-label',
-  h5: 'ng-label',
-  h6: 'ng-label',
-  strong: 'ng-label',
-  em: 'ng-label',
-  small: 'ng-label',
-  code: 'ng-label',
-  pre: 'ng-label',
-  a: 'ng-label',
-  button: 'ng-button',
-  img: 'ng-image',
-  hr: 'ng-separator',
-  input: 'ng-entry',
-  textarea: 'ng-text-view',
-  select: 'ng-select',
-  progress: 'ng-progress-bar',
-  details: 'ng-expander',
-  dialog: 'ng-dialog',
-  table: 'ng-list',
-  menu: 'ng-popover',
-};
 
 /**
  * Resolves an Angular template element tag into a native desktop widget tag (`ng-*`, `gtk-*`,
@@ -328,6 +322,8 @@ export function normalizeNativeEventPayload(
 export interface NativeRendererHooks {
   onRealElementCreated?: (tag: string, id: string) => void;
   getPrimaryWindowId?: () => string | null;
+  htmlTagResolver?: HtmlTagResolver;
+  richTextFormatter?: RichTextFormatter;
 }
 
 export interface VirtualListenerRegistration {

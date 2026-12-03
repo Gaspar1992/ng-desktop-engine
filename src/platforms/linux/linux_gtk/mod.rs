@@ -120,6 +120,12 @@ impl WidgetVisibility {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LabelTextMode {
+    Plain,
+    PangoMarkup,
+}
+
 pub(super) struct NativeGtkWidget {
     pub(super) handle: Option<GtkHandle>,
     pub(super) kind: GtkWidgetType,
@@ -153,6 +159,8 @@ pub(super) struct NativeGtkWidget {
     pub(super) dom_id: Option<String>,
     /// Active page name requested on a `GtkStack` container.
     pub(super) active_stack_page: Option<String>,
+    /// Whether `GtkLabel` text should be parsed as Pango markup (`gtk_label_set_markup`).
+    pub(super) text_mode: LabelTextMode,
 }
 
 type WindowStateSnapshot = (i32, i32, bool, bool, i32);

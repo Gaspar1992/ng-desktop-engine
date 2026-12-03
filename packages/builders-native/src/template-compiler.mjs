@@ -70,11 +70,9 @@ const HTML_TO_NATIVE_TAG = {
   dialog: 'ng-dialog',
 };
 
-function resolveNativeHtmlTag(tagName, attrs) {
-  const lower = String(tagName || '')
-    .trim()
-    .toLowerCase();
-  if (lower === 'input') {
+const HTML_TAG_RULES = [
+  (lower, attrs) => {
+    if (lower !== 'input') return null;
     const inputType = String(attrs?.type || '')
       .trim()
       .toLowerCase();
@@ -84,16 +82,38 @@ function resolveNativeHtmlTag(tagName, attrs) {
       case 'password':
         return 'ng-password-entry';
       case 'checkbox':
-        return 'ng-checkbox';
+        return 'ng-check-button';
       case 'range':
         return 'ng-slider';
       case 'number':
         return 'ng-spin-button';
+      case 'switch':
+        return 'ng-switch';
       default:
         return 'ng-entry';
     }
+  },
+  (lower, attrs) => {
+    const mapped = HTML_TO_NATIVE_TAG[lower];
+    if (mapped !== 'ng-box' || typeof attrs?.style !== 'string') return null;
+    if (/display\s*:\s*(inline-)?grid/i.test(attrs.style)) return 'ng-grid';
+    if (/overflow(-[xy])?\s*:\s*(auto|scroll)/i.test(attrs.style)) return 'ng-scroll';
+    return null;
+  },
+  (lower) => HTML_TO_NATIVE_TAG[lower] || null,
+];
+
+function resolveNativeHtmlTag(tagName, attrs) {
+  const lower = String(tagName || '')
+    .trim()
+    .toLowerCase();
+  for (const rule of HTML_TAG_RULES) {
+    const resolved = rule(lower, attrs);
+    if (resolved !== null) {
+      return resolved;
+    }
   }
-  return HTML_TO_NATIVE_TAG[lower] || tagName;
+  return tagName;
 }
 
 function isControlOrElementChild(child) {
