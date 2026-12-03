@@ -259,7 +259,7 @@ fn run_interactive_loop(
     }
 
     println!("\n--- Scene Graph Snapshot ---");
-    engine.print_tree(ctx.win_id, 0).unwrap();
+    let _ = engine.print_tree(ctx.win_id, 0);
 }
 
 fn run_installer_cli(args: &[String], cfg: &AngularNativeConfig, target: &str) {

@@ -199,14 +199,16 @@ impl Drop for GtkLinuxBackend {
         let Some(gtk) = &self.gtk else {
             return;
         };
-        for (_, widget) in &drained {
-            if widget.kind == GtkWidgetType::Popover
-                && let Some(handle) = widget.handle
-            {
-                gtk.popover_detach(handle);
+        let has_open_windows = gtk.open_window_count() > 0;
+        if has_open_windows {
+            for (_, widget) in &drained {
+                if widget.kind == GtkWidgetType::Popover
+                    && let Some(handle) = widget.handle
+                {
+                    gtk.popover_detach(handle);
+                }
             }
         }
-        let has_open_windows = gtk.open_window_count() > 0;
         for &(id, ref widget) in &drained {
             if widget.kind.is_toplevel() {
                 let packed = pack_node_id(id);
@@ -1161,5 +1163,32 @@ mod tests {
             rule,
         }]);
         assert_eq!(backend.css_reload_count(), 1);
+    }
+
+    #[test]
+    fn close_window_skips_destroyed_toplevel_handle_without_panicking() {
+        let mut backend = GtkLinuxBackend::new_headless();
+        let win = NodeId {
+            index: 41,
+            generation: 1,
+        };
+        backend.flush_commands(&[RenderCommand::CreateWidget {
+            id: win,
+            tag: String::from("ng-window"),
+        }]);
+        let packed = pack_node_id(win);
+        super::super::gtk4_callbacks::mark_window_destroyed(packed);
+        backend.flush_commands(&[RenderCommand::SetAttribute {
+            node: win,
+            key: String::from("close-window"),
+            value: String::from("true"),
+        }]);
+        assert!(
+            backend
+                .widgets
+                .get(&win)
+                .is_some_and(|w| w.handle.is_none())
+        );
+        clear_window_destroyed(packed);
     }
 }

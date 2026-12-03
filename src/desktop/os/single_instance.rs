@@ -166,6 +166,8 @@ pub fn default_single_instance_lock_path(app_id: &str) -> PathBuf {
         .collect();
     let safe_id = if sanitized.is_empty() {
         "ng-desktop-app"
+    } else if sanitized.len() > 32 {
+        &sanitized[..32]
     } else {
         sanitized.as_str()
     };
@@ -184,7 +186,12 @@ pub fn default_single_instance_lock_path(app_id: &str) -> PathBuf {
     #[cfg(not(unix))]
     let filename = format!("ng-desktop-{safe_id}.port");
 
-    base_dir.join(filename)
+    let candidate = base_dir.join(&filename);
+    #[cfg(unix)]
+    if candidate.to_string_lossy().len() > 96 {
+        return PathBuf::from("/tmp").join(filename);
+    }
+    candidate
 }
 
 #[cfg(unix)]
@@ -367,9 +374,14 @@ mod tests {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        env::temp_dir().join(format!(
-            "ng-desktop-si-test-{label}-{}-{nanos}.lock",
-            std::process::id()
+        #[cfg(unix)]
+        let dir = PathBuf::from("/tmp");
+        #[cfg(not(unix))]
+        let dir = env::temp_dir();
+        dir.join(format!(
+            "ngsi-{label}-{}-{}.s",
+            std::process::id(),
+            nanos % 1_000_000
         ))
     }
 
