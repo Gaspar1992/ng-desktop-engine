@@ -3,7 +3,9 @@ import { NgNativeBridge } from './bridge';
 import { mapAlignKeyword } from './css-style-parser';
 import { NativeElementNode } from './native-element';
 import {
-  buildRichTextMarkup,
+  defaultHtmlTagResolver,
+  defaultRichTextFormatter,
+  formatRichTextNode,
   HTML_CONTAINER_TAGS,
   INLINE_RICH_TEXT_TAGS,
   isImageTag,
@@ -13,7 +15,6 @@ import {
   type NativeRendererHooks,
   normalizeNativeEventPayload,
   parseHtmlBooleanFlag,
-  resolveHtmlInputNativeTag,
   resolveNativeTag,
   TEXT_BEARING_TAGS,
   TEXT_INPUT_TAGS,
@@ -306,8 +307,11 @@ export class NativeRenderer2 extends Renderer2 {
     }
     el.attributes.set(name, value);
     if (el.sourceTag === 'input' && name === 'type') {
-      const morphed = resolveHtmlInputNativeTag(value);
-      this.morphElementTag(el, morphed);
+      const resolver = this.hooks?.htmlTagResolver ?? defaultHtmlTagResolver;
+      const morphed = resolver.resolve({ tag: el.sourceTag, type: value });
+      if (morphed) {
+        this.morphElementTag(el, morphed);
+      }
       return;
     }
     if (name === 'class' || name === 'className') {
@@ -413,16 +417,15 @@ export class NativeRenderer2 extends Renderer2 {
     const key = style.trim().toLowerCase();
     const trimmed = strVal.trim();
     if (HTML_CONTAINER_TAGS.has(el.sourceTag) && el.tag === 'ng-box') {
-      const lowerVal = trimmed.toLowerCase();
-      if (key === 'display' && (lowerVal === 'grid' || lowerVal === 'inline-grid')) {
-        this.morphElementTag(el, 'ng-grid');
-        return;
-      }
-      if (
-        (key === 'overflow' || key === 'overflow-y' || key === 'overflow-x') &&
-        (lowerVal === 'auto' || lowerVal === 'scroll')
-      ) {
-        this.morphElementTag(el, 'ng-scroll');
+      const resolver = this.hooks?.htmlTagResolver ?? defaultHtmlTagResolver;
+      const promoted =
+        key === 'display'
+          ? resolver.resolve({ tag: el.sourceTag, display: trimmed })
+          : key === 'overflow' || key === 'overflow-y' || key === 'overflow-x'
+            ? resolver.resolve({ tag: el.sourceTag, overflow: trimmed })
+            : null;
+      if (promoted && promoted !== el.tag) {
+        this.morphElementTag(el, promoted);
         return;
       }
     }
@@ -538,7 +541,11 @@ export class NativeRenderer2 extends Renderer2 {
     }
     if (el.sourceTag === 'input' && name === 'type') {
       el.attributes.set(name, strVal);
-      this.morphElementTag(el, resolveHtmlInputNativeTag(strVal));
+      const resolver = this.hooks?.htmlTagResolver ?? defaultHtmlTagResolver;
+      const morphed = resolver.resolve({ tag: el.sourceTag, type: strVal });
+      if (morphed) {
+        this.morphElementTag(el, morphed);
+      }
       return;
     }
     if (name === 'value' && TEXT_INPUT_TAGS.has(el.tag)) {
@@ -950,7 +957,8 @@ export class NativeRenderer2 extends Renderer2 {
 
   private syncTextBearingParent(realParent: NativeElementNode): void {
     if (realParent.tag === 'ng-label' || realParent.tag === 'gtk-label') {
-      const { text, isMarkup } = buildRichTextMarkup(realParent);
+      const formatter = this.hooks?.richTextFormatter ?? defaultRichTextFormatter;
+      const { text, isMarkup } = formatRichTextNode(realParent, formatter);
       if (isMarkup && realParent.attributes.get('markup') !== 'true') {
         realParent.attributes.set('markup', 'true');
         this.bridge.setAttribute(realParent.id, 'markup', 'true');

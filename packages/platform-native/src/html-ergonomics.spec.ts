@@ -1,6 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ensureNgNativeBridge, NativeRendererFactory2, provideNativePlatform } from './index';
+import {
+  ensureNgNativeBridge,
+  HtmlTagResolver,
+  type InlineRichNode,
+  NativeRendererFactory2,
+  PangoMarkupFormatter,
+  PlainTextFormatter,
+  provideNativePlatform,
+} from './index';
 
 describe('HTML-first ergonomics in NativeRenderer2', () => {
   beforeEach(() => {
@@ -107,5 +115,30 @@ describe('HTML-first ergonomics in NativeRenderer2', () => {
     expect(queue).toContain(
       `text ${p.id} Hello &amp; <b>Angular</b> <i>fast</i><span underline="single">docs</span>`,
     );
+  });
+
+  it('supports custom HtmlTagResolver rules and interchangeable RichTextFormatter strategies', () => {
+    const customResolver = new HtmlTagResolver().register({
+      name: 'custom-date-input',
+      resolve: (desc) => (desc.tag === 'input' && desc.type === 'date' ? 'ng-calendar' : null),
+    });
+
+    expect(customResolver.resolve({ tag: 'input', type: 'date' })).toBe('ng-calendar');
+    expect(customResolver.resolve({ tag: 'input', type: 'checkbox' })).toBe('ng-check-button');
+    expect(customResolver.resolve({ tag: 'div', display: 'grid' })).toBe('ng-grid');
+
+    const ir: InlineRichNode[] = [
+      { kind: 'text', value: 'A & B ' },
+      { kind: 'styled', style: 'bold', children: [{ kind: 'text', value: 'bold' }] },
+      { kind: 'styled', style: 'code', children: [{ kind: 'text', value: 'x<y' }] },
+    ];
+    expect(new PangoMarkupFormatter().format(ir)).toEqual({
+      text: 'A &amp; B <b>bold</b><tt>x&lt;y</tt>',
+      isMarkup: true,
+    });
+    expect(new PlainTextFormatter().format(ir)).toEqual({
+      text: 'A & B boldx<y',
+      isMarkup: false,
+    });
   });
 });

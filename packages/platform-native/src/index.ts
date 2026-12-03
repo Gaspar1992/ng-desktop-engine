@@ -71,6 +71,26 @@ export {
   type NativeElementEvent,
   type NativeEventListener,
 } from './native-element';
+export {
+  DEFAULT_HTML_TAG_RULES,
+  defaultHtmlTagResolver,
+  HTML_CONTAINER_TAGS,
+  HtmlTagResolver,
+  resolveHtmlInputNativeTag,
+  type HtmlElementDescriptor,
+  type HtmlTagRule,
+} from './html-resolution';
+export {
+  defaultRichTextFormatter,
+  escapePangoText,
+  extractInlineRichTree,
+  formatRichTextNode,
+  PangoMarkupFormatter,
+  PlainTextFormatter,
+  type InlineRichNode,
+  type RichTextFormatter,
+  type RichTextStyleKind,
+} from './rich-text';
 export { HTML_TO_NATIVE_TAG, NativeRenderer2, resolveNativeTag } from './native-renderer';
 export { listenHostEvent, unwrapHostEventPayload } from './host-events';
 export { NativeRendererFactory2 } from './native-renderer-factory';
