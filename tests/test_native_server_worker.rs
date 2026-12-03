@@ -8,6 +8,10 @@ use std::process::{self, Command};
 use std::thread;
 use std::time::Duration;
 
+fn require_full_e2e() -> bool {
+    std::env::var("NG_E2E_REQUIRE_FULL").is_ok_and(|v| v == "1")
+}
+
 fn jsc_runtime(app_id: &str, permissions: AppPermissions) -> Option<JsRuntime> {
     let mut cfg = AngularNativeConfig::default_standalone(app_id);
     cfg.js_engine = String::from("jsc");
@@ -19,13 +23,31 @@ fn jsc_runtime(app_id: &str, permissions: AppPermissions) -> Option<JsRuntime> {
     Some(rt)
 }
 
+fn quickjs_runtime(app_id: &str, permissions: AppPermissions) -> Option<JsRuntime> {
+    let mut cfg = AngularNativeConfig::default_standalone(app_id);
+    cfg.js_engine = String::from("quickjs");
+    cfg.permissions = permissions;
+    JsRuntime::from_config(&cfg).ok()
+}
+
+fn preferred_runtime(app_id: &str, permissions: AppPermissions) -> JsRuntime {
+    jsc_runtime(app_id, permissions.clone())
+        .or_else(|| quickjs_runtime(app_id, permissions))
+        .expect("at least one JS runtime (jsc or quickjs) must initialize")
+}
+
 fn bundle_ts_with_esbuild(entry_ts: &str) -> Option<String> {
     let pnpm_dir = Path::new("node_modules/.pnpm");
-    let has_esbuild = fs::read_dir(pnpm_dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .any(|entry| entry.file_name().to_string_lossy().starts_with("esbuild@"));
+    let has_esbuild = fs::read_dir(pnpm_dir).is_ok_and(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("esbuild@"))
+    });
     if !has_esbuild {
+        assert!(
+            !require_full_e2e(),
+            "NG_E2E_REQUIRE_FULL=1 requires esbuild under node_modules/.pnpm"
+        );
         return None;
     }
 
@@ -169,9 +191,7 @@ fn routes_local_api_calls_to_isolated_server_worker_sqlite_and_hmr() {
         sqlite: true,
         ..AppPermissions::minimal()
     };
-    let Some(rt) = jsc_runtime(&app_id, offline_perms) else {
-        return;
-    };
+    let rt = preferred_runtime(&app_id, offline_perms);
     let Some(server_js) = bundle_ts_with_esbuild(NOTES_SERVER_ENTRY) else {
         return;
     };
@@ -258,15 +278,13 @@ fn routes_local_api_calls_to_isolated_server_worker_sqlite_and_hmr() {
 #[test]
 fn server_worker_routes_outbound_http_when_network_granted() {
     let net_app_id = format!("ng-server-worker-net-{}", process::id());
-    let Some(online_rt) = jsc_runtime(
+    let online_rt = preferred_runtime(
         &net_app_id,
         AppPermissions {
             network: true,
             ..AppPermissions::minimal()
         },
-    ) else {
-        return;
-    };
+    );
     let Some(server_js) = bundle_ts_with_esbuild(NOTES_SERVER_ENTRY) else {
         return;
     };
@@ -384,9 +402,7 @@ bootstrapNativeApplication(GreetingApp, {
 #[test]
 fn real_angular_22_httpclient_calls_local_native_server_backend() {
     let app_id = format!("ng-angular-server-e2e-{}", process::id());
-    let Some(rt) = jsc_runtime(&app_id, AppPermissions::minimal()) else {
-        return;
-    };
+    let rt = preferred_runtime(&app_id, AppPermissions::minimal());
     let (Some(server_js), Some(frontend_js)) = (
         bundle_ts_with_esbuild(GREETING_SERVER_ENTRY),
         bundle_ts_with_esbuild(GREETING_FRONTEND_ENTRY),

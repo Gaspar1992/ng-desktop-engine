@@ -437,4 +437,25 @@ mod tests {
         let bad_op = BinaryOpCodec.decode(&[250]).expect_err("bad opcode");
         assert!(bad_op.contains("Unknown binary opcode"));
     }
+
+    #[test]
+    fn binary_codec_rejects_invalid_utf8_and_handles_empty_input() {
+        assert_eq!(BinaryOpCodec.decode(&[]).expect("empty binary"), Vec::new());
+        assert_eq!(TextNgbCodec.decode(b"").expect("empty text"), Vec::new());
+
+        // Opcode 1 (CreateElement) with 2-byte invalid UTF-8 id
+        let invalid_utf8 = [1u8, 2, 0, 0, 0, 0xFF, 0xFE, 1, 0, 0, 0, b'x'];
+        let err = BinaryOpCodec
+            .decode(&invalid_utf8)
+            .expect_err("invalid utf8");
+        assert!(err.contains("Invalid UTF-8"));
+    }
+
+    #[test]
+    fn text_codec_rejects_malformed_utf8_input() {
+        let err = TextNgbCodec
+            .decode(&[0xFF, 0xFE])
+            .expect_err("invalid text utf8");
+        assert!(err.contains("Invalid UTF-8"));
+    }
 }
