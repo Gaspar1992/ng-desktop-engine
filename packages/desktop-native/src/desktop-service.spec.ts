@@ -621,4 +621,66 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     bridge.__dispatchEvent('__host__', 'open-url', { value: '{"url":"myapp://ignored"}' });
     expect(urls).toEqual(['myapp://pokemon/25?tab=stats']);
   });
+
+  it('registers global shortcuts and dispatches actionable notification callbacks', () => {
+    const bridge = ensureNgNativeBridge();
+    TestBed.configureTestingModule({ providers: [NativeDesktopService] });
+    const desktop = TestBed.inject(NativeDesktopService);
+
+    let shortcutTriggered = 0;
+    const globalEvents: Array<{ accelerator: string; actionId: string }> = [];
+    const notifActions: Array<{ notificationId: string; actionId: string; replyText?: string }> =
+      [];
+    const notifClosed: Array<{ notificationId: string; reason: string }> = [];
+
+    const unReg = desktop.registerGlobalShortcut(
+      'CommandOrControl+Shift+K',
+      'quick-capture',
+      () => {
+        shortcutTriggered += 1;
+      },
+    );
+    expect(desktop.globalShortcuts()).toEqual([
+      { accelerator: 'CommandOrControl+Shift+K', actionId: 'quick-capture' },
+    ]);
+
+    const unGlobal = desktop.onGlobalShortcut((ev) => globalEvents.push(ev));
+    const unNotifAct = desktop.onNotificationAction((ev) => notifActions.push(ev));
+    const unNotifClose = desktop.onNotificationClosed((ev) => notifClosed.push(ev));
+
+    const sent = desktop.sendRichNotification({
+      title: 'Incoming Message',
+      body: 'Reply inline',
+      urgency: 'critical',
+      actions: [{ id: 'open', label: 'Open' }],
+      replyPlaceholder: 'Type reply...',
+    });
+    expect(sent.id).toContain('notif-');
+
+    bridge.__dispatchEvent('__host__', 'global-shortcut', {
+      value: '{"accelerator":"CommandOrControl+Shift+K","actionId":"quick-capture"}',
+    });
+    bridge.__dispatchEvent('__host__', 'notification-action', {
+      value: `{"notificationId":"${sent.id}","actionId":"reply","replyText":"Sounds good!"}`,
+    });
+    bridge.__dispatchEvent('__host__', 'notification-closed', {
+      value: `{"notificationId":"${sent.id}","reason":"dismissed"}`,
+    });
+
+    expect(shortcutTriggered).toBe(1);
+    expect(globalEvents).toEqual([
+      { accelerator: 'CommandOrControl+Shift+K', actionId: 'quick-capture' },
+    ]);
+    expect(notifActions).toEqual([
+      { notificationId: sent.id, actionId: 'reply', replyText: 'Sounds good!' },
+    ]);
+    expect(notifClosed).toEqual([{ notificationId: sent.id, reason: 'dismissed' }]);
+    expect(desktop.dismissNotification(sent.id)).toBe(true);
+
+    unGlobal();
+    unNotifAct();
+    unNotifClose();
+    unReg();
+    expect(desktop.globalShortcuts()).toEqual([]);
+  });
 });

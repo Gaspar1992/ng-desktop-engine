@@ -123,6 +123,23 @@ export interface NativeDragStartResult {
   driver: string;
 }
 
+export type NativeNotificationUrgency = 'low' | 'normal' | 'critical';
+
+export interface NativeNotificationAction {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface NativeRichNotificationOptions {
+  readonly id?: string;
+  readonly title: string;
+  readonly body: string;
+  readonly icon?: string;
+  readonly urgency?: NativeNotificationUrgency;
+  readonly actions?: readonly NativeNotificationAction[];
+  readonly replyPlaceholder?: string;
+}
+
 export interface NativeShortcutBinding {
   accelerator: string;
   actionId: string;
@@ -284,6 +301,11 @@ export interface NgNativeBridge {
   registerShortcut?(accelerator: string, actionId: string): NativeShortcutBinding[];
   unregisterShortcut?(accelerator: string): NativeShortcutBinding[];
   getRegisteredShortcuts?(): NativeShortcutBinding[];
+  registerGlobalShortcut?(accelerator: string, actionId: string): NativeShortcutBinding[];
+  unregisterGlobalShortcut?(accelerator: string): NativeShortcutBinding[];
+  getGlobalShortcuts?(): NativeShortcutBinding[];
+  sendRichNotification?(options: NativeRichNotificationOptions): { id: string; driver?: string };
+  dismissNotification?(id: string): boolean;
   __dispatchEvent(id: string, eventName: string, eventPayload?: unknown): void;
   __dispatchAndDrain?(id: string, eventName: string, eventPayload?: unknown): string;
   __flushTimers(): void;

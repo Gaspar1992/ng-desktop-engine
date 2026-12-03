@@ -10,6 +10,7 @@ import type {
   NativeHttpConfig,
   NativeMenuItem,
   NativeNetworkStatus,
+  NativeRichNotificationOptions,
   NativeShortcutBinding,
   NativeTrayState,
   NativeWindowGeometry,
@@ -67,6 +68,8 @@ export function ensureNgNativeBridge(): NgNativeBridge {
       menuItems: [],
     };
     let shortcuts: NativeShortcutBinding[] = [];
+    let globalShortcuts: NativeShortcutBinding[] = [];
+    let nextRichNotifId = 1;
     let nextConfirmResponse: boolean | null = null;
     let networkStatus: NativeNetworkStatus = {
       online: true,
@@ -496,6 +499,39 @@ export function ensureNgNativeBridge(): NgNativeBridge {
       },
       getRegisteredShortcuts() {
         return shortcuts.map((s) => ({ ...s }));
+      },
+      registerGlobalShortcut(accelerator, actionId) {
+        const cleanAcc = accelerator.trim();
+        const cleanAction = actionId.trim();
+        if (!cleanAcc || !cleanAction) {
+          return globalShortcuts.map((s) => ({ ...s }));
+        }
+        const existing = globalShortcuts.find((s) => s.accelerator === cleanAcc);
+        if (existing) {
+          existing.actionId = cleanAction;
+        } else {
+          globalShortcuts.push({ accelerator: cleanAcc, actionId: cleanAction });
+        }
+        return globalShortcuts.map((s) => ({ ...s }));
+      },
+      unregisterGlobalShortcut(accelerator) {
+        const cleanAcc = accelerator.trim();
+        globalShortcuts = globalShortcuts.filter((s) => s.accelerator !== cleanAcc);
+        return globalShortcuts.map((s) => ({ ...s }));
+      },
+      getGlobalShortcuts() {
+        return globalShortcuts.map((s) => ({ ...s }));
+      },
+      sendRichNotification(options: NativeRichNotificationOptions) {
+        const id = options.id?.trim() || `notif-${nextRichNotifId++}`;
+        emit(
+          `comment rich_notify_${id} [${options.urgency ?? 'normal'}] ${options.title}: ${options.body}`,
+        );
+        return { id, driver: 'headless-memory' };
+      },
+      dismissNotification(id: string) {
+        emit(`comment dismiss_notify_${id}`);
+        return id.trim().length > 0;
       },
       __dispatchEvent(id, eventName, eventPayload = {}) {
         const callbacks = listenersByNode.get(id)?.get(eventName);

@@ -8,12 +8,13 @@ use crate::desktop::http_codec::{
     extract_json_raw_value, extract_json_string, extract_json_string_array, extract_json_u64,
 };
 use crate::desktop::{
-    AppMenuItem, ConfirmDialogRequest, DesktopTheme, ShortcutBinding, TrayState, WindowGeometry,
-    read_os_clipboard, write_os_clipboard,
+    AppMenuItem, ConfirmDialogRequest, DesktopTheme, NotificationActionButton, NotificationUrgency,
+    RichNotificationRequest, ShortcutBinding, TrayState, WindowGeometry, read_os_clipboard,
+    write_os_clipboard,
 };
 use std::time::Instant;
 
-use super::HostBridge;
+use super::{EventLoopWaker, HostBridge};
 
 #[derive(Debug, Clone)]
 pub(super) struct DesktopUiState {
@@ -667,5 +668,129 @@ impl HostBridge {
             return Self::err_json("WakeLock mutex poisoned");
         };
         format!(r#"{{"ok":true,"activeCount":{}}}"#, locks.active_count())
+    }
+
+    fn encode_global_shortcuts(shortcuts: &[crate::desktop::GlobalShortcutBinding]) -> String {
+        let entries: Vec<String> = shortcuts
+            .iter()
+            .map(|item| {
+                format!(
+                    r#"{{"accelerator":"{}","actionId":"{}"}}"#,
+                    escape_json(&item.accelerator),
+                    escape_json(&item.action_id),
+                )
+            })
+            .collect();
+        format!("[{}]", entries.join(","))
+    }
+
+    pub(super) fn handle_global_shortcut_register(&self, req_json: &str) -> String {
+        let acc = extract_json_string(req_json, "accelerator").unwrap_or_default();
+        let action_id = extract_json_string(req_json, "actionId").unwrap_or_default();
+        let Ok(mut ctrl) = self.global_shortcuts.lock() else {
+            return Self::err_json("GlobalShortcut mutex poisoned");
+        };
+        match ctrl.register(&acc, &action_id) {
+            Ok(list) => format!(
+                r#"{{"ok":true,"shortcuts":{},"driver":"{}"}}"#,
+                Self::encode_global_shortcuts(&list),
+                ctrl.backend().as_str(),
+            ),
+            Err(err) => Self::err_json(&err),
+        }
+    }
+
+    pub(super) fn handle_global_shortcut_unregister(&self, req_json: &str) -> String {
+        let acc = extract_json_string(req_json, "accelerator").unwrap_or_default();
+        let Ok(mut ctrl) = self.global_shortcuts.lock() else {
+            return Self::err_json("GlobalShortcut mutex poisoned");
+        };
+        let list = ctrl.unregister(&acc);
+        format!(
+            r#"{{"ok":true,"shortcuts":{},"driver":"{}"}}"#,
+            Self::encode_global_shortcuts(&list),
+            ctrl.backend().as_str(),
+        )
+    }
+
+    pub(super) fn handle_global_shortcut_list(&self) -> String {
+        let Ok(ctrl) = self.global_shortcuts.lock() else {
+            return Self::err_json("GlobalShortcut mutex poisoned");
+        };
+        format!(
+            r#"{{"ok":true,"shortcuts":{},"driver":"{}"}}"#,
+            Self::encode_global_shortcuts(&ctrl.list()),
+            ctrl.backend().as_str(),
+        )
+    }
+
+    pub(super) fn handle_notification_send(&self, req_json: &str) -> String {
+        let id = extract_json_string(req_json, "id").unwrap_or_default();
+        let title = extract_json_string(req_json, "title").unwrap_or_default();
+        let body = extract_json_string(req_json, "body").unwrap_or_default();
+        let icon = extract_json_string(req_json, "icon").unwrap_or_default();
+        let urgency_raw =
+            extract_json_string(req_json, "urgency").unwrap_or_else(|| String::from("normal"));
+        let reply_placeholder =
+            extract_json_string(req_json, "replyPlaceholder").filter(|s| !s.trim().is_empty());
+        let actions = extract_json_object_array(req_json, "actions")
+            .into_iter()
+            .filter_map(|raw_obj| {
+                let btn_id = extract_json_string(&raw_obj, "id").unwrap_or_default();
+                let label = extract_json_string(&raw_obj, "label").unwrap_or_default();
+                if btn_id.trim().is_empty() || label.trim().is_empty() {
+                    None
+                } else {
+                    Some(NotificationActionButton { id: btn_id, label })
+                }
+            })
+            .collect();
+
+        let Ok(mut ctrl) = self.notifications.lock() else {
+            return Self::err_json("Notification mutex poisoned");
+        };
+        let req = RichNotificationRequest {
+            id,
+            title,
+            body,
+            icon,
+            urgency: NotificationUrgency::from_str_lossy(&urgency_raw),
+            actions,
+            reply_placeholder,
+        };
+        match ctrl.send(req) {
+            Ok(assigned_id) => format!(
+                r#"{{"ok":true,"id":"{}","driver":"{}"}}"#,
+                escape_json(&assigned_id),
+                ctrl.backend().as_str(),
+            ),
+            Err(err) => Self::err_json(&err),
+        }
+    }
+
+    pub(super) fn handle_notification_dismiss(&self, req_json: &str) -> String {
+        let id = extract_json_string(req_json, "id").unwrap_or_default();
+        let Ok(mut ctrl) = self.notifications.lock() else {
+            return Self::err_json("Notification mutex poisoned");
+        };
+        let dismissed = ctrl.dismiss(&id);
+        self.waker.wake();
+        format!(r#"{{"ok":true,"dismissed":{dismissed}}}"#)
+    }
+
+    pub(super) fn handle_notification_trigger_action(&self, req_json: &str) -> String {
+        let id = extract_json_string(req_json, "id").unwrap_or_default();
+        let action_id = extract_json_string(req_json, "actionId").unwrap_or_default();
+        let reply_text = extract_json_string(req_json, "replyText");
+        let Ok(mut ctrl) = self.notifications.lock() else {
+            return Self::err_json("Notification mutex poisoned");
+        };
+        match ctrl.trigger_action(&id, &action_id, reply_text) {
+            Ok(()) => {
+                self.waker.wake();
+                String::from(r#"{"ok":true}"#)
+            }
+            Err(err) => Self::err_json(&err),
+        }
     }
 }
