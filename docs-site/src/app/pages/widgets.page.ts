@@ -133,6 +133,20 @@ import {
                 </dd>
               </div>
               <div>
+                <dt>Granular Directive</dt>
+                <dd>
+                  <code>{{ spec.directive }}</code>
+                </dd>
+              </div>
+              @if (spec.htmlShortcut) {
+                <div>
+                  <dt>HTML-First Shortcut</dt>
+                  <dd>
+                    <code>{{ spec.htmlShortcut }}</code>
+                  </dd>
+                </div>
+              }
+              <div>
                 <dt>Accepted Aliases</dt>
                 <dd>
                   @for (alias of spec.aliases; track $index) {
@@ -352,6 +366,8 @@ export class WidgetsPage {
       return (
         item.name.toLowerCase().includes(query) ||
         item.canonicalTag.toLowerCase().includes(query) ||
+        item.directive.toLowerCase().includes(query) ||
+        (item.htmlShortcut?.toLowerCase().includes(query) ?? false) ||
         item.aliases.some((alias) => alias.toLowerCase().includes(query)) ||
         item.gtk4.toLowerCase().includes(query) ||
         item.winui3.toLowerCase().includes(query) ||

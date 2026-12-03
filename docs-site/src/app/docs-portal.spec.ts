@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { compilePlaygroundToNgb } from './core/ngb-playground-compiler';
 import { DOCS_THEME_STORAGE_KEY, DocsThemeService } from './core/theme.service';
+import { PIPELINE_STAGES } from './data/architecture-pillars.data';
 import { PACKAGES_CATALOG } from './data/packages-catalog.data';
 import { PLAYGROUND_PRESETS } from './data/playground-presets.data';
 import { PRIMITIVES_CATALOG } from './data/primitives-catalog.data';
@@ -13,6 +14,7 @@ import { GettingStartedPage } from './pages/getting-started.page';
 import { HomePage } from './pages/home.page';
 import { PackagesPage } from './pages/packages.page';
 import { PlaygroundPage } from './pages/playground.page';
+import { PokedexShowcasePage } from './pages/pokedex-showcase.page';
 import { WidgetsPage } from './pages/widgets.page';
 
 describe('ng-desktop-docs portal', () => {
@@ -39,9 +41,21 @@ describe('ng-desktop-docs portal', () => {
 
     for (const primitive of PRIMITIVES_CATALOG) {
       expect(primitive.canonicalTag.length).toBeGreaterThan(0);
+      expect(primitive.directive.startsWith('Ng')).toBe(true);
       expect(primitive.gtk4.length).toBeGreaterThan(0);
       expect(primitive.winui3.length).toBeGreaterThan(0);
       expect(primitive.appkit.length).toBeGreaterThan(0);
+    }
+
+    const layoutStage = PIPELINE_STAGES.find((s) => s.id === 'layout-css');
+    expect(layoutStage?.modules).toContain('src/platforms/core/layout_solver.rs');
+
+    const htmlPreset = PLAYGROUND_PRESETS.find((p) => p.id === 'html-first-ergonomics');
+    expect(htmlPreset).toBeDefined();
+    if (htmlPreset) {
+      const compiled = compilePlaygroundToNgb(htmlPreset.template, htmlPreset.css, 'light');
+      expect(compiled.warnings).toEqual([]);
+      expect(compiled.roots[0]?.nativeTag).toBe('ng-box');
     }
 
     expect(PACKAGES_CATALOG.filter((p) => p.kind === 'library').length).toBe(7);
@@ -209,6 +223,7 @@ describe('ng-desktop-docs portal', () => {
         ArchitecturePage,
         PackagesPage,
         GettingStartedPage,
+        PokedexShowcasePage,
       ],
       providers: [provideRouter([])],
     });
@@ -237,6 +252,11 @@ describe('ng-desktop-docs portal', () => {
     expect(gsFixture.nativeElement.textContent).toContain('provideNativeHttpClient');
     expect(gsFixture.nativeElement.textContent).toContain('@ng-desktop/builders/eslint');
     expect(gsFixture.nativeElement.textContent).toContain('@ng-desktop/builders/oxlint');
+
+    const showcaseFixture = TestBed.createComponent(PokedexShowcasePage);
+    showcaseFixture.detectChanges();
+    expect(showcaseFixture.nativeElement.textContent).toContain('Pokédex');
+    expect(showcaseFixture.nativeElement.textContent).toContain('Desktop Workbench');
 
     const router = TestBed.inject(Router);
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);

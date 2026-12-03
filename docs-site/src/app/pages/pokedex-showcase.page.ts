@@ -7,12 +7,12 @@ import { RouterLink } from '@angular/router';
   template: `
     <div class="docs-container showcase-shell">
       <header class="page-head">
-        <span class="eyebrow">Reference Application · examples/counter-app</span>
-        <h1>Pokédex Desktop Showcase</h1>
+        <span class="eyebrow">Reference Applications · Pokédex &amp; Desktop Workbench</span>
+        <h1>Native Desktop Showcase Apps</h1>
         <p>
-          An end-to-end Angular 22 desktop application exercising 1,025-item 2D virtualization,
-          Signal Forms, local SQLite server routes, reactive dark/light CSS tokens, and OS-native
-          packaging.
+          Two end-to-end Angular 22 desktop applications in the repository exercising 2D
+          virtualization, Signal Forms, local SQLite server routes, multi-window dialogs, OS
+          keychain, drag-and-drop, and granular <code>Ng*</code> imports.
         </p>
       </header>
 
@@ -34,11 +34,12 @@ import { RouterLink } from '@angular/router';
           </p>
         </article>
         <article class="card">
-          <h2>3. Single Master-Detail Router Outlet</h2>
+          <h2>3. Single Router Outlet &amp; Split Detail</h2>
           <p>
-            A single <code>&lt;ng-paned&gt;</code> master-detail shell coordinates list filtering,
-            <code>Ctrl+F</code> search focus tokens, and <code>NativeStackRouteReuseStrategy</code>
-            without duplicate outlets or nested scrollports.
+            The shell hosts one <code>&lt;router-outlet /&gt;</code> inside
+            <code>&lt;ng-window&gt;</code>, while <code>PokemonDetailView</code> splits artwork and
+            base stats inside <code>&lt;ng-paned&gt;</code> with
+            <code>NativeStackRouteReuseStrategy</code>.
           </p>
         </article>
         <article class="card">
@@ -51,12 +52,24 @@ import { RouterLink } from '@angular/router';
       </section>
 
       <section class="card code-walkthrough">
-        <h2>Core Master-Detail Composition</h2>
+        <h2>Core Shell &amp; Granular Imports (examples/counter-app)</h2>
         <pre><code>{{ sampleTemplate }}</code></pre>
         <div class="cta-row">
           <a routerLink="/playground" class="btn btn-primary">Try Pokédex Preset in Playground</a>
           <a routerLink="/widgets" class="btn">Inspect Paned &amp; Virtual Grid Primitives</a>
         </div>
+      </section>
+
+      <section class="card code-walkthrough">
+        <span class="eyebrow">Second Reference App · examples/workbench-app</span>
+        <h2>Desktop Workbench (Multi-Window, DnD, Keychain &amp; 10k Rows)</h2>
+        <p>
+          Exercises secondary <code>&lt;ng-window&gt;</code> inspectors, modal
+          <code>&lt;ng-dialog [transientFor]&gt;</code> close guards,
+          <code>NativeDropTargetDirective</code> + kernel FS watch, 10,000-row
+          <code>&lt;ng-virtual-list&gt;</code> (<code>FenwickOffsetTree</code>),
+          <code>NativeSecureStorageService</code>, streaming HTTP, and WebSockets.
+        </p>
       </section>
     </div>
   `,
@@ -117,13 +130,11 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class PokedexShowcasePage {
-  readonly sampleTemplate = `<ng-window title="Pokédex Desktop" [default-width]="1080" [default-height]="720" [theme]="theme()">
-  <ng-header-bar title="Pokédex — Angular 22 Native">
-    <ng-button [label]="themeLabel()" (click)="toggleTheme()"></ng-button>
-  </ng-header-bar>
-  <ng-paned orientation="horizontal" [position]="460">
-    <app-catalog-view />
+  readonly sampleTemplate = `// imports: [NgWindow, NgHeaderBar, NgBox, NgButton, RouterOutlet]
+<ng-window title="Pokédex Nacional" [width]="1080" [height]="720" [theme]="theme()">
+  <ng-header-bar [subtitle]="subtitle()">Pokédex Nacional</ng-header-bar>
+  <ng-box orientation="vertical" [spacing]="12">
     <router-outlet />
-  </ng-paned>
+  </ng-box>
 </ng-window>`;
 }

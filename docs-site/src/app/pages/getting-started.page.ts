@@ -63,9 +63,13 @@ import { RouterLink } from '@angular/router';
         <p>
           Swap <code>bootstrapApplication</code> for <code>bootstrapNativeApplication</code> in
           <code>src/main.ts</code> and register <code>provideNativePlatform()</code> along with
-          optional router, forms, HTTP, desktop, and SQLite server providers.
+          optional router, forms, HTTP, desktop, and SQLite server providers. In standalone
+          components, import only the granular <code>Ng*</code> directives you use (such as
+          <code>NgWindow</code>, <code>NgBox</code>, <code>NgLabel</code>, and
+          <code>NgButton</code>) — or <code>NATIVE_UI_DIRECTIVES</code> as a convenience bundle.
         </p>
         <pre><code>{{ bootstrapSnippet }}</code></pre>
+        <pre><code>{{ granularComponentSnippet }}</code></pre>
       </section>
 
       <section class="card step-card">
@@ -182,6 +186,26 @@ bootstrapNativeApplication(App, {
     provideNativeHttpClient(),
   ],
 });`;
+
+  readonly granularComponentSnippet = `// src/app/app.ts — tree-shakeable granular Ng* imports
+import { Component, signal } from '@angular/core';
+import { NgBox, NgButton, NgLabel, NgWindow } from '@ng-desktop/platform';
+
+@Component({
+  selector: 'app-root',
+  imports: [NgWindow, NgBox, NgLabel, NgButton],
+  template: \`
+    <ng-window title="Desktop App" [width]="960" [height]="640">
+      <ng-box orientation="vertical" [spacing]="12">
+        <ng-label [text]="'Count: ' + count()"></ng-label>
+        <ng-button label="Increment" (click)="count.update(n => n + 1)"></ng-button>
+      </ng-box>
+    </ng-window>
+  \`,
+})
+export class App {
+  readonly count = signal(0);
+}`;
 
   readonly cliCommands = `# Build Angular app, .ngb bundle, and server routes
 ng build && pnpm exec ng-desktop build
