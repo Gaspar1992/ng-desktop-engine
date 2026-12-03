@@ -4,6 +4,7 @@ import {
   type CanvasCommandsInput,
   type CanvasRenderMode,
 } from '../canvas-2d';
+import { serializeGpuCommands, type GpuCommandsInput } from '../canvas-gpu';
 import {
   bindSignalInputs,
   type NativeAttrInput,
@@ -708,6 +709,8 @@ export class NgSpinButton {
 })
 export class NgCanvas {
   readonly commands = input<CanvasCommandsInput>();
+  readonly gpuCommands = input<GpuCommandsInput>();
+  readonly gpuCommandsAttr = input<GpuCommandsInput>(undefined, { alias: 'gpu-commands' });
   readonly fps = input<NativeNumberInput>();
   readonly renderMode = input<CanvasRenderMode>();
   readonly renderModeAttr = input<CanvasRenderMode>(undefined, { alias: 'render-mode' });
@@ -716,11 +719,16 @@ export class NgCanvas {
     const val = this.commands();
     return val === undefined ? undefined : serializeCanvasCommands(val);
   });
+  private readonly serializedGpuCommands = computed(() => {
+    const val = this.gpuCommands() ?? this.gpuCommandsAttr();
+    return val === undefined ? undefined : serializeGpuCommands(val);
+  });
   private readonly resolvedRenderMode = computed(() => this.renderMode() ?? this.renderModeAttr());
 
   constructor() {
     bindSignalInputs([
       ['commands', this.serializedCommands],
+      ['gpu-commands', this.serializedGpuCommands],
       ['fps', this.fps],
       ['render-mode', this.resolvedRenderMode],
     ]);

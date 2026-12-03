@@ -146,6 +146,7 @@ pub enum WidgetKind {
         commands: String,
         fps: u32,
         render_mode: String,
+        gpu_commands: String,
     },
     Anchor {
         comment: String,
@@ -304,6 +305,7 @@ impl WidgetKind {
                 commands: String::new(),
                 fps: 60,
                 render_mode: String::from("2d"),
+                gpu_commands: String::new(),
             }),
             "ng-anchor" | "#comment" => Ok(Self::Anchor {
                 comment: String::new(),

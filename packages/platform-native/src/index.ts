@@ -48,6 +48,24 @@ export {
   type CanvasTranslateCommand,
 } from './canvas-2d';
 export {
+  createNativeCanvasHostAdapter,
+  NativeCanvasGpuContext,
+  serializeGpuCommands,
+  type CanvasHostEventListener,
+  type GpuBufferCommand,
+  type GpuClearCommand,
+  type GpuCommand,
+  type GpuCommandsInput,
+  type GpuDrawCommand,
+  type GpuDrawIndexedCommand,
+  type GpuPipelineCommand,
+  type GpuShaderModuleCommand,
+  type GpuUniformCommand,
+  type GpuViewportCommand,
+  type NativeCanvasHostAdapter,
+  type NativeCanvasHostAdapterOptions,
+} from './canvas-gpu';
+export {
   clearRuntimeStyleCache,
   formatParsedStyleExtensions,
   getRuntimeStyleCacheSize,

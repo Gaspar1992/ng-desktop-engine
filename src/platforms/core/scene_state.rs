@@ -1,4 +1,5 @@
 use super::canvas_commands::parse_canvas_commands;
+use super::canvas_gpu::parse_gpu_commands;
 use super::canvas_surface::{CanvasRenderMode, CanvasSurfaceRegistry};
 use super::widget_tag::WidgetTag;
 use crate::desktop::DesktopTheme;
@@ -250,6 +251,10 @@ impl NativeSceneState {
             && let Ok(cmds) = parse_canvas_commands(value)
         {
             self.canvas_surfaces.set_commands(c_key, cmds);
+        } else if key == "gpu-commands"
+            && let Ok(gpu_cmds) = parse_gpu_commands(value)
+        {
+            self.canvas_surfaces.set_gpu_commands(c_key, gpu_cmds);
         } else if key == "render-mode" {
             self.canvas_surfaces
                 .set_render_mode(c_key, CanvasRenderMode::parse(value));

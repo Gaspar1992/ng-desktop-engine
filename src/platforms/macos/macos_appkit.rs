@@ -809,6 +809,11 @@ mod tests {
                 key: String::from("render-mode"),
                 value: String::from("webgpu"),
             },
+            RenderCommand::SetAttribute {
+                node: canvas,
+                key: String::from("gpu-commands"),
+                value: String::from(r#"[{"op":"clear","r":0.1,"g":0.2,"b":0.3,"a":1.0}]"#),
+            },
         ]);
         let node = backend.inner.state.get_node(canvas).unwrap();
         assert_eq!(node.native_class, "NSView");
@@ -818,6 +823,7 @@ mod tests {
         let surface = backend.inner.state.canvas_surfaces().get(key).unwrap();
         assert_eq!(surface.mode, CanvasRenderMode::WebGpu);
         assert_eq!(surface.commands.len(), 1);
+        assert_eq!(surface.gpu_commands.len(), 1);
 
         backend.flush_commands(&[RenderCommand::DestroyWidget { id: canvas }]);
         assert!(backend.inner.state.canvas_surfaces().get(key).is_none());

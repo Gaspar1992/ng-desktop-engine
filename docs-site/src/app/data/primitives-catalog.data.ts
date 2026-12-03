@@ -424,7 +424,7 @@ export const PRIMITIVES_CATALOG: readonly PrimitiveSpec[] = [
     gtk4: 'GtkDrawingArea (Cairo)',
     winui3: 'Microsoft.UI.Xaml.Controls.Canvas',
     appkit: 'NSView (CALayer)',
-    attributes: ['width', 'height', 'commands', 'fps', 'render-mode'],
+    attributes: ['width', 'height', 'commands', 'gpu-commands', 'fps', 'render-mode'],
     events: ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'canvas-resize'],
     summary:
       'Hardware/Cairo-backed 2D vector drawing surface consuming batched `NativeCanvasContext2D` draw commands (`clear`, `rect`, `circle`, `line`, `path`, `text`, transforms).',

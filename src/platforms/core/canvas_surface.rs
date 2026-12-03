@@ -1,6 +1,7 @@
 //! Cross-OS surface contracts, 2D painter trait, and GPU surface lifecycle for `<ng-canvas>`.
 
 use super::canvas_commands::{CanvasDrawCommand, RgbaColor};
+use super::canvas_gpu::GpuCommand;
 use std::collections::HashMap;
 
 /// Active rendering backend mode requested for an `<ng-canvas>` surface.
@@ -276,6 +277,8 @@ pub struct CanvasSurfaceState {
     pub metrics: CanvasSurfaceMetrics,
     pub commands: Vec<CanvasDrawCommand>,
     pub frame_seq: u64,
+    pub gpu_commands: Vec<GpuCommand>,
+    pub gpu_frame_seq: u64,
 }
 
 /// Shared registry storing `<ng-canvas>` draw buffers, dimensions, and render modes.
@@ -300,6 +303,12 @@ impl CanvasSurfaceRegistry {
         let entry = self.surfaces.entry(key).or_default();
         entry.commands = commands;
         entry.frame_seq = entry.frame_seq.saturating_add(1);
+    }
+
+    pub fn set_gpu_commands(&mut self, key: usize, commands: Vec<GpuCommand>) {
+        let entry = self.surfaces.entry(key).or_default();
+        entry.gpu_commands = commands;
+        entry.gpu_frame_seq = entry.gpu_frame_seq.saturating_add(1);
     }
 
     pub fn set_render_mode(&mut self, key: usize, mode: CanvasRenderMode) {

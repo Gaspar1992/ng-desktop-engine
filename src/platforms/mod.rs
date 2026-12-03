@@ -7,7 +7,9 @@ pub mod macos;
 pub mod windows;
 
 pub(crate) use core::retained_backend;
-pub use core::{canvas_commands, canvas_surface, headless, layout_solver, scene_state, widget_tag};
+pub use core::{
+    canvas_commands, canvas_gpu, canvas_surface, headless, layout_solver, scene_state, widget_tag,
+};
 pub use linux::{gtk4_callbacks, gtk4_styling, gtk4_sys, gtk4_widgets, linux_gtk};
 pub use macos::{appkit_sys, macos_appkit};
 pub use windows::{win32_sys, windows_winui};
