@@ -20,6 +20,7 @@
     "docs:serve": "ng serve ng-desktop-docs",
     "docs:build": "ng build ng-desktop-docs",
     "docs:api": "node scripts/build-api-docs.mjs",
+    "docs:ai": "node scripts/build-api-docs.mjs --skip-rust --sync-repo-ai",
     "docs:site": "pnpm run docs:build && pnpm run docs:api",
     "docs:test": "ng test ng-desktop-docs --watch=false",
     "workbench:build": "ng build ng-desktop-workbench",

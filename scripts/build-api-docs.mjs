@@ -11,6 +11,7 @@ import {
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { generateAiDocsArtifacts, writeAiDocsToDir } from './build-ai-docs.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -32,12 +33,15 @@ const KIND_ORDER = ['Function', 'Class', 'Interface', 'Type', 'Enum', 'Const'];
 function parseCliArgs(argv) {
   let outDir = DEFAULT_OUT_DIR;
   let skipRust = false;
+  let syncRepoAi = false;
   let baseHref = '/ng-desktop-engine/';
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--skip-rust') {
       skipRust = true;
+    } else if (arg === '--sync-repo-ai') {
+      syncRepoAi = true;
     } else if (arg.startsWith('--out-dir=')) {
       const val = arg.slice('--out-dir='.length).trim();
       if (val) outDir = resolve(ROOT_DIR, val);
@@ -55,7 +59,7 @@ function parseCliArgs(argv) {
     }
   }
 
-  return { outDir, skipRust, baseHref };
+  return { outDir, skipRust, syncRepoAi, baseHref };
 }
 
 function escapeHtml(raw) {
@@ -808,7 +812,7 @@ function buildRustLandingHtml() {
 }
 
 function main() {
-  const { outDir, skipRust, baseHref } = parseCliArgs(process.argv.slice(2));
+  const { outDir, skipRust, syncRepoAi, baseHref } = parseCliArgs(process.argv.slice(2));
   mkdirSync(outDir, { recursive: true });
 
   const apiTsDir = resolve(outDir, 'api-ts');
@@ -831,6 +835,22 @@ function main() {
   process.stdout.write(
     `[Docs API] Generated TypeScript API reference (${catalog.packages.length} packages, ${totalTsSymbols} symbols) -> ${apiTsDir}\n`,
   );
+
+  const aiArtifacts = generateAiDocsArtifacts({
+    rootDir: ROOT_DIR,
+    tsCatalog: catalog,
+    baseHref,
+  });
+  writeAiDocsToDir(outDir, aiArtifacts);
+  process.stdout.write(
+    `[Docs AI] Generated llms.txt, llms-full.txt, and ai-catalog.json -> ${outDir}\n`,
+  );
+
+  if (syncRepoAi) {
+    writeFileSync(resolve(ROOT_DIR, 'llms.txt'), aiArtifacts.llmsRepoTxt, 'utf8');
+    writeFileSync(resolve(ROOT_DIR, 'docs/ai-catalog.json'), aiArtifacts.aiCatalogJson, 'utf8');
+    process.stdout.write('[Docs AI] Synced repository llms.txt and docs/ai-catalog.json\n');
+  }
 
   if (!skipRust) {
     process.stdout.write('[Docs API] Building Rust documentation (cargo doc --no-deps)...\n');

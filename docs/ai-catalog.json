@@ -1,0 +1,2473 @@
+{
+  "schemaVersion": "1.0",
+  "name": "ng-desktop-engine",
+  "version": "0.9.0",
+  "repository": "https://github.com/Gaspar1992/ng-desktop-engine",
+  "docsUrl": "https://gaspar1992.github.io/ng-desktop-engine/",
+  "baseHref": "/ng-desktop-engine/",
+  "conventions": [
+    "Angular 22+ zoneless Signals runtime backed by Rust + GTK4 / WinUI 3 / AppKit — zero WebView and zero Electron.",
+    "Prefer importing granular standalone Ng* directives (NgWindow, NgBox, NgButton, NgLabel, etc.) from @ng-desktop/platform (each composes NativeElementInputs via hostDirectives); NATIVE_UI_DIRECTIVES remains available as a convenience bundle.",
+    "HTML-First Ergonomics: standard HTML tags (<div>, <p>, <button>, <input type=\"checkbox|range|password|search|number|switch\">, <select>, <textarea>, <dialog>, <hr>, <img>) and inline rich-text (<strong>, <em>, <code>, <a>) map automatically to native widgets.",
+    "Never use browser-only DOM/storage APIs (window.localStorage, sessionStorage, document.querySelector*, alert/confirm/prompt) or unsupported tags (<svg>, <iframe>, <canvas>, <video>, <audio>) in native desktop code.",
+    "Enable @ng-desktop/builders/eslint and @ng-desktop/builders/oxlint to catch unsupported HTML tags, attributes, and browser-only globals at edit time with exact @ng-desktop/* replacements."
+  ],
+  "quickstart": {
+    "install": "ng add @ng-desktop/builders",
+    "build": "ng build && npx ng-desktop build",
+    "run": "npx ng-desktop run",
+    "eslintImport": "@ng-desktop/builders/eslint",
+    "oxlintImport": "@ng-desktop/builders/oxlint"
+  },
+  "packages": [
+    {
+      "name": "@ng-desktop/platform",
+      "slug": "platform",
+      "symbolCount": 148,
+      "symbols": [
+        {
+          "name": "bootstrapNativeApplication",
+          "kind": "Function",
+          "signature": "function bootstrapNativeApplication(rootComponent: Type<unknown>, appConfig?: ApplicationConfig): NativeBootstrapContext"
+        },
+        {
+          "name": "clearRuntimeStyleCache",
+          "kind": "Function",
+          "signature": "function clearRuntimeStyleCache(): void"
+        },
+        {
+          "name": "computeVariableVirtualSliceRange",
+          "kind": "Function",
+          "signature": "function computeVariableVirtualSliceRange(tree: FenwickOffsetTree, scrollTop: number, viewportHeight: number, overscan?: number): VirtualSliceRange"
+        },
+        {
+          "name": "computeVirtualGridSliceRange",
+          "kind": "Function",
+          "signature": "function computeVirtualGridSliceRange(options: VirtualGridSliceOptions): VirtualGridSliceRange"
+        },
+        {
+          "name": "computeVirtualSliceRange",
+          "kind": "Function",
+          "signature": "function computeVirtualSliceRange(totalItems: number, scrollTop: number, viewportHeight: number, itemHeight: number, overscan?: number): VirtualSliceRange"
+        },
+        {
+          "name": "createNativeDocument",
+          "kind": "Function",
+          "signature": "function createNativeDocument(root?: NativeElementNode): NativeDocumentFacade"
+        },
+        {
+          "name": "ensureNgNativeBridge",
+          "kind": "Function",
+          "signature": "function ensureNgNativeBridge(): NgNativeBridge"
+        },
+        {
+          "name": "escapePangoText",
+          "kind": "Function",
+          "signature": "function escapePangoText(raw: string): string"
+        },
+        {
+          "name": "extractInlineRichTree",
+          "kind": "Function",
+          "signature": "function extractInlineRichTree(root: NativeElementNode): InlineRichNode[]"
+        },
+        {
+          "name": "formatParsedStyleExtensions",
+          "kind": "Function",
+          "signature": "function formatParsedStyleExtensions(rule: ParsedStyleRule): string"
+        },
+        {
+          "name": "formatRichTextNode",
+          "kind": "Function",
+          "signature": "function formatRichTextNode(root: NativeElementNode, formatter?: RichTextFormatter): { text: string; isMarkup: boolean; }"
+        },
+        {
+          "name": "getNativeActiveElement",
+          "kind": "Function",
+          "signature": "function getNativeActiveElement(): NativeElementNode | null"
+        },
+        {
+          "name": "getRuntimeStyleCacheSize",
+          "kind": "Function",
+          "signature": "function getRuntimeStyleCacheSize(): number"
+        },
+        {
+          "name": "listenHostEvent",
+          "kind": "Function",
+          "signature": "function listenHostEvent<T>(eventName: string, handler: (payload: T) => void): () => void"
+        },
+        {
+          "name": "matchesKeyboardEvent",
+          "kind": "Function",
+          "signature": "function matchesKeyboardEvent(eventName: string, payload: NativeKeyEventPayload): boolean"
+        },
+        {
+          "name": "parseRuntimeStyles",
+          "kind": "Function",
+          "signature": "function parseRuntimeStyles(cssSource: string): ParsedStyleRule[]"
+        },
+        {
+          "name": "provideNativeEcosystemCompat",
+          "kind": "Function",
+          "signature": "function provideNativeEcosystemCompat(options?: NativeEcosystemCompatOptions): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativeErrorHandler",
+          "kind": "Function",
+          "signature": "function provideNativeErrorHandler(): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativeImageLoader",
+          "kind": "Function",
+          "signature": "function provideNativeImageLoader(): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativeKeyEvents",
+          "kind": "Function",
+          "signature": "function provideNativeKeyEvents(): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativePlatform",
+          "kind": "Function",
+          "signature": "function provideNativePlatform(): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativeTitle",
+          "kind": "Function",
+          "signature": "function provideNativeTitle(windowNodeId?: string): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativeViewportScroller",
+          "kind": "Function",
+          "signature": "function provideNativeViewportScroller(): EnvironmentProviders"
+        },
+        {
+          "name": "provideSystemLocale",
+          "kind": "Function",
+          "signature": "function provideSystemLocale(): EnvironmentProviders"
+        },
+        {
+          "name": "resolveHtmlInputNativeTag",
+          "kind": "Function",
+          "signature": "function resolveHtmlInputNativeTag(inputType: string): string"
+        },
+        {
+          "name": "resolveNativeTag",
+          "kind": "Function",
+          "signature": "function resolveNativeTag(tag: string): string | null"
+        },
+        {
+          "name": "setNativeActiveElement",
+          "kind": "Function",
+          "signature": "function setNativeActiveElement(node: NativeElementNode | null): void"
+        },
+        {
+          "name": "unwrapHostEventPayload",
+          "kind": "Function",
+          "signature": "function unwrapHostEventPayload<T>(raw: unknown): T | null"
+        },
+        {
+          "name": "FenwickOffsetTree",
+          "kind": "Class",
+          "signature": "class FenwickOffsetTree"
+        },
+        {
+          "name": "HtmlTagResolver",
+          "kind": "Class",
+          "signature": "class HtmlTagResolver"
+        },
+        {
+          "name": "NativeAriaAnnouncer",
+          "kind": "Class",
+          "signature": "class NativeAriaAnnouncer"
+        },
+        {
+          "name": "NativeContainerDirective",
+          "kind": "Class",
+          "signature": "class NativeContainerDirective"
+        },
+        {
+          "name": "NativeDevToolsHook",
+          "kind": "Class",
+          "signature": "class NativeDevToolsHook"
+        },
+        {
+          "name": "NativeElementDirective",
+          "kind": "Class",
+          "signature": "class NativeElementDirective"
+        },
+        {
+          "name": "NativeElementInputs",
+          "kind": "Class",
+          "signature": "class NativeElementInputs"
+        },
+        {
+          "name": "NativeElementNode",
+          "kind": "Class",
+          "signature": "class NativeElementNode"
+        },
+        {
+          "name": "NativeInputWidgetDirective",
+          "kind": "Class",
+          "signature": "class NativeInputWidgetDirective"
+        },
+        {
+          "name": "NativeKeyEventsPlugin",
+          "kind": "Class",
+          "signature": "class NativeKeyEventsPlugin"
+        },
+        {
+          "name": "NativeListDirective",
+          "kind": "Class",
+          "signature": "class NativeListDirective"
+        },
+        {
+          "name": "NativeMediaAndMeterDirective",
+          "kind": "Class",
+          "signature": "class NativeMediaAndMeterDirective"
+        },
+        {
+          "name": "NativeNumericRangeDirective",
+          "kind": "Class",
+          "signature": "class NativeNumericRangeDirective"
+        },
+        {
+          "name": "NativePopoverDirective",
+          "kind": "Class",
+          "signature": "class NativePopoverDirective"
+        },
+        {
+          "name": "NativeRenderer2",
+          "kind": "Class",
+          "signature": "class NativeRenderer2"
+        },
+        {
+          "name": "NativeRendererFactory2",
+          "kind": "Class",
+          "signature": "class NativeRendererFactory2"
+        },
+        {
+          "name": "NativeStorage",
+          "kind": "Class",
+          "signature": "class NativeStorage"
+        },
+        {
+          "name": "NativeSystemErrorHandler",
+          "kind": "Class",
+          "signature": "class NativeSystemErrorHandler"
+        },
+        {
+          "name": "NativeTextWidgetDirective",
+          "kind": "Class",
+          "signature": "class NativeTextWidgetDirective"
+        },
+        {
+          "name": "NativeTitleService",
+          "kind": "Class",
+          "signature": "class NativeTitleService"
+        },
+        {
+          "name": "NativeViewportScroller",
+          "kind": "Class",
+          "signature": "class NativeViewportScroller"
+        },
+        {
+          "name": "NativeVirtualGridComponent",
+          "kind": "Class",
+          "signature": "class NativeVirtualGridComponent"
+        },
+        {
+          "name": "NativeVirtualListComponent",
+          "kind": "Class",
+          "signature": "class NativeVirtualListComponent"
+        },
+        {
+          "name": "NativeWindowDirective",
+          "kind": "Class",
+          "signature": "class NativeWindowDirective"
+        },
+        {
+          "name": "NgBox",
+          "kind": "Class",
+          "signature": "class NgBox"
+        },
+        {
+          "name": "NgButton",
+          "kind": "Class",
+          "signature": "class NgButton"
+        },
+        {
+          "name": "NgCheckbox",
+          "kind": "Class",
+          "signature": "class NgCheckbox"
+        },
+        {
+          "name": "NgClamp",
+          "kind": "Class",
+          "signature": "class NgClamp"
+        },
+        {
+          "name": "NgDialog",
+          "kind": "Class",
+          "signature": "class NgDialog"
+        },
+        {
+          "name": "NgEntry",
+          "kind": "Class",
+          "signature": "class NgEntry"
+        },
+        {
+          "name": "NgExpander",
+          "kind": "Class",
+          "signature": "class NgExpander"
+        },
+        {
+          "name": "NgFlow",
+          "kind": "Class",
+          "signature": "class NgFlow"
+        },
+        {
+          "name": "NgGrid",
+          "kind": "Class",
+          "signature": "class NgGrid"
+        },
+        {
+          "name": "NgHeaderBar",
+          "kind": "Class",
+          "signature": "class NgHeaderBar"
+        },
+        {
+          "name": "NgImage",
+          "kind": "Class",
+          "signature": "class NgImage"
+        },
+        {
+          "name": "NgLabel",
+          "kind": "Class",
+          "signature": "class NgLabel"
+        },
+        {
+          "name": "NgLevelBar",
+          "kind": "Class",
+          "signature": "class NgLevelBar"
+        },
+        {
+          "name": "NgList",
+          "kind": "Class",
+          "signature": "class NgList"
+        },
+        {
+          "name": "NgMenu",
+          "kind": "Class",
+          "signature": "class NgMenu"
+        },
+        {
+          "name": "NgPaned",
+          "kind": "Class",
+          "signature": "class NgPaned"
+        },
+        {
+          "name": "NgPasswordEntry",
+          "kind": "Class",
+          "signature": "class NgPasswordEntry"
+        },
+        {
+          "name": "NgPopover",
+          "kind": "Class",
+          "signature": "class NgPopover"
+        },
+        {
+          "name": "NgProgressBar",
+          "kind": "Class",
+          "signature": "class NgProgressBar"
+        },
+        {
+          "name": "NgScroll",
+          "kind": "Class",
+          "signature": "class NgScroll"
+        },
+        {
+          "name": "NgSearchEntry",
+          "kind": "Class",
+          "signature": "class NgSearchEntry"
+        },
+        {
+          "name": "NgSelect",
+          "kind": "Class",
+          "signature": "class NgSelect"
+        },
+        {
+          "name": "NgSeparator",
+          "kind": "Class",
+          "signature": "class NgSeparator"
+        },
+        {
+          "name": "NgSlider",
+          "kind": "Class",
+          "signature": "class NgSlider"
+        },
+        {
+          "name": "NgSpinButton",
+          "kind": "Class",
+          "signature": "class NgSpinButton"
+        },
+        {
+          "name": "NgSpinner",
+          "kind": "Class",
+          "signature": "class NgSpinner"
+        },
+        {
+          "name": "NgStack",
+          "kind": "Class",
+          "signature": "class NgStack"
+        },
+        {
+          "name": "NgSwitch",
+          "kind": "Class",
+          "signature": "class NgSwitch"
+        },
+        {
+          "name": "NgTextView",
+          "kind": "Class",
+          "signature": "class NgTextView"
+        },
+        {
+          "name": "NgWindow",
+          "kind": "Class",
+          "signature": "class NgWindow"
+        },
+        {
+          "name": "PangoMarkupFormatter",
+          "kind": "Class",
+          "signature": "class PangoMarkupFormatter"
+        },
+        {
+          "name": "PlainTextFormatter",
+          "kind": "Class",
+          "signature": "class PlainTextFormatter"
+        },
+        {
+          "name": "HtmlElementDescriptor",
+          "kind": "Interface",
+          "signature": "interface HtmlElementDescriptor"
+        },
+        {
+          "name": "HtmlTagRule",
+          "kind": "Interface",
+          "signature": "interface HtmlTagRule"
+        },
+        {
+          "name": "NativeAriaAnnouncement",
+          "kind": "Interface",
+          "signature": "interface NativeAriaAnnouncement"
+        },
+        {
+          "name": "NativeBootstrapContext",
+          "kind": "Interface",
+          "signature": "interface NativeBootstrapContext"
+        },
+        {
+          "name": "NativeComputeMatch",
+          "kind": "Interface",
+          "signature": "interface NativeComputeMatch"
+        },
+        {
+          "name": "NativeConfirmDialogOptions",
+          "kind": "Interface",
+          "signature": "interface NativeConfirmDialogOptions"
+        },
+        {
+          "name": "NativeDevToolsConnection",
+          "kind": "Interface",
+          "signature": "interface NativeDevToolsConnection"
+        },
+        {
+          "name": "NativeDevToolsRecord",
+          "kind": "Interface",
+          "signature": "interface NativeDevToolsRecord"
+        },
+        {
+          "name": "NativeDocumentFacade",
+          "kind": "Interface",
+          "signature": "interface NativeDocumentFacade"
+        },
+        {
+          "name": "NativeDomRect",
+          "kind": "Interface",
+          "signature": "interface NativeDomRect"
+        },
+        {
+          "name": "NativeDragStartOptions",
+          "kind": "Interface",
+          "signature": "interface NativeDragStartOptions"
+        },
+        {
+          "name": "NativeDragStartResult",
+          "kind": "Interface",
+          "signature": "interface NativeDragStartResult"
+        },
+        {
+          "name": "NativeEcosystemCompatOptions",
+          "kind": "Interface",
+          "signature": "interface NativeEcosystemCompatOptions"
+        },
+        {
+          "name": "NativeElementEvent",
+          "kind": "Interface",
+          "signature": "interface NativeElementEvent"
+        },
+        {
+          "name": "NativeHttpBridgeResponse",
+          "kind": "Interface",
+          "signature": "interface NativeHttpBridgeResponse"
+        },
+        {
+          "name": "NativeHttpConfig",
+          "kind": "Interface",
+          "signature": "interface NativeHttpConfig"
+        },
+        {
+          "name": "NativeHttpRequestOptions",
+          "kind": "Interface",
+          "signature": "interface NativeHttpRequestOptions"
+        },
+        {
+          "name": "NativeHttpStreamEvent",
+          "kind": "Interface",
+          "signature": "interface NativeHttpStreamEvent"
+        },
+        {
+          "name": "NativeHttpStreamOptions",
+          "kind": "Interface",
+          "signature": "interface NativeHttpStreamOptions"
+        },
+        {
+          "name": "NativeKeyEventPayload",
+          "kind": "Interface",
+          "signature": "interface NativeKeyEventPayload"
+        },
+        {
+          "name": "NativeMenuItem",
+          "kind": "Interface",
+          "signature": "interface NativeMenuItem"
+        },
+        {
+          "name": "NativeMonitorInfo",
+          "kind": "Interface",
+          "signature": "interface NativeMonitorInfo"
+        },
+        {
+          "name": "NativeNetworkStatus",
+          "kind": "Interface",
+          "signature": "interface NativeNetworkStatus"
+        },
+        {
+          "name": "NativePowerStatus",
+          "kind": "Interface",
+          "signature": "interface NativePowerStatus"
+        },
+        {
+          "name": "NativeShortcutBinding",
+          "kind": "Interface",
+          "signature": "interface NativeShortcutBinding"
+        },
+        {
+          "name": "NativeTrayState",
+          "kind": "Interface",
+          "signature": "interface NativeTrayState"
+        },
+        {
+          "name": "NativeVirtualGridEntry",
+          "kind": "Interface",
+          "signature": "interface NativeVirtualGridEntry"
+        },
+        {
+          "name": "NativeVirtualGridItemContext",
+          "kind": "Interface",
+          "signature": "interface NativeVirtualGridItemContext"
+        },
+        {
+          "name": "NativeVirtualItemContext",
+          "kind": "Interface",
+          "signature": "interface NativeVirtualItemContext"
+        },
+        {
+          "name": "NativeVirtualListEntry",
+          "kind": "Interface",
+          "signature": "interface NativeVirtualListEntry"
+        },
+        {
+          "name": "NativeVirtualRowActivatedEvent",
+          "kind": "Interface",
+          "signature": "interface NativeVirtualRowActivatedEvent"
+        },
+        {
+          "name": "NativeWindowGeometry",
+          "kind": "Interface",
+          "signature": "interface NativeWindowGeometry"
+        },
+        {
+          "name": "NativeWsEvent",
+          "kind": "Interface",
+          "signature": "interface NativeWsEvent"
+        },
+        {
+          "name": "NgNativeBridge",
+          "kind": "Interface",
+          "signature": "interface NgNativeBridge"
+        },
+        {
+          "name": "ParsedStyleRule",
+          "kind": "Interface",
+          "signature": "interface ParsedStyleRule"
+        },
+        {
+          "name": "RichTextFormatter",
+          "kind": "Interface",
+          "signature": "interface RichTextFormatter"
+        },
+        {
+          "name": "VirtualGridSliceOptions",
+          "kind": "Interface",
+          "signature": "interface VirtualGridSliceOptions"
+        },
+        {
+          "name": "VirtualGridSliceRange",
+          "kind": "Interface",
+          "signature": "interface VirtualGridSliceRange"
+        },
+        {
+          "name": "VirtualSliceRange",
+          "kind": "Interface",
+          "signature": "interface VirtualSliceRange"
+        },
+        {
+          "name": "AriaPoliteness",
+          "kind": "Type",
+          "signature": "type AriaPoliteness = AriaPoliteness"
+        },
+        {
+          "name": "InlineRichNode",
+          "kind": "Type",
+          "signature": "type InlineRichNode = InlineRichNode"
+        },
+        {
+          "name": "NativeAttrInput",
+          "kind": "Type",
+          "signature": "type NativeAttrInput = NativeAttrInput"
+        },
+        {
+          "name": "NativeBoolInput",
+          "kind": "Type",
+          "signature": "type NativeBoolInput = NativeBoolInput"
+        },
+        {
+          "name": "NativeConnectivity",
+          "kind": "Type",
+          "signature": "type NativeConnectivity = NativeConnectivity"
+        },
+        {
+          "name": "NativeEventListener",
+          "kind": "Type",
+          "signature": "type NativeEventListener = NativeEventListener"
+        },
+        {
+          "name": "NativeHttpCallKind",
+          "kind": "Type",
+          "signature": "type NativeHttpCallKind = NativeHttpCallKind"
+        },
+        {
+          "name": "NativeNumberInput",
+          "kind": "Type",
+          "signature": "type NativeNumberInput = NativeNumberInput"
+        },
+        {
+          "name": "NativeWakeLockKind",
+          "kind": "Type",
+          "signature": "type NativeWakeLockKind = NativeWakeLockKind"
+        },
+        {
+          "name": "NativeXdgDirKind",
+          "kind": "Type",
+          "signature": "type NativeXdgDirKind = NativeXdgDirKind"
+        },
+        {
+          "name": "RichTextStyleKind",
+          "kind": "Type",
+          "signature": "type RichTextStyleKind = RichTextStyleKind"
+        },
+        {
+          "name": "DEFAULT_HTML_TAG_RULES",
+          "kind": "Const",
+          "signature": "const DEFAULT_HTML_TAG_RULES: readonly HtmlTagRule[]"
+        },
+        {
+          "name": "defaultHtmlTagResolver",
+          "kind": "Const",
+          "signature": "const defaultHtmlTagResolver: HtmlTagResolver"
+        },
+        {
+          "name": "defaultRichTextFormatter",
+          "kind": "Const",
+          "signature": "const defaultRichTextFormatter: RichTextFormatter"
+        },
+        {
+          "name": "HTML_CONTAINER_TAGS",
+          "kind": "Const",
+          "signature": "const HTML_CONTAINER_TAGS: ReadonlySet<string>"
+        },
+        {
+          "name": "HTML_TO_NATIVE_TAG",
+          "kind": "Const",
+          "signature": "const HTML_TO_NATIVE_TAG: Readonly<Record<string, string>>"
+        },
+        {
+          "name": "NATIVE_BRIDGE",
+          "kind": "Const",
+          "signature": "const NATIVE_BRIDGE: InjectionToken<NgNativeBridge>"
+        },
+        {
+          "name": "NATIVE_DEVTOOLS_HOOK",
+          "kind": "Const",
+          "signature": "const NATIVE_DEVTOOLS_HOOK: InjectionToken<NativeDevToolsHook>"
+        },
+        {
+          "name": "NATIVE_DOCUMENT",
+          "kind": "Const",
+          "signature": "const NATIVE_DOCUMENT: InjectionToken<NativeDocumentFacade>"
+        },
+        {
+          "name": "NATIVE_ELEMENT_HOST_DIRECTIVE",
+          "kind": "Const",
+          "signature": "const NATIVE_ELEMENT_HOST_DIRECTIVE: { directive: typeof NativeElementInputs; inputs: string[]; }"
+        },
+        {
+          "name": "NATIVE_ELEMENT_HOST_INPUTS",
+          "kind": "Const",
+          "signature": "const NATIVE_ELEMENT_HOST_INPUTS: string[]"
+        },
+        {
+          "name": "NATIVE_STORAGE",
+          "kind": "Const",
+          "signature": "const NATIVE_STORAGE: InjectionToken<Storage>"
+        },
+        {
+          "name": "NATIVE_UI_DIRECTIVES",
+          "kind": "Const",
+          "signature": "const NATIVE_UI_DIRECTIVES: readonly [typeof NgWindow, typeof NgDialog, typeof NgHeaderBar, typeof NgBox, typeof NgGrid, typeof NgFlow, typeof NgPaned, typeof NgScroll, typeof NgStack, ... 20 more ..., typeof NgSpinBu..."
+        },
+        {
+          "name": "NATIVE_WINDOW_NODE_ID",
+          "kind": "Const",
+          "signature": "const NATIVE_WINDOW_NODE_ID: InjectionToken<string>"
+        },
+        {
+          "name": "nativeImageLoader",
+          "kind": "Const",
+          "signature": "const nativeImageLoader: ImageLoader"
+        }
+      ]
+    },
+    {
+      "name": "@ng-desktop/forms",
+      "slug": "forms",
+      "symbolCount": 31,
+      "symbols": [
+        {
+          "name": "disabled",
+          "kind": "Function",
+          "signature": "function disabled<TValue, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, config?: { when?: string | NoInfer<LogicFn<TValue, boolean | string, TPathKind>>; }): void"
+        },
+        {
+          "name": "email",
+          "kind": "Function",
+          "signature": "function email<TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<string, SchemaPathRules.Supported, TPathKind>, config?: BaseValidatorConfig<string, TPathKind>): void"
+        },
+        {
+          "name": "form",
+          "kind": "Function",
+          "signature": "function form<TModel>(model: WritableSignal<TModel>): FieldTree<TModel>"
+        },
+        {
+          "name": "hidden",
+          "kind": "Function",
+          "signature": "function hidden<TValue, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, config?: { when?: NoInfer<LogicFn<TValue, boolean, TPathKind>>; }): void"
+        },
+        {
+          "name": "max",
+          "kind": "Function",
+          "signature": "function max<TValue extends number | null, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, maxValue: number | LogicFn<TValue, number | undefined, TPathKind>, config?: BaseValidatorConfig<TValue, TPathKind>): void"
+        },
+        {
+          "name": "maxLength",
+          "kind": "Function",
+          "signature": "function maxLength<TValue extends ValueWithLengthOrSize, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, maxLength: number | LogicFn<TValue, number | undefined, TPathKind>, config?: BaseValidatorConfig<TValue, TPathKi..."
+        },
+        {
+          "name": "min",
+          "kind": "Function",
+          "signature": "function min<TValue extends number | null, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, minValue: number | LogicFn<TValue, number | undefined, TPathKind>, config?: BaseValidatorConfig<TValue, TPathKind>): void"
+        },
+        {
+          "name": "minLength",
+          "kind": "Function",
+          "signature": "function minLength<TValue extends ValueWithLengthOrSize, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, minLength: number | LogicFn<TValue, number | undefined, TPathKind>, config?: BaseValidatorConfig<TValue, TPathKi..."
+        },
+        {
+          "name": "pattern",
+          "kind": "Function",
+          "signature": "function pattern<TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<string, SchemaPathRules.Supported, TPathKind>, pattern: RegExp | LogicFn<string | undefined, RegExp | undefined, TPathKind>, config?: BaseValidatorConfig<string, TPathKind>): void"
+        },
+        {
+          "name": "provideSignalFormsConfig",
+          "kind": "Function",
+          "signature": "function provideSignalFormsConfig(config: SignalFormsConfig): Provider[]"
+        },
+        {
+          "name": "readonly",
+          "kind": "Function",
+          "signature": "function readonly<TValue, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, config?: { when?: NoInfer<LogicFn<TValue, boolean, TPathKind>>; }): void"
+        },
+        {
+          "name": "required",
+          "kind": "Function",
+          "signature": "function required<TValue, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, config?: BaseValidatorConfig<TValue, TPathKind> & { when?: NoInfer<LogicFn<TValue, boolean, TPathKind>>; }): void"
+        },
+        {
+          "name": "schema",
+          "kind": "Function",
+          "signature": "function schema<TValue>(fn: SchemaFn<TValue>): Schema<TValue>"
+        },
+        {
+          "name": "submit",
+          "kind": "Function",
+          "signature": "function submit<TModel>(form: FieldTree<TModel>, options?: NoInfer<FormSubmitOptions<unknown, TModel>>): Promise<boolean>"
+        },
+        {
+          "name": "validate",
+          "kind": "Function",
+          "signature": "function validate<TValue, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, logic: NoInfer<FieldValidator<TValue, TPathKind>>): void"
+        },
+        {
+          "name": "FormField",
+          "kind": "Class",
+          "signature": "class FormField"
+        },
+        {
+          "name": "FormRoot",
+          "kind": "Class",
+          "signature": "class FormRoot"
+        },
+        {
+          "name": "NativeBooleanFieldControl",
+          "kind": "Class",
+          "signature": "class NativeBooleanFieldControl"
+        },
+        {
+          "name": "NativeBooleanValueAccessor",
+          "kind": "Class",
+          "signature": "class NativeBooleanValueAccessor"
+        },
+        {
+          "name": "NativeNumberFieldControl",
+          "kind": "Class",
+          "signature": "class NativeNumberFieldControl"
+        },
+        {
+          "name": "NativeNumberValueAccessor",
+          "kind": "Class",
+          "signature": "class NativeNumberValueAccessor"
+        },
+        {
+          "name": "NativeTextFieldControl",
+          "kind": "Class",
+          "signature": "class NativeTextFieldControl"
+        },
+        {
+          "name": "NativeTextValueAccessor",
+          "kind": "Class",
+          "signature": "class NativeTextValueAccessor"
+        },
+        {
+          "name": "FieldState",
+          "kind": "Interface",
+          "signature": "interface FieldState"
+        },
+        {
+          "name": "FormCheckboxControl",
+          "kind": "Interface",
+          "signature": "interface FormCheckboxControl"
+        },
+        {
+          "name": "FormUiControl",
+          "kind": "Interface",
+          "signature": "interface FormUiControl"
+        },
+        {
+          "name": "FormValueControl",
+          "kind": "Interface",
+          "signature": "interface FormValueControl"
+        },
+        {
+          "name": "ValidationError",
+          "kind": "Interface",
+          "signature": "interface ValidationError"
+        },
+        {
+          "name": "FieldTree",
+          "kind": "Type",
+          "signature": "type FieldTree = FieldTree<TModel, TKey, TMode>"
+        },
+        {
+          "name": "NATIVE_FORM_DIRECTIVES",
+          "kind": "Const",
+          "signature": "const NATIVE_FORM_DIRECTIVES: readonly [typeof NativeTextValueAccessor, typeof NativeBooleanValueAccessor, typeof NativeNumberValueAccessor, typeof FormField, typeof NativeTextFieldControl, typeof NativeBooleanFieldCo..."
+        },
+        {
+          "name": "NATIVE_SIGNAL_FORM_DIRECTIVES",
+          "kind": "Const",
+          "signature": "const NATIVE_SIGNAL_FORM_DIRECTIVES: readonly [typeof FormField, typeof NativeTextFieldControl, typeof NativeBooleanFieldControl, typeof NativeNumberFieldControl]"
+        }
+      ]
+    },
+    {
+      "name": "@ng-desktop/router",
+      "slug": "router",
+      "symbolCount": 18,
+      "symbols": [
+        {
+          "name": "parseDeepLinkToRoutePath",
+          "kind": "Function",
+          "signature": "function parseDeepLinkToRoutePath(url: string, allowedSchemes?: readonly string[]): string | null"
+        },
+        {
+          "name": "provideNativeDeepLinkRouting",
+          "kind": "Function",
+          "signature": "function provideNativeDeepLinkRouting(options?: NativeDeepLinkRoutingOptions): EnvironmentProviders"
+        },
+        {
+          "name": "provideNativeRouter",
+          "kind": "Function",
+          "signature": "function provideNativeRouter(routes: Routes, ...features: RouterFeatures[]): EnvironmentProviders"
+        },
+        {
+          "name": "withComponentInputBinding",
+          "kind": "Function",
+          "signature": "function withComponentInputBinding(options?: ComponentInputBindingOptions): ComponentInputBindingFeature"
+        },
+        {
+          "name": "withNativeRouteReuse",
+          "kind": "Function",
+          "signature": "function withNativeRouteReuse(): EnvironmentProviders"
+        },
+        {
+          "name": "withNativeTitleStrategy",
+          "kind": "Function",
+          "signature": "function withNativeTitleStrategy(appPrefix?: string): EnvironmentProviders"
+        },
+        {
+          "name": "ActivatedRoute",
+          "kind": "Class",
+          "signature": "class ActivatedRoute"
+        },
+        {
+          "name": "NativePlatformLocation",
+          "kind": "Class",
+          "signature": "class NativePlatformLocation"
+        },
+        {
+          "name": "NativeStackRouteReuseStrategy",
+          "kind": "Class",
+          "signature": "class NativeStackRouteReuseStrategy"
+        },
+        {
+          "name": "NativeTitleStrategy",
+          "kind": "Class",
+          "signature": "class NativeTitleStrategy"
+        },
+        {
+          "name": "NavigationEnd",
+          "kind": "Class",
+          "signature": "class NavigationEnd"
+        },
+        {
+          "name": "Router",
+          "kind": "Class",
+          "signature": "class Router"
+        },
+        {
+          "name": "RouterLink",
+          "kind": "Class",
+          "signature": "class RouterLink"
+        },
+        {
+          "name": "RouterLinkActive",
+          "kind": "Class",
+          "signature": "class RouterLinkActive"
+        },
+        {
+          "name": "RouterOutlet",
+          "kind": "Class",
+          "signature": "class RouterOutlet"
+        },
+        {
+          "name": "NativeDeepLinkRoutingOptions",
+          "kind": "Interface",
+          "signature": "interface NativeDeepLinkRoutingOptions"
+        },
+        {
+          "name": "Routes",
+          "kind": "Type",
+          "signature": "type Routes = Routes"
+        },
+        {
+          "name": "NATIVE_TITLE_PREFIX",
+          "kind": "Const",
+          "signature": "const NATIVE_TITLE_PREFIX: InjectionToken<string>"
+        }
+      ]
+    },
+    {
+      "name": "@ng-desktop/http",
+      "slug": "http",
+      "symbolCount": 26,
+      "symbols": [
+        {
+          "name": "createNativeHttpResource",
+          "kind": "Function",
+          "signature": "function createNativeHttpResource<T = unknown>(urlOrFn: string | (() => string | undefined), options?: NativeHttpResourceOptions<T>): NativeHttpResourceRef<T>"
+        },
+        {
+          "name": "detectNativeCallKind",
+          "kind": "Function",
+          "signature": "function detectNativeCallKind(req: HttpRequest<unknown>): NativeHttpCallKind"
+        },
+        {
+          "name": "provideHttpClient",
+          "kind": "Function",
+          "signature": "function provideHttpClient(...features: HttpFeature<HttpFeatureKind>[]): EnvironmentProviders"
+        },
+        {
+          "name": "resolveNativeHttpConfig",
+          "kind": "Function",
+          "signature": "function resolveNativeHttpConfig(features: readonly HttpFeature<HttpFeatureKind>[]): NativeHttpConfig"
+        },
+        {
+          "name": "streamHttp",
+          "kind": "Function",
+          "signature": "function streamHttp(url: string, options?: NativeHttpStreamOptions): Observable<NativeHttpStreamEvent>"
+        },
+        {
+          "name": "withFetch",
+          "kind": "Function",
+          "signature": "function withFetch(): HttpFeature<HttpFeatureKind.Fetch>"
+        },
+        {
+          "name": "withHttpCaching",
+          "kind": "Function",
+          "signature": "function withHttpCaching(cacheEnabled: boolean): HttpFeature<HttpFeatureKind>"
+        },
+        {
+          "name": "withInterceptors",
+          "kind": "Function",
+          "signature": "function withInterceptors(interceptorFns: HttpInterceptorFn[]): HttpFeature<HttpFeatureKind.Interceptors>"
+        },
+        {
+          "name": "withInterceptorsFromDi",
+          "kind": "Function",
+          "signature": "function withInterceptorsFromDi(): HttpFeature<HttpFeatureKind.LegacyInterceptors>"
+        },
+        {
+          "name": "withJsonpSupport",
+          "kind": "Function",
+          "signature": "function withJsonpSupport(): HttpFeature<HttpFeatureKind.JsonpSupport>"
+        },
+        {
+          "name": "withNativeHttpConfig",
+          "kind": "Function",
+          "signature": "function withNativeHttpConfig(config: Partial<NativeHttpConfig>): HttpFeature<HttpFeatureKind>"
+        },
+        {
+          "name": "withNoXsrfProtection",
+          "kind": "Function",
+          "signature": "function withNoXsrfProtection(): HttpFeature<HttpFeatureKind.NoXsrfProtection>"
+        },
+        {
+          "name": "withParallelBatching",
+          "kind": "Function",
+          "signature": "function withParallelBatching(maxParallelConnections: number): HttpFeature<HttpFeatureKind>"
+        },
+        {
+          "name": "withRequestsMadeViaParent",
+          "kind": "Function",
+          "signature": "function withRequestsMadeViaParent(): HttpFeature<HttpFeatureKind.RequestsMadeViaParent>"
+        },
+        {
+          "name": "withXhr",
+          "kind": "Function",
+          "signature": "function withXhr(): HttpFeature<HttpFeatureKind.Xhr>"
+        },
+        {
+          "name": "withXsrfConfiguration",
+          "kind": "Function",
+          "signature": "function withXsrfConfiguration({ cookieName, headerName, }: { cookieName?: string; headerName?: string; }): HttpFeature<HttpFeatureKind.CustomXsrfConfiguration>"
+        },
+        {
+          "name": "NativeHttpBackend",
+          "kind": "Class",
+          "signature": "class NativeHttpBackend"
+        },
+        {
+          "name": "NativeWebSocketService",
+          "kind": "Class",
+          "signature": "class NativeWebSocketService"
+        },
+        {
+          "name": "NativeHttpResourceOptions",
+          "kind": "Interface",
+          "signature": "interface NativeHttpResourceOptions"
+        },
+        {
+          "name": "NativeHttpResourceRef",
+          "kind": "Interface",
+          "signature": "interface NativeHttpResourceRef"
+        },
+        {
+          "name": "NativeWebSocketConnection",
+          "kind": "Interface",
+          "signature": "interface NativeWebSocketConnection"
+        },
+        {
+          "name": "NativeResourceStatus",
+          "kind": "Type",
+          "signature": "type NativeResourceStatus = NativeResourceStatus"
+        },
+        {
+          "name": "NativeWebSocketState",
+          "kind": "Type",
+          "signature": "type NativeWebSocketState = NativeWebSocketState"
+        },
+        {
+          "name": "HttpFeatureKind",
+          "kind": "Enum",
+          "signature": "enum HttpFeatureKind"
+        },
+        {
+          "name": "NATIVE_HTTP_CONFIG",
+          "kind": "Const",
+          "signature": "const NATIVE_HTTP_CONFIG: InjectionToken<NativeHttpConfig>"
+        },
+        {
+          "name": "provideNativeHttpClient",
+          "kind": "Const",
+          "signature": "const provideNativeHttpClient: (...features: HttpFeature<HttpFeatureKind>[]) => EnvironmentProviders"
+        }
+      ]
+    },
+    {
+      "name": "@ng-desktop/desktop",
+      "slug": "desktop",
+      "symbolCount": 34,
+      "symbols": [
+        {
+          "name": "provideNativeDesktop",
+          "kind": "Function",
+          "signature": "function provideNativeDesktop(options?: ProvideNativeDesktopOptions): EnvironmentProviders"
+        },
+        {
+          "name": "NativeComputeService",
+          "kind": "Class",
+          "signature": "class NativeComputeService"
+        },
+        {
+          "name": "NativeDesktopService",
+          "kind": "Class",
+          "signature": "class NativeDesktopService"
+        },
+        {
+          "name": "NativeDisplayService",
+          "kind": "Class",
+          "signature": "class NativeDisplayService"
+        },
+        {
+          "name": "NativeDragSourceDirective",
+          "kind": "Class",
+          "signature": "class NativeDragSourceDirective"
+        },
+        {
+          "name": "NativeDropTargetDirective",
+          "kind": "Class",
+          "signature": "class NativeDropTargetDirective"
+        },
+        {
+          "name": "NativeFileSystemService",
+          "kind": "Class",
+          "signature": "class NativeFileSystemService"
+        },
+        {
+          "name": "NativeNetworkService",
+          "kind": "Class",
+          "signature": "class NativeNetworkService"
+        },
+        {
+          "name": "NativePowerService",
+          "kind": "Class",
+          "signature": "class NativePowerService"
+        },
+        {
+          "name": "NativeSecureStorageService",
+          "kind": "Class",
+          "signature": "class NativeSecureStorageService"
+        },
+        {
+          "name": "NativeSqliteService",
+          "kind": "Class",
+          "signature": "class NativeSqliteService"
+        },
+        {
+          "name": "NativeCloseRequestEvent",
+          "kind": "Interface",
+          "signature": "interface NativeCloseRequestEvent"
+        },
+        {
+          "name": "NativeDisplayEvent",
+          "kind": "Interface",
+          "signature": "interface NativeDisplayEvent"
+        },
+        {
+          "name": "NativeDragStartOptions",
+          "kind": "Interface",
+          "signature": "interface NativeDragStartOptions"
+        },
+        {
+          "name": "NativeDragStartResult",
+          "kind": "Interface",
+          "signature": "interface NativeDragStartResult"
+        },
+        {
+          "name": "NativeFileDropPayload",
+          "kind": "Interface",
+          "signature": "interface NativeFileDropPayload"
+        },
+        {
+          "name": "NativeLiveQueryRef",
+          "kind": "Interface",
+          "signature": "interface NativeLiveQueryRef"
+        },
+        {
+          "name": "NativeMenuItem",
+          "kind": "Interface",
+          "signature": "interface NativeMenuItem"
+        },
+        {
+          "name": "NativeMonitorInfo",
+          "kind": "Interface",
+          "signature": "interface NativeMonitorInfo"
+        },
+        {
+          "name": "NativeNetworkStatusEvent",
+          "kind": "Interface",
+          "signature": "interface NativeNetworkStatusEvent"
+        },
+        {
+          "name": "NativePowerStatus",
+          "kind": "Interface",
+          "signature": "interface NativePowerStatus"
+        },
+        {
+          "name": "NativeResizeEvent",
+          "kind": "Interface",
+          "signature": "interface NativeResizeEvent"
+        },
+        {
+          "name": "NativeScoredItem",
+          "kind": "Interface",
+          "signature": "interface NativeScoredItem"
+        },
+        {
+          "name": "NativeScrollEvent",
+          "kind": "Interface",
+          "signature": "interface NativeScrollEvent"
+        },
+        {
+          "name": "NativeSecondInstanceEvent",
+          "kind": "Interface",
+          "signature": "interface NativeSecondInstanceEvent"
+        },
+        {
+          "name": "NativeShortcutBinding",
+          "kind": "Interface",
+          "signature": "interface NativeShortcutBinding"
+        },
+        {
+          "name": "NativeTrayState",
+          "kind": "Interface",
+          "signature": "interface NativeTrayState"
+        },
+        {
+          "name": "NativeWatchedFileRef",
+          "kind": "Interface",
+          "signature": "interface NativeWatchedFileRef"
+        },
+        {
+          "name": "NativeWindowGeometry",
+          "kind": "Interface",
+          "signature": "interface NativeWindowGeometry"
+        },
+        {
+          "name": "OpenFileDialogOptions",
+          "kind": "Interface",
+          "signature": "interface OpenFileDialogOptions"
+        },
+        {
+          "name": "SaveFileDialogOptions",
+          "kind": "Interface",
+          "signature": "interface SaveFileDialogOptions"
+        },
+        {
+          "name": "ConfirmDialogOptions",
+          "kind": "Type",
+          "signature": "type ConfirmDialogOptions = NativeConfirmDialogOptions"
+        },
+        {
+          "name": "NativeThemeMode",
+          "kind": "Type",
+          "signature": "type NativeThemeMode = NativeThemeMode"
+        },
+        {
+          "name": "NativeWakeLockKind",
+          "kind": "Type",
+          "signature": "type NativeWakeLockKind = NativeWakeLockKind"
+        }
+      ]
+    },
+    {
+      "name": "@ng-desktop/server",
+      "slug": "server",
+      "symbolCount": 30,
+      "symbols": [
+        {
+          "name": "createError",
+          "kind": "Function",
+          "signature": "function createError(input: { statusCode?: number; statusMessage?: string; message?: string; data?: unknown; }): NativeServerHttpError"
+        },
+        {
+          "name": "createHostServerContext",
+          "kind": "Function",
+          "signature": "function createHostServerContext(): Omit<NativeServerContext, \"params\" | \"query\">"
+        },
+        {
+          "name": "createNativeServerRouter",
+          "kind": "Function",
+          "signature": "function createNativeServerRouter(routes: readonly NativeServerRouteDefinition[], contextFactory?: () => Omit<NativeServerContext, \"params\" | \"query\">): NativeServerRouter"
+        },
+        {
+          "name": "defaultStatusText",
+          "kind": "Function",
+          "signature": "function defaultStatusText(status: number): string"
+        },
+        {
+          "name": "defineNativeEventHandler",
+          "kind": "Function",
+          "signature": "function defineNativeEventHandler<T = unknown>(handler: NativeEventHandler<T>): NativeEventHandler<T>"
+        },
+        {
+          "name": "getQuery",
+          "kind": "Function",
+          "signature": "function getQuery(event: NativeServerEvent): Record<string, string>"
+        },
+        {
+          "name": "getRouterParam",
+          "kind": "Function",
+          "signature": "function getRouterParam(event: NativeServerEvent, name: string): string | undefined"
+        },
+        {
+          "name": "readBody",
+          "kind": "Function",
+          "signature": "function readBody<T = unknown>(event: NativeServerEvent): T"
+        },
+        {
+          "name": "registerNativeServerApp",
+          "kind": "Function",
+          "signature": "function registerNativeServerApp(routes: readonly NativeServerRouteDefinition[]): NativeServerRouter"
+        },
+        {
+          "name": "setResponseHeader",
+          "kind": "Function",
+          "signature": "function setResponseHeader(event: NativeServerEvent, name: string, value: string): void"
+        },
+        {
+          "name": "setResponseStatus",
+          "kind": "Function",
+          "signature": "function setResponseStatus(event: NativeServerEvent, code: number, statusText?: string): void"
+        },
+        {
+          "name": "NativeServerHttpError",
+          "kind": "Class",
+          "signature": "class NativeServerHttpError"
+        },
+        {
+          "name": "NativeServerComputeContext",
+          "kind": "Interface",
+          "signature": "interface NativeServerComputeContext"
+        },
+        {
+          "name": "NativeServerComputeMatch",
+          "kind": "Interface",
+          "signature": "interface NativeServerComputeMatch"
+        },
+        {
+          "name": "NativeServerContext",
+          "kind": "Interface",
+          "signature": "interface NativeServerContext"
+        },
+        {
+          "name": "NativeServerDbContext",
+          "kind": "Interface",
+          "signature": "interface NativeServerDbContext"
+        },
+        {
+          "name": "NativeServerEvent",
+          "kind": "Interface",
+          "signature": "interface NativeServerEvent"
+        },
+        {
+          "name": "NativeServerFsContext",
+          "kind": "Interface",
+          "signature": "interface NativeServerFsContext"
+        },
+        {
+          "name": "NativeServerHostBridge",
+          "kind": "Interface",
+          "signature": "interface NativeServerHostBridge"
+        },
+        {
+          "name": "NativeServerHttpContext",
+          "kind": "Interface",
+          "signature": "interface NativeServerHttpContext"
+        },
+        {
+          "name": "NativeServerHttpRequestOptions",
+          "kind": "Interface",
+          "signature": "interface NativeServerHttpRequestOptions"
+        },
+        {
+          "name": "NativeServerHttpResponse",
+          "kind": "Interface",
+          "signature": "interface NativeServerHttpResponse"
+        },
+        {
+          "name": "NativeServerRequest",
+          "kind": "Interface",
+          "signature": "interface NativeServerRequest"
+        },
+        {
+          "name": "NativeServerResponse",
+          "kind": "Interface",
+          "signature": "interface NativeServerResponse"
+        },
+        {
+          "name": "NativeServerRouteDefinition",
+          "kind": "Interface",
+          "signature": "interface NativeServerRouteDefinition"
+        },
+        {
+          "name": "NativeServerRouter",
+          "kind": "Interface",
+          "signature": "interface NativeServerRouter"
+        },
+        {
+          "name": "NativeEventHandler",
+          "kind": "Type",
+          "signature": "type NativeEventHandler = NativeEventHandler<T>"
+        },
+        {
+          "name": "NativeServerMethod",
+          "kind": "Type",
+          "signature": "type NativeServerMethod = NativeServerMethod"
+        },
+        {
+          "name": "NativeServerSqlParam",
+          "kind": "Type",
+          "signature": "type NativeServerSqlParam = NativeServerSqlParam"
+        },
+        {
+          "name": "NativeServerXdgKind",
+          "kind": "Type",
+          "signature": "type NativeServerXdgKind = NativeServerXdgKind"
+        }
+      ]
+    },
+    {
+      "name": "@ng-desktop/builders",
+      "slug": "builders",
+      "subpathExports": ["@ng-desktop/builders/eslint", "@ng-desktop/builders/oxlint"],
+      "symbolCount": 78,
+      "symbols": [
+        {
+          "name": "analyzeProjectPermissions",
+          "kind": "Function",
+          "signature": "function analyzeProjectPermissions(sourceRoot: string, permissionsConfig?: PermissionsPolicyConfig): PermissionAnalysisManifest"
+        },
+        {
+          "name": "analyzeSourcePermissions",
+          "kind": "Function",
+          "signature": "function analyzeSourcePermissions(files: ReadonlyArray<{ file: string; content: string; }>, permissionsConfig?: PermissionsPolicyConfig): PermissionAnalysisManifest"
+        },
+        {
+          "name": "applyPipeTransform",
+          "kind": "Function",
+          "signature": "function applyPipeTransform(value: unknown, pipeName: string, args?: unknown[]): unknown"
+        },
+        {
+          "name": "buildMultiResolutionIcons",
+          "kind": "Function",
+          "signature": "function buildMultiResolutionIcons(icoAbsPath: string, appId: string, outDir: string, windowTitle?: string): void"
+        },
+        {
+          "name": "compileBundle",
+          "kind": "Function",
+          "signature": "function compileBundle(options?: CompileBundleOptions): CompileBundleResult"
+        },
+        {
+          "name": "compileServerBundle",
+          "kind": "Function",
+          "signature": "function compileServerBundle(options: CompileServerBundleOptions): string | undefined"
+        },
+        {
+          "name": "createArchitectBuilder",
+          "kind": "Function",
+          "signature": "function createArchitectBuilder<TOpt, TOut>(handlerFn: (options?: TOpt, context?: ArchitectBuilderContextLike) => Promise<TOut>): ArchitectBuilderObject<TOpt, TOut>"
+        },
+        {
+          "name": "createNativeTargetConfig",
+          "kind": "Function",
+          "signature": "function createNativeTargetConfig(options: NativeBuilderOptions): { builder: \"@ng-desktop/builders:application\"; options: NativeBuilderOptions; }"
+        },
+        {
+          "name": "discoverServerRoutes",
+          "kind": "Function",
+          "signature": "function discoverServerRoutes(sourceRootAbs: string): DiscoveredServerRoute[]"
+        },
+        {
+          "name": "emitNgbBundle",
+          "kind": "Function",
+          "signature": "function emitNgbBundle(styleRules: StyleRuleIr[], numericSignals: Record<string, number>, methods: Record<string, { kind: \"set\" | \"add\"; signalName: string; value: number; }>, astRoots: TemplateAstNode[], iconMeta: { appId: string; relPath: string; } | null, sourceLabel: strin..."
+        },
+        {
+          "name": "emitStyleInstruction",
+          "kind": "Function",
+          "signature": "function emitStyleInstruction(rule: StyleRuleIr): string"
+        },
+        {
+          "name": "executeNativeBuilder",
+          "kind": "Function",
+          "signature": "function executeNativeBuilder(projectName: string, options: NativeBuilderOptions): NativeBuilderResult"
+        },
+        {
+          "name": "extractComponentMetadata",
+          "kind": "Function",
+          "signature": "function extractComponentMetadata(tsSource: string, filename?: string): ExtractedComponentMetadata"
+        },
+        {
+          "name": "extractCssVariables",
+          "kind": "Function",
+          "signature": "function extractCssVariables(cssSource: string, from?: string, target?: SharedCssVariables): Required<SharedCssVariables>"
+        },
+        {
+          "name": "formatStyleRuleExtensions",
+          "kind": "Function",
+          "signature": "function formatStyleRuleExtensions(rule: StyleRuleIr): string"
+        },
+        {
+          "name": "parseStylesCss",
+          "kind": "Function",
+          "signature": "function parseStylesCss(cssSource: string, from?: string, sharedVars?: SharedCssVariables | null): StyleRuleIr[]"
+        },
+        {
+          "name": "parseTemplateHtml",
+          "kind": "Function",
+          "signature": "function parseTemplateHtml(html: string, state: Record<string, unknown>, numericSignals: Record<string, number>, templateUrl?: string, componentRegistry?: Record<string, ComponentDefinitionIr>, projectedChildren?: TemplateAstNode[] | null, idState?: TemplateIdState, signalAlia..."
+        },
+        {
+          "name": "pingHmr",
+          "kind": "Function",
+          "signature": "function pingHmr(socketPath: string): Promise<HmrClientResult>"
+        },
+        {
+          "name": "pushHmrEval",
+          "kind": "Function",
+          "signature": "function pushHmrEval(socketPath: string, jsCode: string): Promise<HmrClientResult>"
+        },
+        {
+          "name": "pushHmrReload",
+          "kind": "Function",
+          "signature": "function pushHmrReload(socketPath: string, bundleScript: string): Promise<HmrClientResult>"
+        },
+        {
+          "name": "pushHmrServerReload",
+          "kind": "Function",
+          "signature": "function pushHmrServerReload(socketPath: string, serverBundleCode: string): Promise<HmrClientResult>"
+        },
+        {
+          "name": "resolveEngineBinaryPath",
+          "kind": "Function",
+          "signature": "function resolveEngineBinaryPath(options?: ResolveEngineBinaryOptions): EngineBinaryResolution"
+        },
+        {
+          "name": "resolveNativeBuilderConfig",
+          "kind": "Function",
+          "signature": "function resolveNativeBuilderConfig(projectName: string, options?: NativeBuilderOptions): ResolvedNativeBuilderConfig"
+        },
+        {
+          "name": "resolveWorkspaceProject",
+          "kind": "Function",
+          "signature": "function resolveWorkspaceProject(options?: ResolveWorkspaceOptions): ResolvedWorkspaceProject"
+        },
+        {
+          "name": "runNativeApplicationBuilder",
+          "kind": "Function",
+          "signature": "function runNativeApplicationBuilder(options?: NativeApplicationBuilderOptions, context?: ArchitectBuilderContextLike): Promise<NativeApplicationBuilderOutput>"
+        },
+        {
+          "name": "runNativeDevServerBuilder",
+          "kind": "Function",
+          "signature": "function runNativeDevServerBuilder(options?: NativeDevServerBuilderOptions, context?: ArchitectBuilderContextLike): Promise<NativeDevServerBuilderOutput>"
+        },
+        {
+          "name": "sendHmrMessage",
+          "kind": "Function",
+          "signature": "function sendHmrMessage(socketPath: string, message: { type: string; [key: string]: unknown; }, options?: { timeoutMs?: number; }): Promise<HmrClientResult>"
+        },
+        {
+          "name": "watchBundle",
+          "kind": "Function",
+          "signature": "function watchBundle(options?: CompileBundleOptions): FSWatcher"
+        },
+        {
+          "name": "ArchitectBuilderContextLike",
+          "kind": "Interface",
+          "signature": "interface ArchitectBuilderContextLike"
+        },
+        {
+          "name": "ArchitectBuilderObject",
+          "kind": "Interface",
+          "signature": "interface ArchitectBuilderObject"
+        },
+        {
+          "name": "CompileBundleOptions",
+          "kind": "Interface",
+          "signature": "interface CompileBundleOptions"
+        },
+        {
+          "name": "CompileBundleResult",
+          "kind": "Interface",
+          "signature": "interface CompileBundleResult"
+        },
+        {
+          "name": "CompileServerBundleOptions",
+          "kind": "Interface",
+          "signature": "interface CompileServerBundleOptions"
+        },
+        {
+          "name": "ComponentDecoratorMeta",
+          "kind": "Interface",
+          "signature": "interface ComponentDecoratorMeta"
+        },
+        {
+          "name": "ComponentDefinitionIr",
+          "kind": "Interface",
+          "signature": "interface ComponentDefinitionIr"
+        },
+        {
+          "name": "DiscoveredServerRoute",
+          "kind": "Interface",
+          "signature": "interface DiscoveredServerRoute"
+        },
+        {
+          "name": "EngineBinaryPackageMeta",
+          "kind": "Interface",
+          "signature": "interface EngineBinaryPackageMeta"
+        },
+        {
+          "name": "EngineBinaryResolution",
+          "kind": "Interface",
+          "signature": "interface EngineBinaryResolution"
+        },
+        {
+          "name": "ExtractedComponentMetadata",
+          "kind": "Interface",
+          "signature": "interface ExtractedComponentMetadata"
+        },
+        {
+          "name": "HmrClientResult",
+          "kind": "Interface",
+          "signature": "interface HmrClientResult"
+        },
+        {
+          "name": "HmrDeltaSummary",
+          "kind": "Interface",
+          "signature": "interface HmrDeltaSummary"
+        },
+        {
+          "name": "MethodMutationMeta",
+          "kind": "Interface",
+          "signature": "interface MethodMutationMeta"
+        },
+        {
+          "name": "NativeApplicationBuilderOptions",
+          "kind": "Interface",
+          "signature": "interface NativeApplicationBuilderOptions"
+        },
+        {
+          "name": "NativeApplicationBuilderOutput",
+          "kind": "Interface",
+          "signature": "interface NativeApplicationBuilderOutput"
+        },
+        {
+          "name": "NativeBuilderOptions",
+          "kind": "Interface",
+          "signature": "interface NativeBuilderOptions"
+        },
+        {
+          "name": "NativeBuilderResult",
+          "kind": "Interface",
+          "signature": "interface NativeBuilderResult"
+        },
+        {
+          "name": "NativeCapabilitiesObject",
+          "kind": "Interface",
+          "signature": "interface NativeCapabilitiesObject"
+        },
+        {
+          "name": "NativeDevServerBuilderOptions",
+          "kind": "Interface",
+          "signature": "interface NativeDevServerBuilderOptions"
+        },
+        {
+          "name": "NativeDevServerBuilderOutput",
+          "kind": "Interface",
+          "signature": "interface NativeDevServerBuilderOutput"
+        },
+        {
+          "name": "NativePermissionsOptions",
+          "kind": "Interface",
+          "signature": "interface NativePermissionsOptions"
+        },
+        {
+          "name": "PermissionAnalysisManifest",
+          "kind": "Interface",
+          "signature": "interface PermissionAnalysisManifest"
+        },
+        {
+          "name": "PermissionEvidence",
+          "kind": "Interface",
+          "signature": "interface PermissionEvidence"
+        },
+        {
+          "name": "PermissionsPolicyConfig",
+          "kind": "Interface",
+          "signature": "interface PermissionsPolicyConfig"
+        },
+        {
+          "name": "ReactiveBindingIr",
+          "kind": "Interface",
+          "signature": "interface ReactiveBindingIr"
+        },
+        {
+          "name": "ResolvedNativeBuilderConfig",
+          "kind": "Interface",
+          "signature": "interface ResolvedNativeBuilderConfig"
+        },
+        {
+          "name": "ResolvedWorkspaceProject",
+          "kind": "Interface",
+          "signature": "interface ResolvedWorkspaceProject"
+        },
+        {
+          "name": "ResolveEngineBinaryOptions",
+          "kind": "Interface",
+          "signature": "interface ResolveEngineBinaryOptions"
+        },
+        {
+          "name": "ResolveWorkspaceOptions",
+          "kind": "Interface",
+          "signature": "interface ResolveWorkspaceOptions"
+        },
+        {
+          "name": "SharedCssVariables",
+          "kind": "Interface",
+          "signature": "interface SharedCssVariables"
+        },
+        {
+          "name": "StyleRuleIr",
+          "kind": "Interface",
+          "signature": "interface StyleRuleIr"
+        },
+        {
+          "name": "TemplateAstNode",
+          "kind": "Interface",
+          "signature": "interface TemplateAstNode"
+        },
+        {
+          "name": "TemplateIdState",
+          "kind": "Interface",
+          "signature": "interface TemplateIdState"
+        },
+        {
+          "name": "EngineBinarySource",
+          "kind": "Type",
+          "signature": "type EngineBinarySource = EngineBinarySource"
+        },
+        {
+          "name": "LinuxPackageFormat",
+          "kind": "Type",
+          "signature": "type LinuxPackageFormat = LinuxPackageFormat"
+        },
+        {
+          "name": "NativeArchKind",
+          "kind": "Type",
+          "signature": "type NativeArchKind = NativeArchKind"
+        },
+        {
+          "name": "NativeCpuProfile",
+          "kind": "Type",
+          "signature": "type NativeCpuProfile = NativeCpuProfile"
+        },
+        {
+          "name": "NativeJsEngineKind",
+          "kind": "Type",
+          "signature": "type NativeJsEngineKind = NativeJsEngineKind"
+        },
+        {
+          "name": "NativeOsKind",
+          "kind": "Type",
+          "signature": "type NativeOsKind = NativeOsKind"
+        },
+        {
+          "name": "NativePackageFormat",
+          "kind": "Type",
+          "signature": "type NativePackageFormat = NativePackageFormat"
+        },
+        {
+          "name": "NativePermissionsMode",
+          "kind": "Type",
+          "signature": "type NativePermissionsMode = NativePermissionsMode"
+        },
+        {
+          "name": "NativePlatformTarget",
+          "kind": "Type",
+          "signature": "type NativePlatformTarget = NativePlatformTarget"
+        },
+        {
+          "name": "PermissionPolicyMode",
+          "kind": "Type",
+          "signature": "type PermissionPolicyMode = PermissionPolicyMode"
+        },
+        {
+          "name": "WorkspaceKind",
+          "kind": "Type",
+          "signature": "type WorkspaceKind = WorkspaceKind"
+        },
+        {
+          "name": "applicationBuilder",
+          "kind": "Const",
+          "signature": "const applicationBuilder: ArchitectBuilderObject<NativeApplicationBuilderOptions, NativeApplicationBuilderOutput>"
+        },
+        {
+          "name": "ARCHITECT_BUILDER_SYMBOL",
+          "kind": "Const",
+          "signature": "const ARCHITECT_BUILDER_SYMBOL: unique symbol"
+        },
+        {
+          "name": "ARCHITECT_VERSION_SYMBOL",
+          "kind": "Const",
+          "signature": "const ARCHITECT_VERSION_SYMBOL: unique symbol"
+        },
+        {
+          "name": "devServerBuilder",
+          "kind": "Const",
+          "signature": "const devServerBuilder: ArchitectBuilderObject<NativeDevServerBuilderOptions, NativeDevServerBuilderOutput>"
+        },
+        {
+          "name": "ENGINE_BINARY_PACKAGES",
+          "kind": "Const",
+          "signature": "const ENGINE_BINARY_PACKAGES: Readonly<Record<string, EngineBinaryPackageMeta>>"
+        }
+      ]
+    }
+  ],
+  "primitives": [
+    {
+      "id": "window",
+      "name": "Window",
+      "category": "Window & Shell",
+      "canonicalTag": "ng-window",
+      "directive": "NgWindow",
+      "aliases": ["adw-window"],
+      "gtk4": "AdwApplicationWindow",
+      "winui3": "Microsoft.UI.Xaml.Window",
+      "appkit": "NSWindow",
+      "attributes": ["title", "width", "height", "theme", "resizable"],
+      "events": ["close-request", "resize"],
+      "summary": "Top-level OS desktop window managing titlebar chrome, dimensions, active theme cascade, and root viewport sizing."
+    },
+    {
+      "id": "dialog",
+      "name": "Dialog",
+      "category": "Window & Shell",
+      "canonicalTag": "ng-dialog",
+      "directive": "NgDialog",
+      "htmlShortcut": "<dialog>",
+      "aliases": ["gtk-dialog", "adw-dialog"],
+      "gtk4": "AdwDialog",
+      "winui3": "ContentDialog",
+      "appkit": "NSPanel",
+      "attributes": ["title", "open", "modal", "content-width", "content-height"],
+      "events": ["closed"],
+      "summary": "Modal or sheet dialog window presented over the parent surface with OS-native focus trapping and Escape handling."
+    },
+    {
+      "id": "header-bar",
+      "name": "HeaderBar",
+      "category": "Window & Shell",
+      "canonicalTag": "ng-header-bar",
+      "directive": "NgHeaderBar",
+      "aliases": ["adw-header-bar", "gtk-header-bar"],
+      "gtk4": "AdwHeaderBar",
+      "winui3": "TitleBar",
+      "appkit": "NSToolbar",
+      "attributes": ["title", "show-title-buttons"],
+      "events": [],
+      "summary": "Platform titlebar region supporting embedded start/end action buttons, search fields, and native window controls."
+    },
+    {
+      "id": "popover",
+      "name": "Popover",
+      "category": "Window & Shell",
+      "canonicalTag": "ng-popover",
+      "directive": "NgPopover",
+      "aliases": ["gtk-popover", "ng-menu"],
+      "gtk4": "GtkPopover",
+      "winui3": "Flyout",
+      "appkit": "NSPopover",
+      "attributes": ["open", "autohide", "position"],
+      "events": ["closed"],
+      "summary": "Anchored floating surface for contextual menus, inspect cards, and quick actions attached to a trigger widget."
+    },
+    {
+      "id": "scroll",
+      "name": "Scroll",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-scroll",
+      "directive": "NgScroll",
+      "htmlShortcut": "<div style=\"overflow: auto\">",
+      "aliases": ["gtk-scrolled-window"],
+      "gtk4": "GtkScrolledWindow",
+      "winui3": "ScrollViewer",
+      "appkit": "NSScrollView",
+      "attributes": ["min-height"],
+      "events": ["scroll", "scrollTop", "scrollBottom", "scrollEdge"],
+      "summary": "Scrollable viewport emitting live offset and viewport-height telemetry to drive virtual lists and grids at 60fps."
+    },
+    {
+      "id": "box",
+      "name": "Box",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-box",
+      "directive": "NgBox",
+      "htmlShortcut": "<div> / <section> / <main>",
+      "aliases": ["gtk-box"],
+      "gtk4": "GtkBox",
+      "winui3": "StackPanel",
+      "appkit": "NSStackView",
+      "attributes": ["orientation", "spacing", "homogeneous"],
+      "events": [],
+      "summary": "1D Flexbox linear stack container supporting horizontal/vertical axis, gap spacing, alignment, and flex growth."
+    },
+    {
+      "id": "grid",
+      "name": "Grid",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-grid",
+      "directive": "NgGrid",
+      "htmlShortcut": "<div style=\"display: grid\">",
+      "aliases": ["gtk-grid"],
+      "gtk4": "GtkGrid",
+      "winui3": "Grid",
+      "appkit": "NSGridView",
+      "attributes": ["row-spacing", "column-spacing", "row-homogeneous", "column-homogeneous"],
+      "events": [],
+      "summary": "2D CSS Grid layout container with explicit tracks, column/row spans, and consistent spacing across all three OS toolkits."
+    },
+    {
+      "id": "flow-box",
+      "name": "FlowBox",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-flow",
+      "directive": "NgFlow",
+      "aliases": ["ng-flow-box", "gtk-flow-box"],
+      "gtk4": "GtkFlowBox",
+      "winui3": "ItemsRepeater",
+      "appkit": "NSCollectionView",
+      "attributes": [
+        "min-children",
+        "max-children",
+        "row-spacing",
+        "column-spacing",
+        "homogeneous"
+      ],
+      "events": [],
+      "summary": "Responsive wrapping container that automatically flows cards or badges across multiple lines based on viewport width."
+    },
+    {
+      "id": "paned",
+      "name": "Paned",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-paned",
+      "directive": "NgPaned",
+      "aliases": ["gtk-paned"],
+      "gtk4": "GtkPaned",
+      "winui3": "SplitView",
+      "appkit": "NSSplitView",
+      "attributes": ["orientation", "position", "shrink-start", "shrink-end"],
+      "events": [],
+      "summary": "Resizable dual-pane splitter ideal for master-detail workspaces, sidebars, and code inspector splits."
+    },
+    {
+      "id": "stack",
+      "name": "Stack",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-stack",
+      "directive": "NgStack",
+      "aliases": ["gtk-stack", "adw-navigation-view"],
+      "gtk4": "GtkStack",
+      "winui3": "NavigationView",
+      "appkit": "NSTabView",
+      "attributes": ["visible-child", "transition"],
+      "events": [],
+      "summary": "Single-active-child container with native transition animations backing `NativeStackRouteReuseStrategy` views."
+    },
+    {
+      "id": "expander",
+      "name": "Expander",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-expander",
+      "directive": "NgExpander",
+      "aliases": ["gtk-expander"],
+      "gtk4": "GtkExpander",
+      "winui3": "Expander",
+      "appkit": "NSDisclosureButton",
+      "attributes": ["label", "expanded"],
+      "events": [],
+      "summary": "Collapsible disclosure section revealing secondary configuration panels or verbose diagnostics on demand."
+    },
+    {
+      "id": "clamp",
+      "name": "Clamp",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-clamp",
+      "directive": "NgClamp",
+      "aliases": ["adw-clamp"],
+      "gtk4": "AdwClamp",
+      "winui3": "Grid",
+      "appkit": "NSBox",
+      "attributes": ["max-size", "maximum-size"],
+      "events": [],
+      "summary": "Centered maximum-width reading column container ensuring readable line lengths across ultrawide desktop displays."
+    },
+    {
+      "id": "list-view",
+      "name": "ListView",
+      "category": "Containers & Layout",
+      "canonicalTag": "ng-list",
+      "directive": "NgList",
+      "htmlShortcut": "<table> / <ul>",
+      "aliases": ["ng-table", "gtk-list-box", "gtk-list-view"],
+      "gtk4": "GtkListBox",
+      "winui3": "ListView",
+      "appkit": "NSTableView",
+      "attributes": ["selection-mode", "selected-index"],
+      "events": ["row-activated"],
+      "summary": "Selectable native list and table widget with keyboard arrow navigation and row-activation signal output."
+    },
+    {
+      "id": "separator",
+      "name": "Separator",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-separator",
+      "directive": "NgSeparator",
+      "htmlShortcut": "<hr>",
+      "aliases": ["gtk-separator"],
+      "gtk4": "GtkSeparator",
+      "winui3": "AppBarSeparator",
+      "appkit": "NSBoxSeparator",
+      "attributes": ["orientation"],
+      "events": [],
+      "summary": "Crisp hairline horizontal or vertical divider styled consistently with native OS palette borders."
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-button",
+      "directive": "NgButton",
+      "htmlShortcut": "<button>",
+      "aliases": ["gtk-button"],
+      "gtk4": "GtkButton",
+      "winui3": "Button",
+      "appkit": "NSButton",
+      "attributes": ["label", "disabled", "icon-name"],
+      "events": ["click"],
+      "summary": "Interactive native push button supporting text labels, CSS `:hover`/`:active`/`:disabled` states, and icon names."
+    },
+    {
+      "id": "label",
+      "name": "Label",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-label",
+      "directive": "NgLabel",
+      "htmlShortcut": "<p> / <span> (+ <strong>, <em>, <code>, <a>)",
+      "aliases": ["gtk-label"],
+      "gtk4": "GtkLabel",
+      "winui3": "TextBlock",
+      "appkit": "NSTextField",
+      "attributes": ["text", "wrap", "selectable"],
+      "events": [],
+      "summary": "High-DPI native text run backing typography tags (`p`, `span`, `h1`–`h6`) with wrapping and font-weight control."
+    },
+    {
+      "id": "image",
+      "name": "Image",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-image",
+      "directive": "NgImage",
+      "htmlShortcut": "<img>",
+      "aliases": ["gtk-picture", "ng-picture"],
+      "gtk4": "GtkPicture",
+      "winui3": "Image",
+      "appkit": "NSImageView",
+      "attributes": ["src", "alt", "width", "height"],
+      "events": ["click"],
+      "summary": "Asynchronous image surface fed by `@ng-desktop/platform` Rust image cache (`nativeImageLoader`), zero DOM canvas overhead."
+    },
+    {
+      "id": "level-bar",
+      "name": "LevelBar",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-level-bar",
+      "directive": "NgLevelBar",
+      "aliases": ["gtk-level-bar"],
+      "gtk4": "GtkLevelBar",
+      "winui3": "ProgressBar",
+      "appkit": "NSLevelIndicator",
+      "attributes": ["value", "min", "max"],
+      "events": [],
+      "summary": "Segmented or continuous capacity indicator ideal for stats, disk gauges, and signal strength meters."
+    },
+    {
+      "id": "spinner",
+      "name": "Spinner",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-spinner",
+      "directive": "NgSpinner",
+      "aliases": ["gtk-spinner"],
+      "gtk4": "GtkSpinner",
+      "winui3": "ProgressRing",
+      "appkit": "NSProgressIndicator",
+      "attributes": ["active"],
+      "events": [],
+      "summary": "Indeterminate OS-native loading ring animated directly by the toolkit compositor."
+    },
+    {
+      "id": "progress-bar",
+      "name": "ProgressBar",
+      "category": "Display & Feedback",
+      "canonicalTag": "ng-progress-bar",
+      "directive": "NgProgressBar",
+      "aliases": ["gtk-progress-bar"],
+      "gtk4": "GtkProgressBar",
+      "winui3": "ProgressBar",
+      "appkit": "NSProgressIndicator",
+      "attributes": ["value", "indeterminate"],
+      "events": [],
+      "summary": "Determinate progress bar displaying normalized `0.0–1.0` completion fractions and indeterminate mode."
+    },
+    {
+      "id": "entry",
+      "name": "Entry",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-entry",
+      "directive": "NgEntry",
+      "htmlShortcut": "<input type=\"text\">",
+      "aliases": ["gtk-entry"],
+      "gtk4": "GtkEntry",
+      "winui3": "TextBox",
+      "appkit": "NSTextFieldEditable",
+      "attributes": ["value", "placeholder", "disabled", "readonly"],
+      "events": ["input", "change"],
+      "summary": "Single-line text input integrated with Angular Signal Forms (`[formField]`) and `ControlValueAccessor`."
+    },
+    {
+      "id": "text-view",
+      "name": "TextView",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-text-view",
+      "directive": "NgTextView",
+      "htmlShortcut": "<textarea>",
+      "aliases": ["gtk-text-view"],
+      "gtk4": "GtkTextView",
+      "winui3": "RichEditBox",
+      "appkit": "NSTextView",
+      "attributes": ["value", "editable", "wrap-mode"],
+      "events": ["input", "change"],
+      "summary": "Multi-line native text editor widget with OS spellcheck, clipboard shortcuts, and Signal Forms binding."
+    },
+    {
+      "id": "password-entry",
+      "name": "PasswordEntry",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-password-entry",
+      "directive": "NgPasswordEntry",
+      "htmlShortcut": "<input type=\"password\">",
+      "aliases": ["gtk-password-entry"],
+      "gtk4": "GtkPasswordEntry",
+      "winui3": "PasswordBox",
+      "appkit": "NSSecureTextField",
+      "attributes": ["value", "placeholder", "show-peek-icon"],
+      "events": ["input", "change"],
+      "summary": "Masked credential input leveraging OS-protected secure text memory and reveal toggle."
+    },
+    {
+      "id": "search-entry",
+      "name": "SearchEntry",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-search-entry",
+      "directive": "NgSearchEntry",
+      "htmlShortcut": "<input type=\"search\">",
+      "aliases": ["gtk-search-entry"],
+      "gtk4": "GtkSearchEntry",
+      "winui3": "AutoSuggestBox",
+      "appkit": "NSSearchField",
+      "attributes": ["value", "placeholder", "focus-token"],
+      "events": ["input", "search-changed", "activate"],
+      "summary": "Native search bar with built-in clear button, search icon, and `focus-token` support for global shortcuts like Ctrl+F."
+    },
+    {
+      "id": "spin-button",
+      "name": "SpinButton",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-spin-button",
+      "directive": "NgSpinButton",
+      "htmlShortcut": "<input type=\"number\">",
+      "aliases": ["gtk-spin-button"],
+      "gtk4": "GtkSpinButton",
+      "winui3": "NumberBox",
+      "appkit": "NSStepper",
+      "attributes": ["value", "min", "max", "step"],
+      "events": ["change", "value-changed"],
+      "summary": "Bounded numeric input with stepper controls and decimal precision validation."
+    },
+    {
+      "id": "switch",
+      "name": "Switch",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-switch",
+      "directive": "NgSwitch",
+      "htmlShortcut": "<input type=\"switch\">",
+      "aliases": ["gtk-switch"],
+      "gtk4": "GtkSwitch",
+      "winui3": "ToggleSwitch",
+      "appkit": "NSSwitch",
+      "attributes": ["checked", "active", "disabled"],
+      "events": ["toggled", "change"],
+      "summary": "Instant boolean toggle switch mirroring Libadwaita, Fluent, and macOS system preference ergonomics."
+    },
+    {
+      "id": "check-button",
+      "name": "CheckButton",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-checkbox",
+      "directive": "NgCheckbox",
+      "htmlShortcut": "<input type=\"checkbox\">",
+      "aliases": ["ng-check", "gtk-check-button"],
+      "gtk4": "GtkCheckButton",
+      "winui3": "CheckBox",
+      "appkit": "NSButtonCheckbox",
+      "attributes": ["checked", "label", "disabled"],
+      "events": ["toggled", "change"],
+      "summary": "Standard labeled checkbox supporting Signal Forms boolean validation and keyboard Space activation."
+    },
+    {
+      "id": "slider",
+      "name": "Slider",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-slider",
+      "directive": "NgSlider",
+      "htmlShortcut": "<input type=\"range\">",
+      "aliases": ["ng-scale", "gtk-scale"],
+      "gtk4": "GtkScale",
+      "winui3": "Slider",
+      "appkit": "NSSlider",
+      "attributes": ["value", "min", "max", "step"],
+      "events": ["change", "value-changed"],
+      "summary": "Continuous horizontal track slider for audio volume, zoom level, and threshold parameters."
+    },
+    {
+      "id": "drop-down",
+      "name": "DropDown",
+      "category": "Form Inputs",
+      "canonicalTag": "ng-select",
+      "directive": "NgSelect",
+      "htmlShortcut": "<select>",
+      "aliases": ["ng-dropdown", "gtk-drop-down"],
+      "gtk4": "GtkDropDown",
+      "winui3": "ComboBox",
+      "appkit": "NSPopUpButton",
+      "attributes": ["options", "selected"],
+      "events": ["change", "valueChange"],
+      "summary": "Native popup selector accepting CSV option strings (`Auto,Light,Dark`) and emitting the selected index."
+    }
+  ],
+  "lintRules": {
+    "unsupportedHtmlTags": {
+      "iframe": {
+        "reason": "Native desktop views do not embed a browser iframe.",
+        "replacement": "Use `NativeDesktopService.openExternal(url)` from `@ng-desktop/desktop` or compose native Angular components."
+      },
+      "svg": {
+        "reason": "Inline `<svg>` DOM nodes are not rendered by native desktop toolkits (GTK4/WinUI 3/AppKit).",
+        "replacement": "Use `<ng-icon name=\"...\">` for system icons, `<img src=\"...\">` / `<ng-image>` for image assets, or `<ng-canvas>` for 2D vector drawing."
+      },
+      "canvas": {
+        "reason": "HTML `<canvas>` requires a browser 2D/WebGL context.",
+        "replacement": "Use `<ng-canvas>` from `@ng-desktop/platform` (backed by Cairo / Direct2D / CoreGraphics)."
+      },
+      "video": {
+        "reason": "HTML `<video>` requires a browser media element.",
+        "replacement": "Use `NativeDesktopService.openExternal(url)` or a native media integration."
+      },
+      "audio": {
+        "reason": "HTML `<audio>` requires a browser media element.",
+        "replacement": "Use `NativeDesktopService.openExternal(url)` or a native audio service."
+      },
+      "object": {
+        "reason": "HTML `<object>` embeds are not supported in native desktop toolkits.",
+        "replacement": "Use native Angular components or `<ng-image>`."
+      },
+      "embed": {
+        "reason": "HTML `<embed>` embeds are not supported in native desktop toolkits.",
+        "replacement": "Use native Angular components or `<ng-image>`."
+      }
+    },
+    "unsupportedHtmlAttrs": {
+      "innerhtml": {
+        "reason": "Raw HTML injection via `[innerHTML]` is not supported in native desktop widgets.",
+        "replacement": "Use Angular interpolation (`{{ text }}`) or supported inline rich-text tags (`<p>`, `<strong>`, `<b>`, `<em>`, `<i>`, `<u>`, `<code>`, `<s>`, `<del>`, `<span>`)."
+      },
+      "outerhtml": {
+        "reason": "Raw HTML replacement via `[outerHTML]` is not supported in native desktop widgets.",
+        "replacement": "Use Angular templates and native components."
+      },
+      "contenteditable": {
+        "reason": "Browser `contenteditable` is not supported on native desktop labels or containers.",
+        "replacement": "Use `<textarea>` or `<ng-text-view>` for multi-line editable text."
+      }
+    },
+    "unsupportedInputTypes": {
+      "file": {
+        "reason": "Browser `<input type=\"file\">` is not supported in native desktop toolkits.",
+        "replacement": "Use `NativeDesktopService.openFileDialog()` or `saveFileDialog()` from `@ng-desktop/desktop`."
+      },
+      "date": {
+        "reason": "Browser `<input type=\"date\">` date/time pickers are not mapped to a native widget yet.",
+        "replacement": "Use `<input type=\"text\">` with validation or a custom native picker component."
+      },
+      "datetime-local": {
+        "reason": "Browser `<input type=\"datetime-local\">` date/time pickers are not mapped to a native widget yet.",
+        "replacement": "Use `<input type=\"text\">` with validation or a custom native picker component."
+      },
+      "time": {
+        "reason": "Browser `<input type=\"time\">` date/time pickers are not mapped to a native widget yet.",
+        "replacement": "Use `<input type=\"text\">` with validation or a custom native picker component."
+      },
+      "month": {
+        "reason": "Browser `<input type=\"month\">` date/time pickers are not mapped to a native widget yet.",
+        "replacement": "Use `<input type=\"text\">` with validation or a custom native picker component."
+      },
+      "week": {
+        "reason": "Browser `<input type=\"week\">` date/time pickers are not mapped to a native widget yet.",
+        "replacement": "Use `<input type=\"text\">` with validation or a custom native picker component."
+      },
+      "color": {
+        "reason": "Browser `<input type=\"color\">` picker is not mapped to a native widget yet.",
+        "replacement": "Use `<input type=\"text\">` with hex validation or a custom native picker component."
+      }
+    },
+    "unsupportedAnchorTargetBlank": {
+      "reason": "`<a target=\"_blank\">` has no effect in native desktop apps; links open via the OS default handler.",
+      "replacement": "Use `<a href=\"...\">` directly or call `NativeDesktopService.openExternal(url)` from `@ng-desktop/desktop`."
+    },
+    "browserOnlyGlobals": {
+      "BARE_OR_WINDOW_GLOBALS": {
+        "localStorage": {
+          "reason": "Browser `localStorage` is not available in native desktop apps.",
+          "replacement": "Use `NativeSecureStorageService` (secrets/tokens) or `NativeSqliteService` / `NativeFsService` from `@ng-desktop/desktop`."
+        },
+        "sessionStorage": {
+          "reason": "Browser `sessionStorage` is not available in native desktop apps.",
+          "replacement": "Use Angular signals/services in memory or `NativeSqliteService` from `@ng-desktop/desktop`."
+        },
+        "alert": {
+          "reason": "Browser `alert()` blocks a web thread and is not available in native desktop apps.",
+          "replacement": "Use `NativeDesktopService.showNotification(...)` or `NativeDesktopService.confirmDialog(...)` from `@ng-desktop/desktop`."
+        },
+        "confirm": {
+          "reason": "Browser `confirm()` is not available in native desktop apps.",
+          "replacement": "Use `NativeDesktopService.confirmDialog(...)` from `@ng-desktop/desktop`."
+        },
+        "prompt": {
+          "reason": "Browser `prompt()` is not available in native desktop apps.",
+          "replacement": "Use a native `<ng-dialog>` with `<input>` / `<ng-entry>`."
+        }
+      },
+      "DOCUMENT_PROPERTIES": {
+        "querySelector": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "querySelectorAll": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "getElementById": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "getElementsByClassName": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "getElementsByTagName": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "createElement": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "createTextNode": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "cookie": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        },
+        "execCommand": {
+          "reason": "Browser `document.<prop>` DOM APIs are not available in native desktop apps.",
+          "replacement": "Use Angular template bindings, `viewChild()`, or `@ng-desktop/platform` / `@ng-desktop/desktop` services."
+        }
+      }
+    }
+  }
+}
