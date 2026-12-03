@@ -18,8 +18,9 @@ use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
 use crate::desktop::websocket::NativeWebSocketManager;
 use crate::desktop::{
-    DesktopServices, NativeClipboardDndController, NativeMenuTrayEvent, NativeSecureStorage,
-    NativeTrayMenuController, TrayMenuDriverSnapshot, detect_live_os_theme, read_os_clipboard,
+    DesktopServices, LaunchActivation, NativeClipboardDndController, NativeMenuTrayEvent,
+    NativeSecureStorage, NativeTrayMenuController, SingleInstanceGuard, TrayMenuDriverSnapshot,
+    detect_live_os_theme, read_os_clipboard, serialize_activation_json,
 };
 
 use super::server_worker::NativeServerWorker;
@@ -65,6 +66,7 @@ pub struct HostBridge {
     wake_locks: Mutex<WakeLockManager>,
     tray_menu: Mutex<NativeTrayMenuController>,
     clipboard_dnd: Mutex<NativeClipboardDndController>,
+    single_instance: Mutex<Option<SingleInstanceGuard>>,
     next_stream_id: AtomicU64,
 }
 
@@ -103,6 +105,7 @@ impl HostBridge {
             wake_locks: Mutex::new(WakeLockManager::new()),
             tray_menu: Mutex::new(NativeTrayMenuController::new_auto(&app_id)),
             clipboard_dnd: Mutex::new(NativeClipboardDndController::new_auto()),
+            single_instance: Mutex::new(None),
             next_stream_id: AtomicU64::new(1),
             app_id,
         }
@@ -279,10 +282,53 @@ impl HostBridge {
         self.waker.wake();
     }
 
+    /// Attaches the primary-instance lock guard so incoming secondary launches are polled and
+    /// pushed to Angular as `second-instance`, `open-url`, and `open-file` events.
+    pub fn attach_single_instance(&self, guard: SingleInstanceGuard) {
+        if let Ok(mut slot) = self.single_instance.lock() {
+            *slot = Some(guard);
+        }
+    }
+
+    /// Emits `second-instance` (when `is_second_instance` is true), `open-url`, and `open-file`
+    /// host events for a [`LaunchActivation`].
+    pub fn emit_launch_activation(&self, activation: &LaunchActivation, is_second_instance: bool) {
+        if is_second_instance {
+            self.push_host_event("second-instance", serialize_activation_json(activation));
+        }
+        for url in &activation.urls {
+            self.push_host_event("open-url", format!(r#"{{"url":"{}"}}"#, escape_json(url)));
+        }
+        for path in &activation.files {
+            self.push_host_event(
+                "open-file",
+                format!(r#"{{"path":"{}"}}"#, escape_json(path)),
+            );
+        }
+    }
+
+    /// Drains pending secondary-instance activations into the host event queue.
+    pub fn poll_single_instance_events(&self) -> usize {
+        let activations = self.single_instance.lock().map_or_else(
+            |_| Vec::new(),
+            |guard| {
+                guard
+                    .as_ref()
+                    .map_or_else(Vec::new, SingleInstanceGuard::poll_activations)
+            },
+        );
+        let count = activations.len();
+        for activation in activations {
+            self.emit_launch_activation(&activation, true);
+        }
+        count
+    }
+
     /// Drains queued host events, kernel filesystem changes, and throttled OS state deltas.
     #[must_use]
     pub fn drain_host_events(&self) -> Vec<HostEvent> {
         let _ = self.poll_tray_menu_events();
+        let _ = self.poll_single_instance_events();
         let mut out = self
             .pending_host_events
             .lock()
@@ -993,6 +1039,40 @@ mod tests {
             events
                 .iter()
                 .any(|e| e.event_name == "drag-started" && e.payload_json.contains("files"))
+        );
+    }
+
+    #[test]
+    fn emit_launch_activation_queues_second_instance_open_url_and_open_file_events() {
+        let desktop = DesktopServices::with_app_config(
+            "ng-si-bridge-test",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+        let act = crate::desktop::classify_launch_args(
+            &[
+                String::from("myapp://pokemon/150"),
+                String::from("/tmp/deck.ngb"),
+            ],
+            "/tmp",
+        );
+
+        bridge.emit_launch_activation(&act, true);
+        let events = bridge.drain_host_events();
+        assert!(
+            events.iter().any(|e| e.event_name == "second-instance"
+                && e.payload_json.contains("myapp://pokemon/150"))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e.event_name == "open-url"
+                    && e.payload_json.contains("myapp://pokemon/150"))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e.event_name == "open-file" && e.payload_json.contains("/tmp/deck.ngb"))
         );
     }
 }

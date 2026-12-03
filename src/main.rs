@@ -1,4 +1,7 @@
 use ng_native_engine::config::{AngularNativeConfig, extract_cli_flag};
+use ng_native_engine::desktop::{
+    SingleInstanceOutcome, acquire_single_instance, classify_launch_args,
+};
 use ng_native_engine::engine::{NodeId, RenderEngine};
 use ng_native_engine::ipc::test_harness::{
     TestHarnessState, emit_status_error, emit_status_line, run_stdio_harness,
@@ -256,7 +259,7 @@ fn run_interactive_loop(
     }
 
     println!("\n--- Scene Graph Snapshot ---");
-    engine.print_tree(ctx.win_id, 0).unwrap();
+    let _ = engine.print_tree(ctx.win_id, 0);
 }
 
 fn run_installer_cli(args: &[String], cfg: &AngularNativeConfig, target: &str) {
@@ -517,6 +520,66 @@ fn has_test_ipc_stdio_flag(args: &[String]) -> bool {
     false
 }
 
+fn acquire_startup_activation(
+    args: &[String],
+    cfg: &AngularNativeConfig,
+    allow_multiple: bool,
+) -> Option<(
+    ng_native_engine::desktop::LaunchActivation,
+    Option<ng_native_engine::desktop::SingleInstanceGuard>,
+)> {
+    let cwd = env::current_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let initial_activation = classify_launch_args(&args[1..], &cwd);
+
+    if allow_multiple {
+        return Some((initial_activation, None));
+    }
+    match acquire_single_instance(&cfg.project_name, &initial_activation) {
+        Ok(SingleInstanceOutcome::ForwardedToPrimary) => {
+            println!("[SingleInstance] Forwarded launch arguments to running instance.");
+            None
+        }
+        Ok(SingleInstanceOutcome::Primary(guard)) => Some((initial_activation, Some(guard))),
+        Err(err) => {
+            eprintln!("[SingleInstance Warning] Continuing without lock: {err}");
+            Some((initial_activation, None))
+        }
+    }
+}
+
+fn attach_startup_activation(
+    js_runtime: &JsRuntime,
+    initial_activation: &ng_native_engine::desktop::LaunchActivation,
+    single_instance_guard: Option<ng_native_engine::desktop::SingleInstanceGuard>,
+) {
+    if let Some(guard) = single_instance_guard {
+        js_runtime.host_bridge().attach_single_instance(guard);
+    }
+    if !initial_activation.urls.is_empty() || !initial_activation.files.is_empty() {
+        js_runtime
+            .host_bridge()
+            .emit_launch_activation(initial_activation, false);
+    }
+}
+
+fn start_hmr_server(args: &[String], cfg: &AngularNativeConfig) -> Option<HmrIpcServer> {
+    let hmr_enabled = args.iter().any(|a| a == "--hmr") || env_flag_enabled("NG_DESKTOP_HMR");
+    let hmr_eval_enabled =
+        args.iter().any(|a| a == "--hmr-eval") || env_flag_enabled("NG_DESKTOP_HMR_EVAL");
+    let hmr_socket = format!("{}/hmr.sock", cfg.output_path);
+    let server = if hmr_enabled {
+        HmrIpcServer::bind_dev(&hmr_socket, hmr_eval_enabled).ok()
+    } else {
+        None
+    };
+    if server.is_some() {
+        println!("[HMR IPC] Authenticated dev socket server active -> '{hmr_socket}'");
+    }
+    server
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     let cfg = AngularNativeConfig::from_cli_and_env(&args);
@@ -527,6 +590,15 @@ fn main() {
     let force_headless = args.iter().any(|a| a == "--headless");
     let test_ipc_stdio = has_test_ipc_stdio_flag(&args);
     let defer_boot = args.iter().any(|a| a == "--defer-boot");
+    let allow_multiple = args.iter().any(|a| a == "--allow-multiple-instances")
+        || env::var("NG_NATIVE_BATCH").is_ok()
+        || test_ipc_stdio;
+
+    let Some((initial_activation, single_instance_guard)) =
+        acquire_startup_activation(&args, &cfg, allow_multiple)
+    else {
+        return;
+    };
 
     let backend = if force_headless {
         AnyPlatformBackend::headless()
@@ -535,6 +607,7 @@ fn main() {
     };
     let mut engine = RenderEngine::new(backend);
     let mut js_runtime = JsRuntime::from_config(&cfg).unwrap();
+    attach_startup_activation(&js_runtime, &initial_activation, single_instance_guard);
 
     if test_ipc_stdio {
         eprintln!(
@@ -590,18 +663,7 @@ fn main() {
     println!("\n--- Rendered Window Preview ---");
     println!("{}", engine.render_window_preview(win_id).unwrap());
 
-    let hmr_enabled = args.iter().any(|a| a == "--hmr") || env_flag_enabled("NG_DESKTOP_HMR");
-    let hmr_eval_enabled =
-        args.iter().any(|a| a == "--hmr-eval") || env_flag_enabled("NG_DESKTOP_HMR_EVAL");
-    let hmr_socket = format!("{}/hmr.sock", cfg.output_path);
-    let hmr_server = if hmr_enabled {
-        HmrIpcServer::bind_dev(&hmr_socket, hmr_eval_enabled).ok()
-    } else {
-        None
-    };
-    if hmr_server.is_some() {
-        println!("[HMR IPC] Authenticated dev socket server active -> '{hmr_socket}'");
-    }
+    let hmr_server = start_hmr_server(&args, &cfg);
 
     if engine.backend().is_native_display_active() && env::var("NG_NATIVE_BATCH").is_err() {
         run_interactive_loop(

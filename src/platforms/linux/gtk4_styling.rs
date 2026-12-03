@@ -1,4 +1,4 @@
-use super::gtk4_callbacks::{pack_node_id, set_window_prevent_close};
+use super::gtk4_callbacks::{is_window_destroyed, pack_node_id, set_window_prevent_close};
 use super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::linux_gtk::{GtkLinuxBackend, GtkWidgetType, WidgetVisibility};
 use crate::desktop::DesktopTheme;
@@ -375,9 +375,11 @@ impl GtkLinuxBackend {
                 && let Some(w) = self.widgets.get_mut(&node)
                 && w.kind.is_toplevel()
             {
+                let packed = pack_node_id(node);
                 w.prevent_close = false;
-                set_window_prevent_close(pack_node_id(node), false);
+                set_window_prevent_close(packed, false);
                 if let Some(handle) = w.handle.take()
+                    && !is_window_destroyed(packed)
                     && let Some(gtk) = &self.gtk
                 {
                     gtk.destroy_window(handle);
@@ -517,6 +519,13 @@ impl GtkLinuxBackend {
     }
 
     pub(super) fn apply_native_attribute(&mut self, node: NodeId, key: &str, value: &str) {
+        if let Some(w) = self.widgets.get_mut(&node)
+            && w.kind.is_toplevel()
+            && is_window_destroyed(pack_node_id(node))
+        {
+            w.handle = None;
+            return;
+        }
         if self.apply_metadata_attribute(node, key, value) {
             return;
         }

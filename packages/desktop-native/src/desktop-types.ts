@@ -65,3 +65,10 @@ export interface ProvideNativeDesktopOptions {
   /** Automatically restore window geometry at startup and save it on `beforeunload`. */
   persistWindowGeometry?: boolean;
 }
+
+export interface NativeSecondInstanceEvent {
+  readonly args: readonly string[];
+  readonly urls: readonly string[];
+  readonly files: readonly string[];
+  readonly cwd: string;
+}

@@ -12,8 +12,9 @@ pub use builders::{
     msix_arch_for_host,
 };
 
-use crate::config::{AngularNativeConfig, AppPermissions};
+use crate::config::{AngularNativeConfig, AppPermissions, FileAssociation};
 use crate::desktop::http_codec::escape_json;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -41,8 +42,45 @@ pub fn generate_desktop_entry_for(
     exec_cmd: &str,
     icon_name: &str,
 ) -> String {
+    generate_desktop_entry_with_associations(app_id, display_name, exec_cmd, icon_name, &[], &[])
+}
+
+/// Generates a Freedesktop `.desktop` launcher specification including `x-scheme-handler/*`
+/// deep links and file MIME type associations.
+#[must_use]
+pub fn generate_desktop_entry_with_associations(
+    app_id: &str,
+    display_name: &str,
+    exec_cmd: &str,
+    icon_name: &str,
+    url_schemes: &[String],
+    file_associations: &[FileAssociation],
+) -> String {
+    let mut mime_types = Vec::new();
+    for scheme in url_schemes {
+        let trimmed = scheme.trim().trim_end_matches("://");
+        if !trimmed.is_empty() {
+            mime_types.push(format!("x-scheme-handler/{trimmed}"));
+        }
+    }
+    for assoc in file_associations {
+        let trimmed = assoc.mime_type.trim();
+        if !trimmed.is_empty() {
+            mime_types.push(trimmed.to_string());
+        }
+    }
+    let exec_line = if mime_types.is_empty() {
+        exec_cmd.to_string()
+    } else {
+        format!("{exec_cmd} %U")
+    };
+    let mime_line = if mime_types.is_empty() {
+        String::new()
+    } else {
+        format!("MimeType={};\n", mime_types.join(";"))
+    };
     format!(
-        "[Desktop Entry]\nType=Application\nName={display_name}\nExec={exec_cmd}\nIcon={icon_name}\nStartupWMClass={app_id}\nCategories=Utility;Development;\nTerminal=false\n"
+        "[Desktop Entry]\nType=Application\nName={display_name}\nExec={exec_line}\nIcon={icon_name}\nStartupWMClass={app_id}\nCategories=Utility;Development;\nTerminal=false\n{mime_line}"
     )
 }
 
@@ -248,9 +286,17 @@ pub fn stage_linux_distribution(
         ),
     )
     .map_err(|e| e.to_string())?;
+    let exec_cmd = format!("/usr/bin/{}", cfg.project_name);
     fs::write(
         &desktop_path,
-        generate_desktop_entry(&cfg.project_name, &cfg.project_name),
+        generate_desktop_entry_with_associations(
+            &cfg.project_name,
+            &cfg.project_name,
+            &exec_cmd,
+            &cfg.project_name,
+            &cfg.url_schemes,
+            &cfg.file_associations,
+        ),
     )
     .map_err(|e| e.to_string())?;
     fs::write(
@@ -317,6 +363,20 @@ pub fn generate_windows_appx_manifest_with_permissions(
     version: &str,
     perms: &AppPermissions,
 ) -> String {
+    generate_windows_appx_manifest_with_associations(app_id, display_name, version, perms, &[], &[])
+}
+
+/// Generates a Windows `AppxManifest.xml` with least-privilege capabilities plus `windows.protocol`
+/// deep-link and `windows.fileTypeAssociation` extensions.
+#[must_use]
+pub fn generate_windows_appx_manifest_with_associations(
+    app_id: &str,
+    display_name: &str,
+    version: &str,
+    perms: &AppPermissions,
+    url_schemes: &[String],
+    file_associations: &[FileAssociation],
+) -> String {
     let msix_version = normalize_msix_version(version);
     let identity_suffix = escape_xml(&app_id.replace('_', "-"));
     let escaped_name = escape_xml(display_name);
@@ -351,6 +411,39 @@ pub fn generate_windows_appx_manifest_with_permissions(
         r#"EntryPoint="Windows.PartialTrustApplication" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="appContainer""#
     };
 
+    let mut extensions = Vec::new();
+    for scheme in url_schemes {
+        let clean = escape_xml(scheme.trim().trim_end_matches("://"));
+        if !clean.is_empty() {
+            extensions.push(format!(
+                "        <uap:Extension Category=\"windows.protocol\">\n          <uap:Protocol Name=\"{clean}\" />\n        </uap:Extension>"
+            ));
+        }
+    }
+    if !file_associations.is_empty() {
+        let mut file_types = Vec::new();
+        for assoc in file_associations {
+            let ext = escape_xml(assoc.extension.trim().trim_start_matches('.'));
+            if !ext.is_empty() {
+                file_types.push(format!("            <uap:FileType>.{ext}</uap:FileType>"));
+            }
+        }
+        if !file_types.is_empty() {
+            extensions.push(format!(
+                "        <uap:Extension Category=\"windows.fileTypeAssociation\">\n          <uap:FileTypeAssociation Name=\"{escaped_app_id}\">\n            <uap:SupportedFileTypes>\n{}\n            </uap:SupportedFileTypes>\n          </uap:FileTypeAssociation>\n        </uap:Extension>",
+                file_types.join("\n")
+            ));
+        }
+    }
+    let extensions_block = if extensions.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n      <Extensions>\n{}\n      </Extensions>",
+            extensions.join("\n")
+        )
+    };
+
     format!(
         r##"<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -370,7 +463,7 @@ pub fn generate_windows_appx_manifest_with_permissions(
   <Applications>
     <Application Id="App" Executable="{escaped_app_id}.exe" {app_runtime_attrs}>
       <uap:VisualElements DisplayName="{escaped_name}" Description="Angular 22 Native WinUI 3 Desktop App"
-                          BackgroundColor="#1e1e1e" Square150x150Logo="Assets\Logo.png" Square44x44Logo="Assets\SmallLogo.png" />
+                          BackgroundColor="#1e1e1e" Square150x150Logo="Assets\Logo.png" Square44x44Logo="Assets\SmallLogo.png" />{extensions_block}
     </Application>
   </Applications>{cap_block}
 </Package>
@@ -402,11 +495,13 @@ pub fn stage_windows_distribution(
 
     fs::write(
         &manifest_path,
-        generate_windows_appx_manifest_with_permissions(
+        generate_windows_appx_manifest_with_associations(
             &cfg.project_name,
             &cfg.project_name,
             version,
             &cfg.permissions,
+            &cfg.url_schemes,
+            &cfg.file_associations,
         ),
     )
     .map_err(|e| e.to_string())?;
@@ -429,7 +524,56 @@ pub fn stage_windows_distribution(
 /// Generates a macOS `AppKit` / Cocoa `.app` bundle `Info.plist`.
 #[must_use]
 pub fn generate_macos_info_plist(app_id: &str, display_name: &str, version: &str) -> String {
+    generate_macos_info_plist_with_associations(app_id, display_name, version, &[], &[])
+}
+
+/// Generates a macOS `Info.plist` including `CFBundleURLTypes` deep-link schemes and
+/// `CFBundleDocumentTypes` file associations.
+#[must_use]
+pub fn generate_macos_info_plist_with_associations(
+    app_id: &str,
+    display_name: &str,
+    version: &str,
+    url_schemes: &[String],
+    file_associations: &[FileAssociation],
+) -> String {
     let bundle_id = format!("dev.ngnative.{}", app_id.replace('_', "-"));
+    let mut extra_keys = String::new();
+    if !url_schemes.is_empty() {
+        let schemes_xml: Vec<String> = url_schemes
+            .iter()
+            .map(|s| s.trim().trim_end_matches("://"))
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("        <string>{}</string>", escape_xml(s)))
+            .collect();
+        if !schemes_xml.is_empty() {
+            let _ = write!(
+                extra_keys,
+                "  <key>CFBundleURLTypes</key>\n  <array>\n    <dict>\n      <key>CFBundleURLName</key>\n      <string>{bundle_id}</string>\n      <key>CFBundleURLSchemes</key>\n      <array>\n{}\n      </array>\n    </dict>\n  </array>\n",
+                schemes_xml.join("\n")
+            );
+        }
+    }
+    if !file_associations.is_empty() {
+        let doc_entries: Vec<String> = file_associations
+            .iter()
+            .filter(|a| !a.extension.trim().is_empty())
+            .map(|a| {
+                let ext = escape_xml(a.extension.trim().trim_start_matches('.'));
+                let desc = escape_xml(&a.description);
+                format!(
+                    "    <dict>\n      <key>CFBundleTypeName</key>\n      <string>{desc}</string>\n      <key>CFBundleTypeRole</key>\n      <string>Editor</string>\n      <key>CFBundleTypeExtensions</key>\n      <array>\n        <string>{ext}</string>\n      </array>\n    </dict>"
+                )
+            })
+            .collect();
+        if !doc_entries.is_empty() {
+            let _ = write!(
+                extra_keys,
+                "  <key>CFBundleDocumentTypes</key>\n  <array>\n{}\n  </array>\n",
+                doc_entries.join("\n")
+            );
+        }
+    }
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -447,7 +591,7 @@ pub fn generate_macos_info_plist(app_id: &str, display_name: &str, version: &str
   <string>APPL</string>
   <key>NSHighResolutionCapable</key>
   <true/>
-</dict>
+{extra_keys}</dict>
 </plist>
 "#
     )
@@ -501,7 +645,13 @@ pub fn stage_macos_distribution(
 
     fs::write(
         &plist_path,
-        generate_macos_info_plist(&cfg.project_name, &cfg.project_name, version),
+        generate_macos_info_plist_with_associations(
+            &cfg.project_name,
+            &cfg.project_name,
+            version,
+            &cfg.url_schemes,
+            &cfg.file_associations,
+        ),
     )
     .map_err(|e| e.to_string())?;
     fs::write(
@@ -644,5 +794,45 @@ mod tests {
         );
         assert!(custom_desktop.contains("Exec=/app/bin/my-app\n"));
         assert!(custom_desktop.contains("Icon=dev.ngnative.my_app\n"));
+    }
+
+    #[test]
+    fn generates_url_schemes_and_file_associations_across_all_os_manifests() {
+        let schemes = vec![String::from("myapp")];
+        let assocs = vec![FileAssociation {
+            extension: String::from("ngdoc"),
+            mime_type: String::from("application/x-ngdoc"),
+            description: String::from("NgDesktop Document"),
+        }];
+
+        let desktop = generate_desktop_entry_with_associations(
+            "my-app",
+            "My App",
+            "/usr/bin/my-app",
+            "my-app",
+            &schemes,
+            &assocs,
+        );
+        assert!(desktop.contains("Exec=/usr/bin/my-app %U\n"));
+        assert!(desktop.contains("MimeType=x-scheme-handler/myapp;application/x-ngdoc;\n"));
+
+        let plist = generate_macos_info_plist_with_associations(
+            "my-app", "My App", "0.9.0", &schemes, &assocs,
+        );
+        assert!(plist.contains("<key>CFBundleURLTypes</key>"));
+        assert!(plist.contains("<string>myapp</string>"));
+        assert!(plist.contains("<key>CFBundleDocumentTypes</key>"));
+        assert!(plist.contains("<string>ngdoc</string>"));
+
+        let appx = generate_windows_appx_manifest_with_associations(
+            "my-app",
+            "My App",
+            "0.9.0",
+            &AppPermissions::minimal(),
+            &schemes,
+            &assocs,
+        );
+        assert!(appx.contains("<uap:Protocol Name=\"myapp\" />"));
+        assert!(appx.contains("<uap:FileType>.ngdoc</uap:FileType>"));
     }
 }
