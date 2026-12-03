@@ -30,8 +30,15 @@ path = "src/lib.rs"
 name = "ng-native-engine"
 path = "src/main.rs"
 
+[features]
+default = []
+gpu-wgpu = ["dep:wgpu", "dep:pollster", "dep:raw-window-handle"]
+
 [dependencies]
 rquickjs = { version = "0.14.0", default-features = false, features = ["std"] }
+wgpu = { version = "30.0.2", optional = true }
+pollster = { version = "1.0.3", optional = true }
+raw-window-handle = { version = "0.6.2", optional = true }
 
 [lints.rust]
 unsafe_code = "deny"
