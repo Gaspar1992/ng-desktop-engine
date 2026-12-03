@@ -80,7 +80,11 @@ export default [
   },
   ...oxlint.buildFromOxlintConfigFile('./.oxlintrc.json'),
   {
-    files: ['examples/counter-app/src/**/*.html', 'examples/workbench-app/src/**/*.html'],
+    files: [
+      'examples/counter-app/src/**/*.html',
+      'examples/workbench-app/src/**/*.html',
+      'examples/canvas-studio-app/src/**/*.html',
+    ],
     plugins: {
       'ng-desktop': ngDesktopEslintPlugin,
     },
@@ -90,7 +94,11 @@ export default [
     },
   },
   {
-    files: ['examples/counter-app/src/**/*.ts', 'examples/workbench-app/src/**/*.ts'],
+    files: [
+      'examples/counter-app/src/**/*.ts',
+      'examples/workbench-app/src/**/*.ts',
+      'examples/canvas-studio-app/src/**/*.ts',
+    ],
     plugins: {
       'ng-desktop': ngDesktopEslintPlugin,
     },

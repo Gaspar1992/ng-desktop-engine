@@ -263,6 +263,95 @@
           }
         }
       }
+    },
+    "ng-canvas-studio": {
+      "projectType": "application",
+      "schematics": {},
+      "root": "examples/canvas-studio-app",
+      "sourceRoot": "examples/canvas-studio-app/src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "index": "examples/canvas-studio-app/src/index.html",
+            "browser": "examples/canvas-studio-app/src/main.ts",
+            "tsConfig": "examples/canvas-studio-app/tsconfig.app.json",
+            "styles": ["examples/canvas-studio-app/src/styles.css"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "native": {
+          "builder": "@ng-desktop/builders:application",
+          "options": {
+            "os": "linux",
+            "arch": "x86_64"
+          },
+          "configurations": {
+            "linux-arm64": {
+              "os": "linux",
+              "arch": "aarch64"
+            },
+            "windows-x64": {
+              "os": "windows",
+              "arch": "x86_64"
+            },
+            "macos-universal": {
+              "os": "macos",
+              "arch": "universal"
+            }
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "ng-canvas-studio:build:production"
+            },
+            "development": {
+              "buildTarget": "ng-canvas-studio:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "examples/canvas-studio-app/tsconfig.spec.json",
+            "include": ["**/*.spec.ts"],
+            "coverageInclude": ["examples/canvas-studio-app/src/**/*.ts"],
+            "coverageReporters": ["text-summary", "lcov", "json-summary"],
+            "coverageThresholds": {
+              "statements": 75,
+              "branches": 60,
+              "functions": 70,
+              "lines": 75
+            }
+          }
+        }
+      }
     }
   }
 }
