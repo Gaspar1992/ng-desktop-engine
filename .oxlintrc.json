@@ -38,7 +38,11 @@
       }
     },
     {
-      "files": ["examples/counter-app/src/**/*.ts", "examples/workbench-app/src/**/*.ts"],
+      "files": [
+        "examples/counter-app/src/**/*.ts",
+        "examples/workbench-app/src/**/*.ts",
+        "examples/canvas-studio-app/src/**/*.ts"
+      ],
       "rules": {
         "ng-desktop/no-browser-only-globals": "error",
         "ng-desktop/no-unsupported-html-tag": "error",

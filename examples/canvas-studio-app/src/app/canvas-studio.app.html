@@ -1,0 +1,68 @@
+<ng-window
+  id="studio_win"
+  title="NgCanvas Studio — 2D Cairo & WGSL GPU"
+  [width]="960"
+  [height]="640"
+  [attr.theme]="theme()"
+>
+  <ng-header-bar title="NgCanvas Studio" subtitle="2D Vector & WGSL GPU Surface"></ng-header-bar>
+
+  <ng-box orientation="vertical" class="studio-root" [hexpand]="true" [vexpand]="true">
+    <ng-box orientation="horizontal" class="toolbar">
+      <ng-button id="mode_2d_btn" label="2D Cairo" (clicked)="setRenderMode('2d')"></ng-button>
+      <ng-button
+        id="mode_gpu_btn"
+        label="WebGPU / WGSL"
+        (clicked)="setRenderMode('webgpu')"
+      ></ng-button>
+      <ng-button id="step_btn" label="Step Frame" (clicked)="stepFrame()"></ng-button>
+      <ng-button id="theme_btn" label="Toggle Theme" (clicked)="toggleTheme()"></ng-button>
+      <ng-button id="reset_btn" label="Reset" (clicked)="resetScene()"></ng-button>
+    </ng-box>
+
+    <ng-box orientation="horizontal" class="controls-card">
+      <ng-box orientation="vertical" [hexpand]="true">
+        <ng-label id="nodes_lbl" [text]="'Orbit Nodes: ' + nodeCount()"></ng-label>
+        <ng-slider
+          id="nodes_slider"
+          [min]="3"
+          [max]="24"
+          [step]="1"
+          [value]="nodeCount()"
+          (change)="onNodeCountChange($event)"
+        ></ng-slider>
+      </ng-box>
+
+      <ng-box orientation="vertical" [hexpand]="true">
+        <ng-label id="rotation_lbl" [text]="'Rotation: ' + rotationDeg() + '°'"></ng-label>
+        <ng-slider
+          id="rotation_slider"
+          [min]="0"
+          [max]="360"
+          [step]="5"
+          [value]="rotationDeg()"
+          (change)="onRotationChange($event)"
+        ></ng-slider>
+      </ng-box>
+    </ng-box>
+
+    <ng-canvas
+      id="studio_canvas"
+      [width]="canvasWidth()"
+      [height]="canvasHeight()"
+      [fps]="60"
+      [renderMode]="renderMode()"
+      [commands]="vectorScene()"
+      [gpuCommands]="gpuScene()"
+      [hexpand]="true"
+      [vexpand]="true"
+      (canvas-resize)="onCanvasResize($event)"
+    ></ng-canvas>
+
+    <ng-separator orientation="horizontal"></ng-separator>
+
+    <ng-box orientation="horizontal" class="status-bar">
+      <ng-label id="status_lbl" [text]="statusText()"></ng-label>
+    </ng-box>
+  </ng-box>
+</ng-window>

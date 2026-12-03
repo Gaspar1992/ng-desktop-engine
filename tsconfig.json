@@ -51,6 +51,12 @@
     },
     {
       "path": "./examples/workbench-app/tsconfig.spec.json"
+    },
+    {
+      "path": "./examples/canvas-studio-app/tsconfig.app.json"
+    },
+    {
+      "path": "./examples/canvas-studio-app/tsconfig.spec.json"
     }
   ]
 }
