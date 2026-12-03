@@ -185,6 +185,7 @@ impl WidgetKind {
                 commands,
                 fps,
                 render_mode,
+                gpu_commands,
             } => match key {
                 "commands" => value.clone_into(commands),
                 "fps" => {
@@ -193,6 +194,7 @@ impl WidgetKind {
                     }
                 }
                 "render-mode" => value.clone_into(render_mode),
+                "gpu-commands" => value.clone_into(gpu_commands),
                 _ => {}
             },
             _ => self.set_interactive_attribute(key, value),

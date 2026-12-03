@@ -26,6 +26,8 @@ export const PACKAGES_CATALOG: readonly PackageSpec[] = [
       'NgButton',
       'NgCanvas',
       'NativeCanvasContext2D',
+      'NativeCanvasGpuContext',
+      'createNativeCanvasHostAdapter',
       'HtmlTagResolver',
       'PangoMarkupFormatter',
       'NativeVirtualListComponent',

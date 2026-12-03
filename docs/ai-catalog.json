@@ -23,7 +23,7 @@
     {
       "name": "@ng-desktop/platform",
       "slug": "platform",
-      "symbolCount": 174,
+      "symbolCount": 190,
       "symbols": [
         {
           "name": "bootstrapNativeApplication",
@@ -49,6 +49,11 @@
           "name": "computeVirtualSliceRange",
           "kind": "Function",
           "signature": "function computeVirtualSliceRange(totalItems: number, scrollTop: number, viewportHeight: number, itemHeight: number, overscan?: number): VirtualSliceRange"
+        },
+        {
+          "name": "createNativeCanvasHostAdapter",
+          "kind": "Function",
+          "signature": "function createNativeCanvasHostAdapter(options?: NativeCanvasHostAdapterOptions): NativeCanvasHostAdapter"
         },
         {
           "name": "createNativeDocument",
@@ -161,6 +166,11 @@
           "signature": "function serializeCanvasCommands(input: CanvasCommandsInput): string"
         },
         {
+          "name": "serializeGpuCommands",
+          "kind": "Function",
+          "signature": "function serializeGpuCommands(input: GpuCommandsInput): string"
+        },
+        {
           "name": "setNativeActiveElement",
           "kind": "Function",
           "signature": "function setNativeActiveElement(node: NativeElementNode | null): void"
@@ -189,6 +199,11 @@
           "name": "NativeCanvasContext2D",
           "kind": "Class",
           "signature": "class NativeCanvasContext2D"
+        },
+        {
+          "name": "NativeCanvasGpuContext",
+          "kind": "Class",
+          "signature": "class NativeCanvasGpuContext"
         },
         {
           "name": "NativeContainerDirective",
@@ -556,6 +571,46 @@
           "signature": "interface CanvasTranslateCommand"
         },
         {
+          "name": "GpuBufferCommand",
+          "kind": "Interface",
+          "signature": "interface GpuBufferCommand"
+        },
+        {
+          "name": "GpuClearCommand",
+          "kind": "Interface",
+          "signature": "interface GpuClearCommand"
+        },
+        {
+          "name": "GpuDrawCommand",
+          "kind": "Interface",
+          "signature": "interface GpuDrawCommand"
+        },
+        {
+          "name": "GpuDrawIndexedCommand",
+          "kind": "Interface",
+          "signature": "interface GpuDrawIndexedCommand"
+        },
+        {
+          "name": "GpuPipelineCommand",
+          "kind": "Interface",
+          "signature": "interface GpuPipelineCommand"
+        },
+        {
+          "name": "GpuShaderModuleCommand",
+          "kind": "Interface",
+          "signature": "interface GpuShaderModuleCommand"
+        },
+        {
+          "name": "GpuUniformCommand",
+          "kind": "Interface",
+          "signature": "interface GpuUniformCommand"
+        },
+        {
+          "name": "GpuViewportCommand",
+          "kind": "Interface",
+          "signature": "interface GpuViewportCommand"
+        },
+        {
           "name": "HtmlElementDescriptor",
           "kind": "Interface",
           "signature": "interface HtmlElementDescriptor"
@@ -574,6 +629,16 @@
           "name": "NativeBootstrapContext",
           "kind": "Interface",
           "signature": "interface NativeBootstrapContext"
+        },
+        {
+          "name": "NativeCanvasHostAdapter",
+          "kind": "Interface",
+          "signature": "interface NativeCanvasHostAdapter"
+        },
+        {
+          "name": "NativeCanvasHostAdapterOptions",
+          "kind": "Interface",
+          "signature": "interface NativeCanvasHostAdapterOptions"
         },
         {
           "name": "NativeComputeMatch",
@@ -771,9 +836,24 @@
           "signature": "type CanvasDrawCommand = CanvasDrawCommand"
         },
         {
+          "name": "CanvasHostEventListener",
+          "kind": "Type",
+          "signature": "type CanvasHostEventListener = CanvasHostEventListener"
+        },
+        {
           "name": "CanvasRenderMode",
           "kind": "Type",
           "signature": "type CanvasRenderMode = CanvasRenderMode"
+        },
+        {
+          "name": "GpuCommand",
+          "kind": "Type",
+          "signature": "type GpuCommand = GpuCommand"
+        },
+        {
+          "name": "GpuCommandsInput",
+          "kind": "Type",
+          "signature": "type GpuCommandsInput = GpuCommandsInput"
         },
         {
           "name": "InlineRichNode",
@@ -2362,7 +2442,7 @@
       "gtk4": "GtkDrawingArea (Cairo)",
       "winui3": "Microsoft.UI.Xaml.Controls.Canvas",
       "appkit": "NSView (CALayer)",
-      "attributes": ["width", "height", "commands", "fps", "render-mode"],
+      "attributes": ["width", "height", "commands", "gpu-commands", "fps", "render-mode"],
       "events": ["pointerdown", "pointermove", "pointerup", "wheel", "canvas-resize"],
       "summary": "Hardware/Cairo-backed 2D vector drawing surface consuming batched `NativeCanvasContext2D` draw commands (`clear`, `rect`, `circle`, `line`, `path`, `text`, transforms)."
     },

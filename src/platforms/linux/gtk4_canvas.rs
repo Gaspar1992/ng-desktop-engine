@@ -7,6 +7,7 @@ use crate::ffi_dl::DynLib;
 use crate::platforms::core::canvas_commands::CanvasDrawCommand;
 #[cfg(target_os = "linux")]
 use crate::platforms::core::canvas_commands::RgbaColor;
+use crate::platforms::core::canvas_gpu::GpuCommand;
 #[cfg(target_os = "linux")]
 use crate::platforms::core::canvas_surface::{
     Canvas2DPainter, CanvasTextStyle, replay_canvas_2d_commands,
@@ -32,6 +33,12 @@ pub(super) fn set_canvas_commands(packed: usize, commands: Vec<CanvasDrawCommand
 pub(super) fn set_canvas_render_mode(packed: usize, mode: CanvasRenderMode) {
     CANVAS_REGISTRY.with(|reg| {
         reg.borrow_mut().set_render_mode(packed, mode);
+    });
+}
+
+pub(super) fn set_canvas_gpu_commands(packed: usize, commands: Vec<GpuCommand>) {
+    CANVAS_REGISTRY.with(|reg| {
+        reg.borrow_mut().set_gpu_commands(packed, commands);
     });
 }
 
