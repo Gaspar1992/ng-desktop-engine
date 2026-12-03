@@ -1,10 +1,11 @@
+use crate::desktop::clipboard_and_dnd::{OutgoingDragRequest, validate_base64_png};
 use crate::desktop::display_and_power::{
     WakeLockKind, clamp_window_geometry_to_monitors, encode_monitors_json, enumerate_monitors,
 };
 use crate::desktop::fs_watcher::XdgDirKind;
 use crate::desktop::http_codec::{
     escape_json, extract_json_bool, extract_json_i64, extract_json_object_array,
-    extract_json_raw_value, extract_json_string, extract_json_u64,
+    extract_json_raw_value, extract_json_string, extract_json_string_array, extract_json_u64,
 };
 use crate::desktop::{
     AppMenuItem, ConfirmDialogRequest, DesktopTheme, ShortcutBinding, TrayState, WindowGeometry,
@@ -340,7 +341,13 @@ impl HostBridge {
         if !self.has_permission(self.permissions.clipboard) {
             return Self::err_json("Permission denied: clipboard");
         }
-        let os_text = read_os_clipboard();
+        let (ffi_text, driver) = self
+            .clipboard_dnd
+            .lock()
+            .map_or((None, "headless-memory"), |mut ctrl| {
+                (ctrl.read_text(), ctrl.backend().as_str())
+            });
+        let os_text = ffi_text.or_else(read_os_clipboard);
         let Ok(mut state) = self.ui_state.lock() else {
             return Self::err_json("Desktop UI mutex poisoned");
         };
@@ -348,7 +355,7 @@ impl HostBridge {
             state.clipboard = text;
         }
         format!(
-            r#"{{"ok":true,"text":"{}"}}"#,
+            r#"{{"ok":true,"text":"{}","driver":"{driver}"}}"#,
             escape_json(&state.clipboard)
         )
     }
@@ -358,6 +365,13 @@ impl HostBridge {
             return Self::err_json("Permission denied: clipboard");
         }
         let text = extract_json_string(req_json, "text").unwrap_or_default();
+        let driver = self
+            .clipboard_dnd
+            .lock()
+            .map_or("headless-memory", |mut ctrl| {
+                let _ = ctrl.write_text(&text);
+                ctrl.backend().as_str()
+            });
         let _ = write_os_clipboard(&text);
         let changed = {
             let Ok(mut state) = self.ui_state.lock() else {
@@ -373,7 +387,10 @@ impl HostBridge {
                 format!(r#"{{"text":"{}"}}"#, escape_json(&text)),
             );
         }
-        format!(r#"{{"ok":true,"text":"{}"}}"#, escape_json(&text))
+        format!(
+            r#"{{"ok":true,"text":"{}","driver":"{driver}"}}"#,
+            escape_json(&text)
+        )
     }
 
     pub(super) fn handle_clipboard_watch(&self, req_json: &str) -> String {
@@ -386,6 +403,121 @@ impl HostBridge {
         };
         state.clipboard_watch_enabled = enabled;
         format!(r#"{{"ok":true,"watching":{enabled}}}"#)
+    }
+
+    pub(super) fn handle_clipboard_read_image(&self) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let Ok(mut ctrl) = self.clipboard_dnd.lock() else {
+            return Self::err_json("Clipboard mutex poisoned");
+        };
+        let driver = ctrl.backend().as_str();
+        ctrl.read_image_png_base64().map_or_else(
+            || format!(r#"{{"ok":true,"pngBase64":null,"driver":"{driver}"}}"#),
+            |b64| {
+                format!(
+                    r#"{{"ok":true,"pngBase64":"{}","driver":"{driver}"}}"#,
+                    escape_json(&b64)
+                )
+            },
+        )
+    }
+
+    pub(super) fn handle_clipboard_write_image(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let raw = extract_json_string(req_json, "pngBase64").unwrap_or_default();
+        if let Err(err) = validate_base64_png(&raw) {
+            return Self::err_json(&err);
+        }
+        let Ok(mut ctrl) = self.clipboard_dnd.lock() else {
+            return Self::err_json("Clipboard mutex poisoned");
+        };
+        let wrote = ctrl.write_image_png_base64(&raw);
+        let driver = ctrl.backend().as_str();
+        format!(r#"{{"ok":{wrote},"driver":"{driver}"}}"#)
+    }
+
+    pub(super) fn handle_clipboard_read_files(&self) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let Ok(mut ctrl) = self.clipboard_dnd.lock() else {
+            return Self::err_json("Clipboard mutex poisoned");
+        };
+        let files = ctrl.read_files();
+        let driver = ctrl.backend().as_str();
+        let encoded: Vec<String> = files
+            .iter()
+            .map(|p| format!(r#""{}""#, escape_json(p)))
+            .collect();
+        format!(
+            r#"{{"ok":true,"files":[{}],"driver":"{driver}"}}"#,
+            encoded.join(",")
+        )
+    }
+
+    pub(super) fn handle_clipboard_write_files(&self, req_json: &str) -> String {
+        if !self.has_permission(self.permissions.clipboard) {
+            return Self::err_json("Permission denied: clipboard");
+        }
+        let files = extract_json_string_array(req_json, "files");
+        if files.is_empty() {
+            return Self::err_json("Missing files array");
+        }
+        let Ok(mut ctrl) = self.clipboard_dnd.lock() else {
+            return Self::err_json("Clipboard mutex poisoned");
+        };
+        let wrote = ctrl.write_files(&files);
+        let driver = ctrl.backend().as_str();
+        format!(
+            r#"{{"ok":{wrote},"count":{},"driver":"{driver}"}}"#,
+            files.len()
+        )
+    }
+
+    pub(super) fn handle_drag_start(&self, req_json: &str) -> String {
+        let kind = extract_json_string(req_json, "kind").unwrap_or_else(|| String::from("text"));
+        let text = extract_json_string(req_json, "text");
+        let files = extract_json_string_array(req_json, "files");
+        let mime_type = extract_json_string(req_json, "mimeType");
+        let drag_icon = extract_json_string(req_json, "dragIcon");
+
+        if !files.is_empty() && !self.has_permission(self.permissions.filesystem_xdg) {
+            return Self::err_json("Permission denied: filesystem-xdg");
+        }
+
+        let res = {
+            let Ok(mut ctrl) = self.clipboard_dnd.lock() else {
+                return Self::err_json("Clipboard/DnD mutex poisoned");
+            };
+            ctrl.start_outgoing_drag(&OutgoingDragRequest {
+                kind: kind.clone(),
+                text,
+                files,
+                mime_type,
+                drag_icon,
+            })
+        };
+        if !res.started {
+            return Self::err_json("Outgoing drag requires non-empty text or files");
+        }
+        self.push_host_event(
+            "drag-started",
+            format!(
+                r#"{{"kind":"{}","itemCount":{},"driver":"{}"}}"#,
+                escape_json(&kind),
+                res.item_count,
+                res.backend.as_str()
+            ),
+        );
+        format!(
+            r#"{{"ok":true,"started":true,"itemCount":{},"driver":"{}"}}"#,
+            res.item_count,
+            res.backend.as_str()
+        )
     }
 
     pub(super) fn handle_menu_trigger_action(&self, req_json: &str) -> String {

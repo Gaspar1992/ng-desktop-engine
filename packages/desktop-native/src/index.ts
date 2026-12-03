@@ -5,6 +5,8 @@ export {
   type ConfirmDialogOptions,
   type NativeCloseRequestEvent,
   type NativeDisplayEvent,
+  type NativeDragStartOptions,
+  type NativeDragStartResult,
   type NativeMenuItem,
   type NativeMonitorInfo,
   type NativePowerStatus,
@@ -18,6 +20,7 @@ export {
   type OpenFileDialogOptions,
   type SaveFileDialogOptions,
 } from './desktop-service';
+export { NativeDragSourceDirective } from './drag-source.directive';
 export { NativeDropTargetDirective, type NativeFileDropPayload } from './drop-target.directive';
 export { NativeDisplayService } from './display-service';
 export { NativeFileSystemService, type NativeWatchedFileRef } from './fs-service';

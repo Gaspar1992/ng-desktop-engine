@@ -109,6 +109,20 @@ export interface NativeTrayState {
   attached?: boolean;
 }
 
+export interface NativeDragStartOptions {
+  kind?: 'text' | 'files';
+  text?: string;
+  files?: readonly string[];
+  mimeType?: string;
+  dragIcon?: string;
+}
+
+export interface NativeDragStartResult {
+  started: boolean;
+  itemCount: number;
+  driver: string;
+}
+
 export interface NativeShortcutBinding {
   accelerator: string;
   actionId: string;
@@ -262,6 +276,11 @@ export interface NgNativeBridge {
   setAppMenu?(items: readonly NativeMenuItem[]): NativeMenuItem[];
   getTrayState?(): NativeTrayState;
   setTrayState?(state: Partial<NativeTrayState>): NativeTrayState;
+  getClipboardImage?(): string | null;
+  setClipboardImage?(pngBase64: string): boolean;
+  getClipboardFiles?(): string[];
+  setClipboardFiles?(files: readonly string[]): boolean;
+  startDrag?(options: NativeDragStartOptions): NativeDragStartResult;
   registerShortcut?(accelerator: string, actionId: string): NativeShortcutBinding[];
   unregisterShortcut?(accelerator: string): NativeShortcutBinding[];
   getRegisteredShortcuts?(): NativeShortcutBinding[];

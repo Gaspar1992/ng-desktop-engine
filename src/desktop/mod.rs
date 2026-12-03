@@ -10,8 +10,14 @@ pub mod net;
 pub mod os;
 pub mod storage;
 
+pub use clipboard_and_dnd::{
+    NativeClipboardDndController, OsClipboardBackend, OutgoingDragRequest, OutgoingDragResult,
+};
 pub use net::{http_codec, http_native, http_stream, url, websocket};
-pub use os::{compute_pool, display_and_power, fs_watcher, os_portals, system_env, tray_and_menu};
+pub use os::{
+    clipboard_and_dnd, compute_pool, display_and_power, fs_watcher, os_portals, system_env,
+    tray_and_menu,
+};
 pub use storage::{secure_storage, sqlite_sys};
 pub use tray_and_menu::{
     NativeMenuTrayEvent, NativeTrayMenuController, OsTrayMenuBackend, TrayMenuDriverSnapshot,

@@ -3,6 +3,8 @@ export {
   type NativeComputeMatch,
   type NativeConfirmDialogOptions,
   type NativeConnectivity,
+  type NativeDragStartOptions,
+  type NativeDragStartResult,
   type NativeHttpBridgeResponse,
   type NativeHttpCallKind,
   type NativeHttpConfig,

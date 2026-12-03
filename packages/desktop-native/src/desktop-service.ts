@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import {
   ensureNgNativeBridge,
+  type NativeDragStartOptions,
+  type NativeDragStartResult,
   type NativeMenuItem,
   type NativeMonitorInfo,
   type NativePowerStatus,
@@ -278,6 +280,32 @@ export class NativeDesktopService {
   setClipboardText(text: string): void {
     this.bridge.setClipboard(text);
     this._clipboardText.set(text);
+  }
+
+  getClipboardImage(): string | null {
+    return this.bridge.getClipboardImage?.() ?? null;
+  }
+
+  setClipboardImage(pngBase64: string): boolean {
+    return this.bridge.setClipboardImage?.(pngBase64) ?? false;
+  }
+
+  getClipboardFiles(): string[] {
+    return this.bridge.getClipboardFiles?.() ?? [];
+  }
+
+  setClipboardFiles(files: readonly string[]): boolean {
+    return this.bridge.setClipboardFiles?.(files) ?? false;
+  }
+
+  startDrag(options: NativeDragStartOptions): NativeDragStartResult {
+    return (
+      this.bridge.startDrag?.(options) ?? {
+        started: false,
+        itemCount: 0,
+        driver: 'headless-memory',
+      }
+    );
   }
 
   notify(title: string, body: string, icon?: string): void {

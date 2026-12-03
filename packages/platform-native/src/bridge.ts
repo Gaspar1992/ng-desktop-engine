@@ -46,6 +46,8 @@ export function ensureNgNativeBridge(): NgNativeBridge {
     };
     let systemTheme: 'dark' | 'light' = 'dark';
     let clipboardText = '';
+    let clipboardImagePng: string | null = null;
+    let clipboardFiles: string[] = [];
     const sqliteStore = new InMemorySqliteStore();
     const fsStore = new InMemoryFsStore();
     const secretsStore = new Map<string, string>();
@@ -203,6 +205,32 @@ export function ensureNgNativeBridge(): NgNativeBridge {
       },
       watchClipboard(enabled) {
         return Boolean(enabled);
+      },
+      getClipboardImage() {
+        return clipboardImagePng;
+      },
+      setClipboardImage(pngBase64) {
+        if (!pngBase64) return false;
+        clipboardImagePng = pngBase64;
+        return true;
+      },
+      getClipboardFiles() {
+        return [...clipboardFiles];
+      },
+      setClipboardFiles(files) {
+        if (!Array.isArray(files) || files.length === 0) return false;
+        clipboardFiles = files.map((p) => String(p));
+        return true;
+      },
+      startDrag(options) {
+        const files = Array.isArray(options.files) ? options.files : [];
+        const itemCount =
+          files.length > 0 ? files.length : options.text && options.text.length > 0 ? 1 : 0;
+        return {
+          started: itemCount > 0,
+          itemCount,
+          driver: 'headless-memory',
+        };
       },
       secretGet(key) {
         const clean = String(key ?? '').trim();

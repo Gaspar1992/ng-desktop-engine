@@ -371,6 +371,64 @@ globalThis.__NG_NATIVE__ = (() => {
       }
       return Boolean(enabled);
     },
+    getClipboardImage() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'clipboardReadImage' });
+        if (res && res.ok) {
+          return typeof res.pngBase64 === 'string' ? res.pngBase64 : null;
+        }
+      }
+      return null;
+    },
+    setClipboardImage(pngBase64) {
+      if (hasHostService()) {
+        const res = callHostService({
+          action: 'clipboardWriteImage',
+          pngBase64: String(pngBase64 ?? ''),
+        });
+        return Boolean(res && res.ok);
+      }
+      return Boolean(pngBase64);
+    },
+    getClipboardFiles() {
+      if (hasHostService()) {
+        const res = callHostService({ action: 'clipboardReadFiles' });
+        if (res && res.ok && Array.isArray(res.files)) {
+          return res.files.map((p) => String(p));
+        }
+      }
+      return [];
+    },
+    setClipboardFiles(files) {
+      const normalized = Array.isArray(files) ? files.map((p) => String(p)) : [];
+      if (hasHostService()) {
+        const res = callHostService({ action: 'clipboardWriteFiles', files: normalized });
+        return Boolean(res && res.ok);
+      }
+      return normalized.length > 0;
+    },
+    startDrag(options = {}) {
+      const payload = {
+        kind: String(options?.kind ?? 'text'),
+        ...(typeof options?.text === 'string' ? { text: options.text } : {}),
+        ...(Array.isArray(options?.files) ? { files: options.files.map((p) => String(p)) } : {}),
+        ...(typeof options?.mimeType === 'string' ? { mimeType: options.mimeType } : {}),
+        ...(typeof options?.dragIcon === 'string' ? { dragIcon: options.dragIcon } : {}),
+      };
+      if (hasHostService()) {
+        const res = callHostService({ action: 'dragStart', ...payload });
+        if (res && res.ok) {
+          return {
+            started: Boolean(res.started),
+            itemCount: Number(res.itemCount ?? 0),
+            driver: String(res.driver ?? 'headless-memory'),
+          };
+        }
+        return { started: false, itemCount: 0, driver: 'headless-memory' };
+      }
+      const itemCount = Array.isArray(payload.files) ? payload.files.length : payload.text ? 1 : 0;
+      return { started: itemCount > 0, itemCount, driver: 'headless-memory' };
+    },
     secretGet(key) {
       const clean = String(key ?? '').trim();
       if (hasHostService()) {
