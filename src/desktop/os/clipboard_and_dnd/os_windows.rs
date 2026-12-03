@@ -151,10 +151,17 @@ impl OsClipboardDndDriver for WindowsWin32ClipboardDriver {
                     let drop_hdr = &*ptr.cast::<DropFiles>();
                     let offset = usize::try_from(drop_hdr.p_files).unwrap_or(total_bytes);
                     if offset <= total_bytes && drop_hdr.f_wide != 0 {
-                        let u16_ptr = ptr.cast::<u8>().add(offset).cast::<u16>();
-                        let u16_len = (total_bytes - offset) / size_of::<u16>();
-                        let slice = std::slice::from_raw_parts(u16_ptr, u16_len);
-                        result = Some(decode_cf_hdrop_utf16(slice));
+                        let byte_slice = std::slice::from_raw_parts(
+                            ptr.cast::<u8>().add(offset),
+                            total_bytes - offset,
+                        );
+                        let u16_buf: Vec<u16> = byte_slice
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|&pair| u16::from_ne_bytes(pair))
+                            .collect();
+                        result = Some(decode_cf_hdrop_utf16(&u16_buf));
                     }
                     let _ = (self.global_unlock)(handle);
                 }
@@ -186,8 +193,11 @@ impl OsClipboardDndDriver for WindowsWin32ClipboardDriver {
                         f_wide: 1,
                     };
                     ptr::write_unaligned(dst.cast::<DropFiles>(), hdr);
-                    let u16_dst = dst.add(hdr_size).cast::<u16>();
-                    ptr::copy_nonoverlapping(wide.as_ptr(), u16_dst, wide.len());
+                    ptr::copy_nonoverlapping(
+                        wide.as_ptr().cast::<u8>(),
+                        dst.add(hdr_size),
+                        wide.len() * size_of::<u16>(),
+                    );
                     let _ = (self.global_unlock)(hmem);
                     ok = !(self.set_clipboard_data)(CF_HDROP, hmem).is_null();
                 }
