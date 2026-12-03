@@ -13,6 +13,7 @@ export {
   type NativeResizeEvent,
   type NativeScrollEvent,
   type NativeShortcutBinding,
+  type NativeSecondInstanceEvent,
   type NativeThemeMode,
   type NativeTrayState,
   type NativeWakeLockKind,

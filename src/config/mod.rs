@@ -13,6 +13,14 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// File extension and MIME type association registered in OS packagers (`.desktop`, `Info.plist`, `AppxManifest.xml`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileAssociation {
+    pub extension: String,
+    pub mime_type: String,
+    pub description: String,
+}
+
 /// Resolved workspace/runtime configuration for an Angular Desktop Engine application.
 ///
 /// Supports Angular CLI (`angular.json`), Nx (`project.json`), builder runtime manifests
@@ -30,6 +38,8 @@ pub struct AngularNativeConfig {
     pub icon_search_dir: String,
     pub gpu_backend: String,
     pub permissions: AppPermissions,
+    pub url_schemes: Vec<String>,
+    pub file_associations: Vec<FileAssociation>,
 }
 
 fn default_host_os() -> &'static str {
@@ -128,6 +138,8 @@ impl AngularNativeConfig {
             icon_search_dir,
             gpu_backend: String::from("auto"),
             permissions: AppPermissions::minimal(),
+            url_schemes: Vec::new(),
+            file_associations: Vec::new(),
         }
     }
 
@@ -238,6 +250,8 @@ impl AngularNativeConfig {
                 |raw| raw.trim().to_ascii_lowercase(),
             );
         let permissions = Self::lookup_permissions(&scopes);
+        let url_schemes = Self::lookup_url_schemes(&scopes);
+        let file_associations = Self::lookup_file_associations(&scopes);
 
         Ok(Self {
             project_name,
@@ -251,7 +265,57 @@ impl AngularNativeConfig {
             icon_search_dir,
             gpu_backend,
             permissions,
+            url_schemes,
+            file_associations,
         })
+    }
+
+    fn lookup_url_schemes(scopes: &[&JsonValue]) -> Vec<String> {
+        for scope in scopes {
+            if let Some(JsonValue::Array(items)) = scope.get("urlSchemes") {
+                return items
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .map(|s| s.trim().trim_end_matches("://").to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
+        }
+        Vec::new()
+    }
+
+    fn lookup_file_associations(scopes: &[&JsonValue]) -> Vec<FileAssociation> {
+        for scope in scopes {
+            if let Some(JsonValue::Array(items)) = scope.get("fileAssociations") {
+                let mut out = Vec::new();
+                for item in items {
+                    let ext = item
+                        .get_str("extension")
+                        .unwrap_or_default()
+                        .trim()
+                        .trim_start_matches('.')
+                        .to_ascii_lowercase();
+                    if ext.is_empty() {
+                        continue;
+                    }
+                    let mime_type = item
+                        .get_str("mimeType")
+                        .filter(|s| !s.trim().is_empty())
+                        .map_or_else(|| format!("application/x-{ext}"), |s| s.trim().to_string());
+                    let description = item
+                        .get_str("description")
+                        .filter(|s| !s.trim().is_empty())
+                        .map_or_else(|| format!("{ext} Document"), |s| s.trim().to_string());
+                    out.push(FileAssociation {
+                        extension: ext,
+                        mime_type,
+                        description,
+                    });
+                }
+                return out;
+            }
+        }
+        Vec::new()
     }
 
     fn resolve_project_and_scopes<'a>(

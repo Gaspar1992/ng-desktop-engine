@@ -1,11 +1,15 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { type ActivatedRouteSnapshot } from '@angular/router';
-import { NativeTitleService } from '@ng-desktop/platform';
+import { type ActivatedRouteSnapshot, Router } from '@angular/router';
+import { ensureNgNativeBridge, NativeTitleService } from '@ng-desktop/platform';
 import { describe, expect, it, vi } from 'vitest';
 import {
   NativePlatformLocation,
   NativeStackRouteReuseStrategy,
   NativeTitleStrategy,
+  parseDeepLinkToRoutePath,
+  provideNativeDeepLinkRouting,
+  provideNativeRouter,
   withNativeRouteReuse,
   withNativeTitleStrategy,
 } from './index';
@@ -112,5 +116,40 @@ describe('NativeStackRouteReuseStrategy & NativeTitleStrategy', () => {
     vi.spyOn(titleStrategy, 'buildTitle').mockReturnValue('Detail');
     titleStrategy.updateTitle({} as never);
     expect(setTitle).toHaveBeenCalledWith('Pokédex — Detail');
+  });
+
+  it('parses deep-link URLs and navigates Angular Router on open-url host events', async () => {
+    expect(parseDeepLinkToRoutePath('myapp://pokemon/25?tab=stats#moves')).toBe(
+      '/pokemon/25?tab=stats#moves',
+    );
+    expect(parseDeepLinkToRoutePath('MYAPP://settings', ['myapp'])).toBe('/settings');
+    expect(parseDeepLinkToRoutePath('other://settings', ['myapp'])).toBeNull();
+    expect(parseDeepLinkToRoutePath('not-a-url')).toBeNull();
+
+    @Component({ template: '' })
+    class DummyComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideNativeRouter([{ path: '**', component: DummyComponent }]),
+        provideNativeDeepLinkRouting({ schemes: ['myapp'] }),
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const bridge = ensureNgNativeBridge();
+
+    bridge.__dispatchEvent('__host__', 'open-url', {
+      value: '{"url":"myapp://pokemon/150?shiny=1"}',
+    });
+    expect(navSpy).toHaveBeenCalledWith('/pokemon/150?shiny=1');
+
+    navSpy.mockClear();
+    bridge.__dispatchEvent('__host__', 'open-url', {
+      value: '{"url":"https://ignored.example.com/path"}',
+    });
+    expect(navSpy).not.toHaveBeenCalled();
   });
 });

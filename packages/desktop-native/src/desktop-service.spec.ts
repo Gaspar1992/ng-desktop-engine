@@ -569,4 +569,56 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
       driver: 'headless-memory',
     });
   });
+
+  it('tracks open-url, open-file, and second-instance host events with DestroyRef cleanup', () => {
+    const bridge = ensureNgNativeBridge();
+    TestBed.configureTestingModule({ providers: [NativeDesktopService] });
+    const desktop = TestBed.inject(NativeDesktopService);
+
+    const urls: string[] = [];
+    const files: string[] = [];
+    const secondInstances: Array<{
+      urls: readonly string[];
+      files: readonly string[];
+      cwd: string;
+    }> = [];
+
+    let destroyedCb: (() => void) | undefined;
+    const mockDestroyRef = {
+      onDestroy: (cb: () => void) => {
+        destroyedCb = cb;
+        return () => {};
+      },
+    } as never;
+
+    const unUrl = desktop.onOpenUrl((u) => urls.push(u), mockDestroyRef);
+    const unFile = desktop.onOpenFile((p) => files.push(p));
+    const unSecond = desktop.onSecondInstance((ev) => secondInstances.push(ev));
+
+    bridge.__dispatchEvent('__host__', 'open-url', {
+      value: '{"url":"myapp://pokemon/25?tab=stats"}',
+    });
+    bridge.__dispatchEvent('__host__', 'open-file', {
+      value: '{"path":"/tmp/notes.ngdoc"}',
+    });
+    bridge.__dispatchEvent('__host__', 'second-instance', {
+      value:
+        '{"args":["myapp://pokemon/25","/tmp/notes.ngdoc"],"urls":["myapp://pokemon/25"],"files":["/tmp/notes.ngdoc"],"cwd":"/tmp"}',
+    });
+
+    expect(desktop.lastOpenedUrl()).toBe('myapp://pokemon/25?tab=stats');
+    expect(desktop.lastOpenedFile()).toBe('/tmp/notes.ngdoc');
+    expect(urls).toEqual(['myapp://pokemon/25?tab=stats']);
+    expect(files).toEqual(['/tmp/notes.ngdoc']);
+    expect(secondInstances).toHaveLength(1);
+    expect(secondInstances[0]?.cwd).toBe('/tmp');
+
+    destroyedCb?.();
+    unUrl();
+    unFile();
+    unSecond();
+
+    bridge.__dispatchEvent('__host__', 'open-url', { value: '{"url":"myapp://ignored"}' });
+    expect(urls).toEqual(['myapp://pokemon/25?tab=stats']);
+  });
 });

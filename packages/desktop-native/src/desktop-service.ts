@@ -37,6 +37,7 @@ import {
   type NativeDisplayEvent,
   type NativeResizeEvent,
   type NativeScrollEvent,
+  type NativeSecondInstanceEvent,
   type NativeThemeMode,
   type OpenFileDialogOptions,
   type ProvideNativeDesktopOptions,
@@ -53,6 +54,7 @@ export type {
   NativePowerStatus,
   NativeResizeEvent,
   NativeScrollEvent,
+  NativeSecondInstanceEvent,
   NativeShortcutBinding,
   NativeThemeMode,
   NativeTrayState,
@@ -102,6 +104,9 @@ export class NativeDesktopService {
   private readonly clipboardListeners = new Set<(text: string) => void>();
   private readonly menuActionListeners = new Set<(actionId: string) => void>();
   private readonly trayActionListeners = new Set<(actionId: string) => void>();
+  private readonly openUrlListeners = new Set<(url: string) => void>();
+  private readonly openFileListeners = new Set<(path: string) => void>();
+  private readonly secondInstanceListeners = new Set<(event: NativeSecondInstanceEvent) => void>();
 
   private readonly _theme: WritableSignal<NativeThemeMode>;
   private readonly _clipboardText: WritableSignal<string>;
@@ -110,6 +115,8 @@ export class NativeDesktopService {
   private readonly _trayState: WritableSignal<NativeTrayState>;
   private readonly _shortcuts: WritableSignal<readonly NativeShortcutBinding[]>;
   private readonly _windowFocused: WritableSignal<boolean> = signal(true);
+  private readonly _lastOpenedUrl: WritableSignal<string | null> = signal(null);
+  private readonly _lastOpenedFile: WritableSignal<string | null> = signal(null);
 
   readonly theme: Signal<NativeThemeMode>;
   readonly clipboardText: Signal<string>;
@@ -121,6 +128,8 @@ export class NativeDesktopService {
   readonly windowFocused: Signal<boolean>;
   readonly powerStatus: Signal<NativePowerStatus>;
   readonly wakeLockCount: Signal<number>;
+  readonly lastOpenedUrl: Signal<string | null>;
+  readonly lastOpenedFile: Signal<string | null>;
 
   constructor() {
     this._theme = signal<NativeThemeMode>(this.bridge.getSystemTheme());
@@ -151,6 +160,8 @@ export class NativeDesktopService {
     this.windowFocused = this._windowFocused.asReadonly();
     this.powerStatus = this.powerService.powerStatus;
     this.wakeLockCount = this.powerService.wakeLockCount;
+    this.lastOpenedUrl = this._lastOpenedUrl.asReadonly();
+    this.lastOpenedFile = this._lastOpenedFile.asReadonly();
 
     this.bindHostAndWindowListeners();
   }
@@ -215,6 +226,38 @@ export class NativeDesktopService {
         handler(actionId);
       }
     });
+    this.bridge.listen?.('__host__', 'open-url', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const url = typeof parsed['url'] === 'string' ? parsed['url'] : '';
+      if (!url) return;
+      this._lastOpenedUrl.set(url);
+      for (const handler of Array.from(this.openUrlListeners)) {
+        handler(url);
+      }
+    });
+    this.bridge.listen?.('__host__', 'open-file', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const filePath = typeof parsed['path'] === 'string' ? parsed['path'] : '';
+      if (!filePath) return;
+      this._lastOpenedFile.set(filePath);
+      for (const handler of Array.from(this.openFileListeners)) {
+        handler(filePath);
+      }
+    });
+    this.bridge.listen?.('__host__', 'second-instance', (raw) => {
+      const parsed = parseBridgePayloadObject(raw);
+      const toStringList = (val: unknown): string[] =>
+        Array.isArray(val) ? val.filter((item): item is string => typeof item === 'string') : [];
+      const event: NativeSecondInstanceEvent = {
+        args: toStringList(parsed['args']),
+        urls: toStringList(parsed['urls']),
+        files: toStringList(parsed['files']),
+        cwd: typeof parsed['cwd'] === 'string' ? parsed['cwd'] : '',
+      };
+      for (const handler of Array.from(this.secondInstanceListeners)) {
+        handler(event);
+      }
+    });
   }
 
   onPowerChange(handler: (status: NativePowerStatus) => void, destroyRef?: DestroyRef): () => void {
@@ -259,6 +302,30 @@ export class NativeDesktopService {
     this.trayActionListeners.add(handler);
     return bindDestroyRefCleanup(() => {
       this.trayActionListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onOpenUrl(handler: (url: string) => void, destroyRef?: DestroyRef): () => void {
+    this.openUrlListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.openUrlListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onOpenFile(handler: (path: string) => void, destroyRef?: DestroyRef): () => void {
+    this.openFileListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.openFileListeners.delete(handler);
+    }, destroyRef);
+  }
+
+  onSecondInstance(
+    handler: (event: NativeSecondInstanceEvent) => void,
+    destroyRef?: DestroyRef,
+  ): () => void {
+    this.secondInstanceListeners.add(handler);
+    return bindDestroyRefCleanup(() => {
+      this.secondInstanceListeners.delete(handler);
     }, destroyRef);
   }
 

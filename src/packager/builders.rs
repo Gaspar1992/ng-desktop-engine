@@ -1,9 +1,10 @@
 use super::png::encode_solid_png;
 use super::{
     generate_apparmor_profile, generate_appimage_apprun, generate_debian_control_with_permissions,
-    generate_desktop_entry, generate_desktop_entry_for, generate_flatpak_manifest_with_permissions,
-    generate_macos_entitlements_plist, generate_macos_info_plist, generate_runtime_manifest,
-    generate_windows_appx_manifest_with_permissions, generate_windows_launcher_batch,
+    generate_desktop_entry_for, generate_desktop_entry_with_associations,
+    generate_flatpak_manifest_with_permissions, generate_macos_entitlements_plist,
+    generate_macos_info_plist_with_associations, generate_runtime_manifest,
+    generate_windows_appx_manifest_with_associations, generate_windows_launcher_batch,
 };
 use crate::config::AngularNativeConfig;
 use std::cmp::Reverse;
@@ -398,7 +399,14 @@ fn build_deb_installer(
     )?;
     fs::write(
         apps_dir.join(format!("{}.desktop", cfg.project_name)),
-        generate_desktop_entry(&cfg.project_name, &cfg.project_name),
+        generate_desktop_entry_with_associations(
+            &cfg.project_name,
+            &cfg.project_name,
+            &format!("/usr/bin/{}", cfg.project_name),
+            &cfg.project_name,
+            &cfg.url_schemes,
+            &cfg.file_associations,
+        ),
     )
     .map_err(|e| e.to_string())?;
     fs::write(
@@ -664,11 +672,13 @@ fn build_msix_installer(
     copy_bundle_files(Path::new(&cfg.output_path), &win_dir, opts.require_bundle)?;
     write_runtime_metadata(cfg, version, &win_dir)?;
 
-    let mut manifest = generate_windows_appx_manifest_with_permissions(
+    let mut manifest = generate_windows_appx_manifest_with_associations(
         &cfg.project_name,
         &cfg.project_name,
         version,
         &cfg.permissions,
+        &cfg.url_schemes,
+        &cfg.file_associations,
     );
     if arch != "x64" {
         manifest = manifest.replace(
@@ -818,7 +828,13 @@ fn build_dmg_installer(
 
     fs::write(
         contents.join("Info.plist"),
-        generate_macos_info_plist(&cfg.project_name, &cfg.project_name, version),
+        generate_macos_info_plist_with_associations(
+            &cfg.project_name,
+            &cfg.project_name,
+            version,
+            &cfg.url_schemes,
+            &cfg.file_associations,
+        ),
     )
     .map_err(|e| e.to_string())?;
     let entitlements_path = contents.join("Entitlements.plist");
