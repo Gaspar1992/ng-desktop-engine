@@ -174,6 +174,14 @@ function buildSinglePackage(pkgConfig, builtPackages) {
     exportsMap['./schema/*'] = { default: './schema/*' };
     exportsMap['./schematics'] = { default: './schematics/collection.json' };
     exportsMap['./builders'] = { default: './builders.json' };
+    exportsMap['./eslint'] = {
+      types: './fesm2022/eslint-plugin.d.mts',
+      default: './fesm2022/eslint-plugin.mjs',
+    };
+    exportsMap['./oxlint'] = {
+      types: './fesm2022/eslint-plugin.d.mts',
+      default: './fesm2022/eslint-plugin.mjs',
+    };
   }
 
   const optionalEngineDeps = {};

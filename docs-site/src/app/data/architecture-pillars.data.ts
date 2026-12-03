@@ -16,7 +16,7 @@ export const PIPELINE_STAGES: readonly PipelineStage[] = [
       'Standard Angular components, Signals, Control Flow, and Signal Forms run untouched without any DOM polyfill.',
     modules: ['@angular/core@22', '@ng-desktop/platform', '@ng-desktop/forms'],
     detail:
-      'Angular change detection emits fine-grained instructions into NativeRenderer2 rather than mutating an HTML DOM. Component templates compile ahead-of-time via @ng-desktop/builders or run cleanly through Ivy runtime factories.',
+      'Angular change detection emits fine-grained instructions into NativeRenderer2 rather than mutating an HTML DOM. HtmlTagResolver and RichTextFormatter upgrade standard HTML inputs, CSS Grid/Scroll containers, and inline rich-text into native widgets and Pango markup, while @ng-desktop/builders/eslint and @ng-desktop/builders/oxlint catch unsupported web APIs at edit time.',
   },
   {
     id: 'ngb-compiler',
@@ -26,7 +26,7 @@ export const PIPELINE_STAGES: readonly PipelineStage[] = [
       'Static templates, scoped ViewEncapsulation rules, and :root theme variables compile into compact .ngb instructions.',
     modules: ['packages/builders-native', 'oxc-parser', 'postcss'],
     detail:
-      'Build-time style extraction parses Flexbox/Grid rules, pseudo-classes (:hover, :focus, :active, :disabled), opacity, transitions, and CSS custom property dark/light variants into pre-validated opcodes alongside SHA-256 asset hashing.',
+      'Build-time style and template extraction resolves HTML-first tags via HtmlTagResolver, parses Flexbox/Grid rules, pseudo-classes (:hover, :focus, :active, :disabled), opacity, transitions, and CSS custom property dark/light variants into pre-validated opcodes alongside SHA-256 asset hashing.',
   },
   {
     id: 'rust-js-runtime',

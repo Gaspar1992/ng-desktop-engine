@@ -4,6 +4,7 @@ import angularTemplateParser from '@angular-eslint/template-parser';
 import tsparser from '@typescript-eslint/parser';
 import { configs, processInlineTemplates } from 'angular-eslint';
 import oxlint from 'eslint-plugin-oxlint';
+import ngDesktopEslintPlugin from './packages/builders-native/src/eslint-plugin.mjs';
 
 export default [
   {
@@ -78,4 +79,23 @@ export default [
     },
   },
   ...oxlint.buildFromOxlintConfigFile('./.oxlintrc.json'),
+  {
+    files: ['examples/counter-app/src/**/*.html', 'examples/workbench-app/src/**/*.html'],
+    plugins: {
+      'ng-desktop': ngDesktopEslintPlugin,
+    },
+    rules: {
+      'ng-desktop/no-unsupported-html-tag': 'error',
+      'ng-desktop/no-unsupported-html-attr': 'error',
+    },
+  },
+  {
+    files: ['examples/counter-app/src/**/*.ts', 'examples/workbench-app/src/**/*.ts'],
+    plugins: {
+      'ng-desktop': ngDesktopEslintPlugin,
+    },
+    rules: {
+      'ng-desktop/no-browser-only-globals': 'error',
+    },
+  },
 ];

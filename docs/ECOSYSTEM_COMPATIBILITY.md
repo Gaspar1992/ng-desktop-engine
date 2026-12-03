@@ -37,7 +37,9 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-Components can import `NATIVE_UI_DIRECTIVES` (and `NativeVirtualListComponent` when virtualizing large lists) to use strongly typed `<ng-*>` bindings, standard HTML elements (`<div>`, `<span>`, `<button>`, `<input>`, `<table>`, `<dialog>`, `<menu>` via `HTML_TO_NATIVE_TAG`), CSS Flexbox/Grid layouts, and desktop events (`(scrollBottom)`, `(closeRequest)`, `(beforeunload)`, `(rowActivated)`) without `CUSTOM_ELEMENTS_SCHEMA`.
+Components can import `NATIVE_UI_DIRECTIVES` (and `NativeVirtualListComponent` when virtualizing large lists) to use strongly typed `<ng-*>` bindings, standard HTML elements (`<div>`, `<span>`, `<button>`, `<input>`, `<table>`, `<dialog>`, `<menu>` via `HtmlTagResolver` / `HTML_TO_NATIVE_TAG`), CSS container promotion (`display: grid` → `<ng-grid>`, `overflow: auto` → `<ng-scroll>`), inline rich-text (`<strong>`, `<em>`, `<code>`, `<a>` via `RichTextFormatter`), CSS Flexbox/Grid layouts, and desktop events (`(scrollBottom)`, `(closeRequest)`, `(beforeunload)`, `(rowActivated)`) without `CUSTOM_ELEMENTS_SCHEMA`.
+
+To catch unsupported web-only tags, attributes, or globals at edit time, enable **`@ng-desktop/builders/eslint`** and **`@ng-desktop/builders/oxlint`** (`ng-desktop/no-unsupported-html-tag`, `ng-desktop/no-unsupported-html-attr`, `ng-desktop/no-browser-only-globals`) in your workspace linter config.
 
 ### Exposed Tokens & Services (`@ng-desktop/platform`)
 

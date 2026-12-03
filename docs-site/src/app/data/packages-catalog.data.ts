@@ -16,11 +16,13 @@ export const PACKAGES_CATALOG: readonly PackageSpec[] = [
     version: '0.9.0',
     kind: 'library',
     summary:
-      'Core Angular 22 Renderer2 engine bridge, 29 widget directives, CSS Flexbox/Grid runtime compiler, and O(log n) Fenwick virtual list/grid.',
+      'Core Angular 22 Renderer2 engine bridge, 29 widget directives, HTML-first ergonomics (HtmlTagResolver, CSS promotion, Pango rich-text), CSS Flexbox/Grid runtime compiler, and O(log n) Fenwick virtual list/grid.',
     exportsList: [
       'bootstrapNativeApplication',
       'provideNativePlatform',
       'NATIVE_UI_DIRECTIVES',
+      'HtmlTagResolver',
+      'PangoMarkupFormatter',
       'NativeVirtualListComponent',
       'NativeVirtualGridComponent',
       'parseRuntimeStyles',
@@ -38,7 +40,7 @@ bootstrapNativeApplication(App, {
     version: '0.9.0',
     kind: 'library',
     summary:
-      'Angular CLI ng add schematic, Ahead-of-Time .ngb binary compiler (AST + scoped CSS), HMR dev server, permission analyzer, and OS packager.',
+      'Angular CLI ng add schematic, Ahead-of-Time .ngb binary compiler (AST + scoped CSS), first-party ESLint & Oxlint native rules (@ng-desktop/builders/eslint & /oxlint), HMR dev server, permission analyzer, and OS packager.',
     exportsList: [
       'compileBundle',
       'parseStylesCss',
@@ -49,7 +51,8 @@ bootstrapNativeApplication(App, {
     installCmd: 'ng add @ng-desktop/builders',
     snippet: `ng add @ng-desktop/builders
 pnpm exec ng-desktop build
-pnpm exec ng-desktop package --installer=deb`,
+pnpm exec ng-desktop package --installer=deb
+// Lint rules: '@ng-desktop/builders/eslint' & '@ng-desktop/builders/oxlint'`,
   },
   {
     id: 'forms',
@@ -105,13 +108,15 @@ readonly pokemon = createNativeHttpResource(
     version: '0.9.0',
     kind: 'library',
     summary:
-      'Capability-gated desktop APIs with reactive Signals & DestroyRef auto-cleanup: XDG FS + pushed kernel watch, OS theme/clipboard/network/DPI events, SQLite, OS dialogs, tray, and shortcuts.',
+      'Capability-gated desktop APIs with reactive Signals & DestroyRef auto-cleanup: XDG FS + pushed kernel watch, OS keychain, FFI clipboard & outgoing DnD, OS theme/network/DPI events, SQLite, OS dialogs, tray, and shortcuts.',
     exportsList: [
       'NativeDesktopService',
       'NativeFileSystemService',
+      'NativeSecureStorageService',
       'NativeNetworkService',
       'NativeSqliteService',
       'NativeComputeService',
+      'NativeDragSourceDirective',
       'NativeDropTargetDirective',
     ],
     installCmd: 'pnpm add @ng-desktop/desktop',

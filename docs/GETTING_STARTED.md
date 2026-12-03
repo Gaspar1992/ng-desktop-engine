@@ -451,7 +451,61 @@ Supported capability tokens: `network`, `sqlite`, `filesystem:xdg`, `filesystem:
 
 ---
 
-## 7. Quick Troubleshooting
+## 7. HTML-First Authoring & Native Linting (ESLint & Oxlint)
+
+`ng-desktop-engine` supports **HTML-First Ergonomics** out of the box so you can write familiar Angular templates without learning every `<ng-*>` tag upfront:
+
+- **Dynamic `<input type>` morphing (`HtmlTagResolver`):** `<input type="checkbox|range|password|search|number|switch">` automatically maps to native toggle, slider, password, search, spin-button, and switch controls.
+- **CSS container promotion:** `<div>` elements styled with `display: grid` promote to `<ng-grid>`, and `overflow: auto` / `overflow-y: auto` promote to `<ng-scroll>`.
+- **Inline rich-text (`RichTextFormatter`):** Inline `<strong>`, `<b>`, `<em>`, `<i>`, `<u>`, `<code>`, `<s>`, `<del>`, `<span>`, and `<a>` inside `<p>` / `<span>` collapse into native Pango markup (`gtk_label_set_markup`).
+
+To catch unsupported HTML tags, unsupported attributes, and browser-only globals immediately in your IDE and CI (with exact `@ng-desktop/*` replacement hints), enable the first-party rules from **`@ng-desktop/builders`**:
+
+| Rule                                  | Target                      | What it flags & suggests                                                                                                                                                                                                                    |
+| :------------------------------------ | :-------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ng-desktop/no-unsupported-html-tag`  | `.html` & inline `template` | Flags `<svg>`, `<iframe>`, `<canvas>`, `<video>`, `<audio>`, `<object>`, `<embed>` and suggests `<ng-icon>`, `<ng-image>`, `<ng-canvas>`, or `NativeDesktopService.openExternal()`                                                          |
+| `ng-desktop/no-unsupported-html-attr` | `.html` & inline `template` | Flags `[innerHTML]`, `innerHTML`, `[outerHTML]`, `contenteditable`, `<input type="file\|date\|color">`, and `<a target="_blank">` with native alternatives                                                                                  |
+| `ng-desktop/no-browser-only-globals`  | `.ts`                       | Flags `localStorage`, `sessionStorage`, `document.querySelector*`, `document.createElement`, `alert()`, `confirm()`, `prompt()` and points to `NativeSecureStorageService`, `NativeSqliteService`, `NativeDesktopService`, or `viewChild()` |
+
+### ESLint Flat Config (`eslint.config.js`)
+
+```js
+import { createNativeEslintConfig } from '@ng-desktop/builders/eslint';
+
+export default [
+  ...createNativeEslintConfig({
+    tsFiles: ['src/**/*.ts'],
+    htmlFiles: ['src/**/*.html'],
+  }),
+];
+```
+
+### Oxlint (`.oxlintrc.json`)
+
+```json
+{
+  "jsPlugins": [
+    {
+      "name": "ng-desktop",
+      "specifier": "@ng-desktop/builders/oxlint"
+    }
+  ],
+  "overrides": [
+    {
+      "files": ["src/**/*.ts"],
+      "rules": {
+        "ng-desktop/no-browser-only-globals": "error",
+        "ng-desktop/no-unsupported-html-tag": "error",
+        "ng-desktop/no-unsupported-html-attr": "error"
+      }
+    }
+  ]
+}
+```
+
+---
+
+## 8. Quick Troubleshooting
 
 | Symptom                                                             | Likely Cause / Fix                                                                                                                         |
 | :------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------- |

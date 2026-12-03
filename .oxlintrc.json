@@ -1,6 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "import"],
+  "jsPlugins": [
+    {
+      "name": "ng-desktop",
+      "specifier": "./packages/builders-native/src/eslint-plugin.mjs"
+    }
+  ],
   "env": {
     "browser": true,
     "es2024": true
@@ -29,6 +35,14 @@
       ],
       "rules": {
         "no-console": "off"
+      }
+    },
+    {
+      "files": ["examples/counter-app/src/**/*.ts", "examples/workbench-app/src/**/*.ts"],
+      "rules": {
+        "ng-desktop/no-browser-only-globals": "error",
+        "ng-desktop/no-unsupported-html-tag": "error",
+        "ng-desktop/no-unsupported-html-attr": "error"
       }
     }
   ]

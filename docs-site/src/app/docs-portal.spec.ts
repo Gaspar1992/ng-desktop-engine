@@ -46,6 +46,11 @@ describe('ng-desktop-docs portal', () => {
 
     expect(PACKAGES_CATALOG.filter((p) => p.kind === 'library').length).toBe(7);
     expect(PACKAGES_CATALOG.filter((p) => p.kind === 'binary').length).toBe(5);
+    const buildersPkg = PACKAGES_CATALOG.find((p) => p.id === 'builders');
+    const platformPkg = PACKAGES_CATALOG.find((p) => p.id === 'platform');
+    expect(buildersPkg?.summary).toContain('@ng-desktop/builders/eslint');
+    expect(buildersPkg?.snippet).toContain('@ng-desktop/builders/oxlint');
+    expect(platformPkg?.exportsList).toContain('HtmlTagResolver');
   });
 
   it('compiles HTML void tags, HeaderBar children, arrow handlers, and dark CSS cascades cleanly', () => {
@@ -230,6 +235,8 @@ describe('ng-desktop-docs portal', () => {
     const gsFixture = TestBed.createComponent(GettingStartedPage);
     gsFixture.detectChanges();
     expect(gsFixture.nativeElement.textContent).toContain('provideNativeHttpClient');
+    expect(gsFixture.nativeElement.textContent).toContain('@ng-desktop/builders/eslint');
+    expect(gsFixture.nativeElement.textContent).toContain('@ng-desktop/builders/oxlint');
 
     const router = TestBed.inject(Router);
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
