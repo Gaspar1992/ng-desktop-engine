@@ -346,6 +346,37 @@ describe('@ng-desktop/desktop Nivel 1-3 services', () => {
     unTray();
   });
 
+  it('propagates physical OS tray driver/attached metadata and separator menu items', () => {
+    const bridge = ensureNgNativeBridge();
+    const setTraySpy = vi.spyOn(bridge, 'setTrayState').mockReturnValue({
+      visible: true,
+      icon: 'tray-icon',
+      tooltip: 'Running',
+      menuItems: [
+        { id: 'open', label: 'Open', enabled: true },
+        { id: 'sep', label: '---', enabled: true },
+      ],
+      driver: 'linux-dbus-sni',
+      attached: true,
+    });
+
+    const desktop = TestBed.inject(NativeDesktopService);
+    const next = desktop.setTray({
+      visible: true,
+      icon: 'tray-icon',
+      tooltip: 'Running',
+      menuItems: [
+        { id: 'open', label: 'Open', enabled: true },
+        { id: 'sep', label: '---', enabled: true },
+      ],
+    });
+
+    expect(setTraySpy).toHaveBeenCalledOnce();
+    expect(next.driver).toBe('linux-dbus-sni');
+    expect(next.attached).toBe(true);
+    expect(desktop.trayState().attached).toBe(true);
+  });
+
   it('auto-cleans OS event subscriptions when DestroyRef destroys', () => {
     const bridge = ensureNgNativeBridge();
     const watchSpy = vi.spyOn(bridge, 'watchClipboard');

@@ -412,3 +412,51 @@ fn gtk4_text_view_changed_event_emits_real_buffer_text() {
         );
     }
 }
+
+#[test]
+fn physical_tray_menu_events_reach_js_runtime_via_tick() {
+    use ng_native_engine::config::{AngularNativeConfig, AppPermissions};
+    use ng_native_engine::desktop::NativeMenuTrayEvent;
+    use ng_native_engine::runtime::JsRuntime;
+
+    let mut cfg = AngularNativeConfig::default_standalone("ng-tray-e2e");
+    cfg.js_engine = String::from("quickjs");
+    cfg.permissions = AppPermissions::allow_all_sandboxed();
+    let mut runtime = JsRuntime::from_config(&cfg).expect("quickjs runtime");
+    let mut engine = RenderEngine::new(HeadlessBackend::new());
+
+    let script = r#"
+        __NG_NATIVE__.createElement("win", "ng-window");
+        __NG_NATIVE__.createElement("lbl", "ng-label");
+        __NG_NATIVE__.appendChild("win", "lbl");
+        globalThis.__captured = [];
+        __NG_NATIVE__.listen("__host__", "menu-action", (raw) => {
+          globalThis.__captured.push("menu:" + (raw?.value ?? JSON.stringify(raw)));
+        });
+        __NG_NATIVE__.listen("__host__", "tray-action", (raw) => {
+          globalThis.__captured.push("tray:" + (raw?.value ?? JSON.stringify(raw)));
+          __NG_NATIVE__.setText("lbl", globalThis.__captured.join("|"));
+        });
+    "#;
+    runtime.eval_js(&mut engine, script).unwrap();
+
+    runtime
+        .host_bridge()
+        .inject_tray_menu_event(NativeMenuTrayEvent::MenuAction(String::from("file.new")));
+    runtime
+        .host_bridge()
+        .inject_tray_menu_event(NativeMenuTrayEvent::TrayAction(String::from("tray.quit")));
+
+    let ticked = runtime.tick(&mut engine).unwrap();
+    assert!(
+        ticked,
+        "tick should report activity from injected OS tray/menu events"
+    );
+
+    let win = runtime.resolve_primary_window().unwrap();
+    let preview = engine.render_window_preview(win).unwrap();
+    assert!(
+        preview.contains("file.new") && preview.contains("tray.quit"),
+        "preview:\n{preview}"
+    );
+}

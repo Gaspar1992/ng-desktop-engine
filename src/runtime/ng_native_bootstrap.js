@@ -1151,6 +1151,8 @@ globalThis.__NG_NATIVE__ = (() => {
             icon: String(res.icon ?? ''),
             tooltip: String(res.tooltip ?? ''),
             menuItems: Array.isArray(res.menuItems) ? res.menuItems : [],
+            ...(typeof res.driver === 'string' ? { driver: res.driver } : {}),
+            ...(typeof res.attached === 'boolean' ? { attached: res.attached } : {}),
           };
         }
       }
@@ -1171,6 +1173,8 @@ globalThis.__NG_NATIVE__ = (() => {
             icon: String(res.icon ?? ''),
             tooltip: String(res.tooltip ?? ''),
             menuItems: Array.isArray(res.menuItems) ? res.menuItems : [],
+            ...(typeof res.driver === 'string' ? { driver: res.driver } : {}),
+            ...(typeof res.attached === 'boolean' ? { attached: res.attached } : {}),
           };
           return { ...trayState, menuItems: [...trayState.menuItems] };
         }

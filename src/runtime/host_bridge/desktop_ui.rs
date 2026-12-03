@@ -171,13 +171,27 @@ impl HostBridge {
 
     pub(super) fn handle_menu_set_items(&self, req_json: &str) -> String {
         let items = Self::parse_menu_items(req_json, "items");
-        let Ok(mut state) = self.ui_state.lock() else {
-            return Self::err_json("Desktop UI mutex poisoned");
-        };
-        state.app_menu = items;
-        format!(
-            r#"{{"ok":true,"items":{}}}"#,
+        let encoded_items = {
+            let Ok(mut state) = self.ui_state.lock() else {
+                return Self::err_json("Desktop UI mutex poisoned");
+            };
+            state.app_menu.clone_from(&items);
             Self::encode_menu_items(&state.app_menu)
+        };
+        let snap = self
+            .tray_menu
+            .lock()
+            .map(|mut ctrl| ctrl.sync_app_menu(&items))
+            .ok();
+        snap.map_or_else(
+            || format!(r#"{{"ok":true,"items":{encoded_items}}}"#),
+            |s| {
+                format!(
+                    r#"{{"ok":true,"items":{encoded_items},"driver":"{}","syncCount":{}}}"#,
+                    s.backend.as_str(),
+                    s.sync_count
+                )
+            },
         )
     }
 
@@ -185,31 +199,49 @@ impl HostBridge {
         let Ok(state) = self.ui_state.lock() else {
             return Self::err_json("Desktop UI mutex poisoned");
         };
-        Self::encode_tray_json(&state.tray_state)
+        Self::encode_tray_json(&state.tray_state, None)
     }
 
     pub(super) fn handle_tray_set_state(&self, req_json: &str) -> String {
-        let Ok(mut state) = self.ui_state.lock() else {
-            return Self::err_json("Desktop UI mutex poisoned");
+        let next_tray = {
+            let Ok(mut state) = self.ui_state.lock() else {
+                return Self::err_json("Desktop UI mutex poisoned");
+            };
+            if let Some(visible) = extract_json_bool(req_json, "visible") {
+                state.tray_state.visible = visible;
+            }
+            if let Some(icon) = extract_json_string(req_json, "icon") {
+                state.tray_state.icon = icon;
+            }
+            if let Some(tooltip) = extract_json_string(req_json, "tooltip") {
+                state.tray_state.tooltip = tooltip;
+            }
+            if extract_json_raw_value(req_json, "menuItems").is_some() {
+                state.tray_state.menu_items = Self::parse_menu_items(req_json, "menuItems");
+            }
+            state.tray_state.clone()
         };
-        if let Some(visible) = extract_json_bool(req_json, "visible") {
-            state.tray_state.visible = visible;
-        }
-        if let Some(icon) = extract_json_string(req_json, "icon") {
-            state.tray_state.icon = icon;
-        }
-        if let Some(tooltip) = extract_json_string(req_json, "tooltip") {
-            state.tray_state.tooltip = tooltip;
-        }
-        if extract_json_raw_value(req_json, "menuItems").is_some() {
-            state.tray_state.menu_items = Self::parse_menu_items(req_json, "menuItems");
-        }
-        Self::encode_tray_json(&state.tray_state)
+        let snap = self
+            .tray_menu
+            .lock()
+            .map(|mut ctrl| ctrl.sync_tray(&next_tray))
+            .ok();
+        Self::encode_tray_json(&next_tray, snap.as_ref())
     }
 
-    fn encode_tray_json(tray: &TrayState) -> String {
+    fn encode_tray_json(
+        tray: &TrayState,
+        snap: Option<&crate::desktop::TrayMenuDriverSnapshot>,
+    ) -> String {
+        let meta = snap.map_or_else(String::new, |s| {
+            format!(
+                r#","driver":"{}","attached":{}"#,
+                s.backend.as_str(),
+                s.tray_attached
+            )
+        });
         format!(
-            r#"{{"ok":true,"visible":{},"icon":"{}","tooltip":"{}","menuItems":{}}}"#,
+            r#"{{"ok":true,"visible":{},"icon":"{}","tooltip":"{}","menuItems":{}{meta}}}"#,
             tray.visible,
             escape_json(&tray.icon),
             escape_json(&tray.tooltip),
@@ -384,6 +416,20 @@ impl HostBridge {
         let clean = action_id.trim();
         if clean.is_empty() {
             return Self::err_json("Missing actionId");
+        }
+        {
+            let Ok(state) = self.ui_state.lock() else {
+                return Self::err_json("Desktop UI mutex poisoned");
+            };
+            if let Some(item) = state
+                .tray_state
+                .menu_items
+                .iter()
+                .find(|item| item.id == clean)
+                && !item.enabled
+            {
+                return Self::err_json("Tray action is disabled");
+            }
         }
         self.push_host_event(
             "tray-action",

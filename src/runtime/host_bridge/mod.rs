@@ -18,7 +18,8 @@ use crate::desktop::sqlite_sys::NativeSqliteDatabase;
 use crate::desktop::system_env::NativeSystemEnv;
 use crate::desktop::websocket::NativeWebSocketManager;
 use crate::desktop::{
-    DesktopServices, NativeSecureStorage, detect_live_os_theme, read_os_clipboard,
+    DesktopServices, NativeMenuTrayEvent, NativeSecureStorage, NativeTrayMenuController,
+    TrayMenuDriverSnapshot, detect_live_os_theme, read_os_clipboard,
 };
 
 use super::server_worker::NativeServerWorker;
@@ -62,6 +63,7 @@ pub struct HostBridge {
     waker: Arc<CondvarWaker>,
     websockets: Mutex<NativeWebSocketManager>,
     wake_locks: Mutex<WakeLockManager>,
+    tray_menu: Mutex<NativeTrayMenuController>,
     next_stream_id: AtomicU64,
 }
 
@@ -98,6 +100,7 @@ impl HostBridge {
             waker: Arc::new(CondvarWaker::new()),
             websockets: Mutex::new(NativeWebSocketManager::new()),
             wake_locks: Mutex::new(WakeLockManager::new()),
+            tray_menu: Mutex::new(NativeTrayMenuController::new_auto(&app_id)),
             next_stream_id: AtomicU64::new(1),
             app_id,
         }
@@ -220,9 +223,59 @@ impl HostBridge {
         self.waker.wake();
     }
 
+    /// Drains physical OS tray/menu activations into the host event queue.
+    pub fn poll_tray_menu_events(&self) -> usize {
+        let events = self
+            .tray_menu
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut ctrl| ctrl.poll_events());
+        let count = events.len();
+        for ev in events {
+            match ev {
+                NativeMenuTrayEvent::MenuAction(action_id) => {
+                    self.push_host_event(
+                        "menu-action",
+                        format!(r#"{{"actionId":"{}"}}"#, escape_json(&action_id)),
+                    );
+                }
+                NativeMenuTrayEvent::TrayAction(action_id) => {
+                    self.push_host_event(
+                        "tray-action",
+                        format!(r#"{{"actionId":"{}"}}"#, escape_json(&action_id)),
+                    );
+                }
+            }
+        }
+        count
+    }
+
+    /// Returns a snapshot of the physical OS tray/menu driver state.
+    #[must_use]
+    pub fn tray_menu_snapshot(&self) -> TrayMenuDriverSnapshot {
+        self.tray_menu.lock().map_or_else(
+            |_| TrayMenuDriverSnapshot {
+                backend: crate::desktop::OsTrayMenuBackend::HeadlessStub,
+                tray_attached: false,
+                menu_item_count: 0,
+                tray_item_count: 0,
+                sync_count: 0,
+            },
+            |ctrl| ctrl.snapshot(),
+        )
+    }
+
+    /// Injects a synthetic tray/menu activation event (primarily for deterministic E2E tests).
+    pub fn inject_tray_menu_event(&self, event: NativeMenuTrayEvent) {
+        if let Ok(mut ctrl) = self.tray_menu.lock() {
+            ctrl.inject_event(event);
+        }
+        self.waker.wake();
+    }
+
     /// Drains queued host events, kernel filesystem changes, and throttled OS state deltas.
     #[must_use]
     pub fn drain_host_events(&self) -> Vec<HostEvent> {
+        let _ = self.poll_tray_menu_events();
         let mut out = self
             .pending_host_events
             .lock()
@@ -817,6 +870,61 @@ mod tests {
         assert!(
             status_after.contains(r#""activeCount":0"#),
             "{status_after}"
+        );
+    }
+
+    #[test]
+    fn tray_menu_controller_syncs_and_routes_native_activations() {
+        let desktop = DesktopServices::with_app_config(
+            "ng-tray-menu-test",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+
+        let menu_res = bridge.handle_service_call(
+            r#"{"action":"menuSetItems","items":[{"id":"file.open","label":"Open","accelerator":"<Control>o","enabled":true}]}"#,
+        );
+        assert!(menu_res.contains(r#""ok":true"#), "{menu_res}");
+        assert!(menu_res.contains(r#""syncCount":1"#), "{menu_res}");
+
+        // Identical menu call skips redundant FFI sync via Flyweight guard
+        let menu_res2 = bridge.handle_service_call(
+            r#"{"action":"menuSetItems","items":[{"id":"file.open","label":"Open","accelerator":"<Control>o","enabled":true}]}"#,
+        );
+        assert!(menu_res2.contains(r#""syncCount":1"#), "{menu_res2}");
+
+        let tray_res = bridge.handle_service_call(
+            r#"{"action":"traySetState","visible":true,"icon":"app-tray","tooltip":"Active","menuItems":[{"id":"tray.disabled","label":"Disabled","enabled":false},{"id":"tray.show","label":"Show","enabled":true}]}"#,
+        );
+        assert!(tray_res.contains(r#""attached":true"#), "{tray_res}");
+
+        let snap = bridge.tray_menu_snapshot();
+        assert!(snap.tray_attached);
+        assert_eq!(snap.menu_item_count, 1);
+        assert_eq!(snap.tray_item_count, 2);
+        assert_eq!(snap.sync_count, 2);
+
+        let denied = bridge
+            .handle_service_call(r#"{"action":"trayTriggerAction","actionId":"tray.disabled"}"#);
+        assert!(denied.contains("Tray action is disabled"), "{denied}");
+
+        bridge.inject_tray_menu_event(crate::desktop::NativeMenuTrayEvent::MenuAction(
+            String::from("file.open"),
+        ));
+        bridge.inject_tray_menu_event(crate::desktop::NativeMenuTrayEvent::TrayAction(
+            String::from("tray.show"),
+        ));
+
+        let events = bridge.drain_host_events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e.event_name == "menu-action" && e.payload_json.contains("file.open"))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e.event_name == "tray-action" && e.payload_json.contains("tray.show"))
         );
     }
 }
