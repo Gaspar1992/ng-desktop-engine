@@ -152,6 +152,29 @@ export default defineNativeEventHandler((event) => {
 });`,
   },
   {
+    id: 'testing',
+    name: '@ng-desktop/testing',
+    version: '0.9.0',
+    kind: 'library',
+    summary:
+      'First-party Angular TestBed harness (provideNativeTesting, createNativeTestHarness), queryable in-memory NativeSceneTree, interaction helpers (click, type, toggle, select), and deterministic OS service fakes.',
+    exportsList: [
+      'provideNativeTesting',
+      'createNativeTestHarness',
+      'NativeTestHarness',
+      'NativeSceneTree',
+      'FakeNativeFsService',
+      'FakeNativeSecureStorageService',
+      'FakeNativeDesktopService',
+      'FakeNativeHttpController',
+    ],
+    installCmd: 'pnpm add -D @ng-desktop/testing',
+    snippet: `import { createNativeTestHarness } from '@ng-desktop/testing';
+
+const harness = createNativeTestHarness(App);
+harness.click(harness.getByText('Increment'));`,
+  },
+  {
     id: 'engine-linux-x64-gnu',
     name: '@ng-desktop/engine-linux-x64-gnu',
     version: '0.9.0',

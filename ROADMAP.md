@@ -361,7 +361,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 - [ ] **Familiar UI & Headless Accessibility (`@ng-desktop/ui` + Angular Aria):** Ship higher-level desktop presets (DataTable, CommandPalette, Tabs, Toast, SplitLayout) and bind `@angular/aria` / `cdk/a11y` focus-trap/listbox patterns to native primitives.
 - [ ] **3D & Visualization Bridge (`angular-three` / `Three.js` / ECharts):** Provide a WebGL2/WebGPU surface adapter targeting `<ng-canvas>` so web Angular 3D/chart libraries render natively without a WebView.
 - [ ] **Web-to-Native Migration Linter & Schematic:** Expand the first-party ESLint/Oxlint rules shipped in `PR #84` (`@ng-desktop/builders/eslint` & `@ng-desktop/builders/oxlint`) with automated `ng add` wiring, `ng build` diagnostic hints, and codemod schematics.
-- [ ] **First-Party App Testing Toolkit (`@ng-desktop/testing`):** Ship `provideNativeTesting()` with an isolated in-memory bridge, typed widget harnesses (`queryByTag`/`queryByText`/`click`/`type`/`dispatchNativeEvent`) so app authors never parse raw command queues, ready-made fakes for `@ng-desktop/desktop` (FS, SQLite, Keychain, dialogs, shortcuts, notifications) / `@ng-desktop/http` / `@ng-desktop/router`, and a headless native E2E runner (`ng-desktop test --e2e`) asserting against the live Rust `Arena` scene tree.
+- [x] **First-Party App Testing Toolkit (`@ng-desktop/testing`):** Shipped `provideNativeTesting()`, `createNativeTestHarness()`, in-memory `NativeSceneTree` queries (`getByTag`/`getById`/`getByText`/`debugTree`), interaction helpers (`click`/`type`/`toggle`/`select`), and deterministic fakes (`FakeNativeFsService`, `FakeNativeSecureStorageService`, `FakeNativeDesktopService`, `FakeNativeHttpController`).
 
 ---
 
