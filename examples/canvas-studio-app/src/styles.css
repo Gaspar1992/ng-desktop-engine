@@ -1,0 +1,21 @@
+.studio-root {
+  padding: 12px;
+  gap: 12px;
+}
+
+.toolbar {
+  gap: 8px;
+  padding: 8px;
+  border-radius: 10px;
+}
+
+.controls-card {
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.status-bar {
+  gap: 12px;
+  padding: 6px 10px;
+}

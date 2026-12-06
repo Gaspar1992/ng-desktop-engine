@@ -16,6 +16,7 @@ const PACKAGE_DIRS_ORDER = [
   'desktop-native',
   'server-native',
   'builders-native',
+  'testing-native',
 ];
 
 const PUBLISH_PRIORITY = [
@@ -26,6 +27,7 @@ const PUBLISH_PRIORITY = [
   'desktop-',
   'server-',
   'builders-',
+  'testing-',
   'engine-',
 ];
 

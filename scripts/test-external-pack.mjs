@@ -25,6 +25,7 @@ const PACKAGE_DIRS = [
   'desktop-native',
   'server-native',
   'builders-native',
+  'testing-native',
 ];
 
 function assertCondition(cond, message) {
