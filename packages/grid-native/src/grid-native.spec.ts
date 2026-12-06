@@ -251,5 +251,82 @@ describe('@ng-desktop/grid', () => {
     grid.handleKeyDown({ key: 'Escape' });
     expect(grid.editingCell()).toBeNull();
     expect(edits).toHaveLength(1);
+
+    // Additional keyboard nav, scroll, header/cell click, and pin edge cases
+    grid.handleKeyDown({ key: 'PageDown' });
+    grid.handleKeyDown({ key: 'PageUp' });
+    grid.handleKeyDown({ key: 'End' });
+    grid.handleKeyDown({ key: 'Home' });
+    grid.onNativeScroll({ scrollTop: 128, clientHeight: 240 });
+    expect(grid.scrollTop()).toBe(128);
+    grid.onHeaderClick(baseColumns[1]!);
+    grid.onCellClicked(0, 1, baseColumns[1]!);
+    expect(grid.editingCell()).toEqual({ rowIndex: 0, columnId: 'name' });
+    grid.cancelEdit();
+    expect(grid.nudgeColumnWidth('unknown', 10)).toBe(140);
+    grid.pinColumn('unknown', 'left');
+    expect(grid.getColumnPin('unknown')).toBeNull();
+  });
+
+  it('supports multiSort, externalSorting, and rowHeightResolver on NativeDataGridComponent', () => {
+    @Component({
+      imports: [NativeDataGridComponent],
+      template: `
+        <ng-data-grid
+          [rows]="rows()"
+          [columns]="columns"
+          [multiSort]="true"
+          [externalSorting]="true"
+          [sorting]="sorting()"
+          [rowHeightResolver]="heightFn"
+          (sortChange)="sorting.set($event)"
+        />
+      `,
+    })
+    class MultiSortGridHost {
+      readonly grid =
+        viewChild.required<NativeDataGridComponent<GridSampleRow>>(NativeDataGridComponent);
+      readonly rows = signal<GridSampleRow[]>([
+        { id: 1, name: 'B', score: 10 },
+        { id: 2, name: 'A', score: 20 },
+      ]);
+      readonly sorting = signal<readonly NativeGridSortState[]>([]);
+      readonly columns = baseColumns;
+      readonly heightFn = (idx: number) => (idx === 0 ? 48 : 32);
+    }
+
+    const harness = createNativeTestHarness(MultiSortGridHost, {
+      providers: [provideNativeTesting()],
+    });
+    harness.detectChanges();
+    const grid = harness.fixture.componentInstance.grid();
+
+    expect(grid.offsetForRow(1)).toBe(48);
+    grid.toggleSort('name', true);
+    harness.detectChanges();
+    grid.toggleSort('score', true);
+    harness.detectChanges();
+    expect(harness.fixture.componentInstance.sorting()).toEqual([
+      { columnId: 'name', direction: 'asc' },
+      { columnId: 'score', direction: 'asc' },
+    ]);
+    // externalSorting leaves row order untouched
+    expect(grid.displayRows()[0]!.id).toBe(1);
+    grid.toggleSort('actions'); // sortable: false
+    grid.handleKeyDown({});
+    grid.handleKeyDown({ key: 'Enter' });
+    expect(grid.measureRowHeight(-1, 50)).toBe(false);
+    expect(grid.measureRowHeight(0, 48)).toBe(true);
+    expect(grid.measureRowHeight(0, 48)).toBe(false);
+    expect(grid.startEdit(-1, 'name')).toBe(false);
+    expect(grid.commitEdit()).toBe(false);
+    grid.updateEditDraft({ value: 'abc' });
+    expect(grid.editDraft()).toBe('abc');
+    grid.updateEditDraft({ text: 'def' });
+    expect(grid.editDraft()).toBe('def');
+    harness.fixture.componentInstance.rows.set([]);
+    harness.detectChanges();
+    grid.selectCell(0, 0);
+    expect(grid.activeCell()).toBeNull();
   });
 });
