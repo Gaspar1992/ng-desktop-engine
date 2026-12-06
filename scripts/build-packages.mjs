@@ -13,6 +13,7 @@ import {
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINE_BINARY_PACKAGES } from '../packages/builders-native/src/resolve-engine-binary.mjs';
+import { LIBRARY_PACKAGES } from './packages-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -22,16 +23,7 @@ const REPO_URL = 'git+https://github.com/Gaspar1992/ng-desktop-engine.git';
 const HOMEPAGE_URL = 'https://github.com/Gaspar1992/ng-desktop-engine';
 const BUGS_URL = 'https://github.com/Gaspar1992/ng-desktop-engine/issues';
 
-const PACKAGE_ORDER = [
-  { dir: 'platform-native', compiler: 'ngc' },
-  { dir: 'forms-native', compiler: 'ngc' },
-  { dir: 'router-native', compiler: 'ngc' },
-  { dir: 'http-native', compiler: 'ngc' },
-  { dir: 'desktop-native', compiler: 'ngc' },
-  { dir: 'server-native', compiler: 'tsc' },
-  { dir: 'builders-native', compiler: 'tsc' },
-  { dir: 'testing-native', compiler: 'ngc' },
-];
+const PACKAGE_ORDER = LIBRARY_PACKAGES;
 
 function rewriteRelativeEsmImports(dirPath) {
   for (const entry of readdirSync(dirPath)) {

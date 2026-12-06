@@ -52,13 +52,14 @@ jobs:
           pnpm run typecheck
           pnpm run test --watch=false
           pnpm run workbench:test
+          pnpm run canvas:test
           pnpm run docs:test
           pnpm exec ng build ng-linux-counter
           node packages/builders-native/src/build-bundle.mjs --version="${APP_VERSION}"
           pnpm run build:packages -- --version="${APP_VERSION}"
           pnpm run test:pack
           mkdir -p apf-tarballs
-          for pkg in platform-native forms-native router-native http-native desktop-native server-native builders-native; do
+          for pkg in $(node -e "import('./scripts/packages-manifest.mjs').then(m => console.log(m.LIBRARY_PACKAGES.map(p => p.dir).join(' ')))"); do
             (cd "dist/packages/${pkg}" && npm pack --pack-destination "../../../apf-tarballs")
           done
           ls -lh dist/ng-linux-counter apf-tarballs/
@@ -362,9 +363,11 @@ jobs:
             artifacts/ng-desktop-desktop-*.tgz
             artifacts/ng-desktop-server-*.tgz
             artifacts/ng-desktop-builders-*.tgz
+            artifacts/ng-desktop-testing-*.tgz
+            artifacts/ng-desktop-grid-*.tgz
           )
           test "${#ENGINE_TARBALLS[@]}" -eq 5
-          test "${#LIB_TARBALLS[@]}" -eq 7
+          test "${#LIB_TARBALLS[@]}" -eq 9
           if [ "${NPM_TRUSTED_PUBLISHING:-false}" = "true" ]; then
             FAILED_PKGS=()
             for tgz in "${LIB_TARBALLS[@]}" "${ENGINE_TARBALLS[@]}"; do

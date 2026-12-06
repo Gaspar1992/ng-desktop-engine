@@ -3,33 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LIBRARY_PACKAGES } from './packages-manifest.mjs';
 
 const ROOT_DIR = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST_PACKAGES_DIR = resolve(ROOT_DIR, 'dist/packages');
 const DIST_ENGINE_DIR = resolve(ROOT_DIR, 'dist/engine-packages');
 
-const PACKAGE_DIRS_ORDER = [
-  'platform-native',
-  'forms-native',
-  'router-native',
-  'http-native',
-  'desktop-native',
-  'server-native',
-  'builders-native',
-  'testing-native',
-];
+const PACKAGE_DIRS_ORDER = LIBRARY_PACKAGES.map((pkg) => pkg.dir);
 
-const PUBLISH_PRIORITY = [
-  'platform-',
-  'forms-',
-  'router-',
-  'http-',
-  'desktop-',
-  'server-',
-  'builders-',
-  'testing-',
-  'engine-',
-];
+const PUBLISH_PRIORITY = [...LIBRARY_PACKAGES.map((pkg) => pkg.publishPrefix), 'engine-'];
 
 function getFlagValue(args, flag) {
   const prefix = `${flag}=`;

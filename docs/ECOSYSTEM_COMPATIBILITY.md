@@ -103,3 +103,93 @@ Example Nx `apps/desktop-crm/project.json` target:
   }
 }
 ```
+
+---
+
+## 5. Enterprise Data Grid (`@ng-desktop/grid`) & TanStack Table / AG Grid Migration
+
+`<ng-data-grid>` renders large tabular datasets natively without a WebView DOM using `FenwickOffsetTree` O(log n) row virtualization, `left`/`right` column pinning, multi-column sorting, clamped column resizing, inline `<ng-entry>` cell editing, and keyboard navigation (`Arrow*`, `PageUp`/`PageDown`, `Home`/`End`, `Enter`/`Escape`, `Alt+ArrowLeft/Right`).
+
+### Direct `@ng-desktop/grid` Usage
+
+```ts
+import { Component, signal } from '@angular/core';
+import {
+  NativeDataGridComponent,
+  type NativeGridCellEditEvent,
+  type NativeGridColumnDef,
+} from '@ng-desktop/grid';
+
+interface InvoiceRow {
+  id: number;
+  customer: string;
+  amount: number;
+}
+
+@Component({
+  imports: [NativeDataGridComponent],
+  template: `
+    <ng-data-grid
+      [rows]="rows()"
+      [columns]="columns"
+      [viewportHeight]="460"
+      (cellEdit)="onCellEdit($event)"
+    />
+  `,
+})
+export class InvoicesGridComponent {
+  readonly rows = signal<InvoiceRow[]>([{ id: 101, customer: 'Ada Lovelace', amount: 1200 }]);
+
+  readonly columns: NativeGridColumnDef<InvoiceRow>[] = [
+    { id: 'id', header: 'ID', accessorKey: 'id', width: 80, pinned: 'left', sortable: true },
+    {
+      id: 'customer',
+      header: 'Customer',
+      accessorKey: 'customer',
+      width: 220,
+      editable: true,
+      sortable: true,
+    },
+    {
+      id: 'amount',
+      header: 'Amount',
+      accessorKey: 'amount',
+      width: 120,
+      sortable: true,
+      resizable: true,
+    },
+  ];
+
+  onCellEdit(event: NativeGridCellEditEvent<InvoiceRow>): void {
+    this.rows.update((list) =>
+      list.map((row, idx) =>
+        idx === event.rowIndex ? { ...row, [event.columnId]: event.nextValue } : row,
+      ),
+    );
+  }
+}
+```
+
+### Bridging `@tanstack/angular-table` (`createTanStackTableAdapter`)
+
+```ts
+import { createTanStackTableAdapter, NativeDataGridComponent } from '@ng-desktop/grid';
+
+const bridge = createTanStackTableAdapter(table, {
+  columnOverrides: {
+    customer: { editable: true },
+  },
+});
+```
+
+Bind `[rows]="bridge.rows()"`, `[columns]="bridge.columns()"`, `[sorting]="bridge.sorting()"`, `[externalSorting]="true"`, `(sortChange)` / `bridge.toggleSort(...)` directly to `<ng-data-grid>`.
+
+### Migrating from AG Grid
+
+| AG Grid Concept                                                          | `@ng-desktop/grid` Equivalent                                                         |
+| :----------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
+| `ColDef` (`field`, `headerName`, `pinned`, `editable`, `valueFormatter`) | `NativeGridColumnDef<T>` (`accessorKey`, `header`, `pinned`, `editable`, `formatter`) |
+| `rowData`                                                                | `[rows]` signal input                                                                 |
+| `onCellValueChanged`                                                     | `(cellEdit)` output (`NativeGridCellEditEvent<T>`)                                    |
+| `rowHeight` / `getRowHeight`                                             | `[rowHeight]` / `[rowHeightResolver]` + `measureRowHeight(rowIndex, height)`          |
+| `comparator` / multi-sort                                                | `column.comparator` + `[multiSort]="true"`                                            |

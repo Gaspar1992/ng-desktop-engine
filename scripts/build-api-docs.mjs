@@ -12,22 +12,14 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { generateAiDocsArtifacts, writeAiDocsToDir } from './build-ai-docs.mjs';
+import { LIBRARY_PACKAGES } from './packages-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
 const DEFAULT_OUT_DIR = resolve(ROOT_DIR, 'dist/ng-desktop-docs/browser');
 const REPO_BLOB_BASE = 'https://github.com/Gaspar1992/ng-desktop-engine/blob/main';
 
-const PACKAGES = [
-  { dir: 'platform-native', slug: 'platform' },
-  { dir: 'forms-native', slug: 'forms' },
-  { dir: 'router-native', slug: 'router' },
-  { dir: 'http-native', slug: 'http' },
-  { dir: 'desktop-native', slug: 'desktop' },
-  { dir: 'server-native', slug: 'server' },
-  { dir: 'builders-native', slug: 'builders' },
-  { dir: 'testing-native', slug: 'testing' },
-];
+const PACKAGES = LIBRARY_PACKAGES;
 
 const KIND_ORDER = ['Function', 'Class', 'Interface', 'Type', 'Enum', 'Const'];
 

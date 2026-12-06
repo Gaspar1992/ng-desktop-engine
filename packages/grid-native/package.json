@@ -1,0 +1,12 @@
+{
+  "name": "@ng-desktop/grid",
+  "version": "0.9.0",
+  "description": "Virtualized enterprise native data grid and TanStack Table adapter for @ng-desktop/* apps",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "peerDependencies": {
+    "@angular/core": ">=22.0.0",
+    "@ng-desktop/platform": ">=0.9.0"
+  }
+}

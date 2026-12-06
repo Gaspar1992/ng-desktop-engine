@@ -178,6 +178,29 @@ const harness = createNativeTestHarness(App);
 harness.click(harness.getByText('Increment'));`,
   },
   {
+    id: 'grid',
+    name: '@ng-desktop/grid',
+    version: '0.9.0',
+    kind: 'library',
+    summary:
+      'Virtualized enterprise native data grid (<ng-data-grid>) backed by FenwickOffsetTree with sorting, column pinning, clamped resizing, inline editing, keyboard navigation, and a zero-dependency TanStack Table adapter.',
+    exportsList: [
+      'NativeDataGridComponent',
+      'NATIVE_GRID_DIRECTIVES',
+      'createTanStackTableAdapter',
+      'partitionPinnedColumns',
+      'sortGridRows',
+      'clampColumnWidth',
+      'computeNextCellCoord',
+      'formatGridCellValue',
+      'resolveGridCellValue',
+    ],
+    installCmd: 'pnpm add @ng-desktop/grid',
+    snippet: `import { NativeDataGridComponent, createTanStackTableAdapter } from '@ng-desktop/grid';
+
+<ng-data-grid [rows]="rows()" [columns]="columns" (cellEdit)="onEdit($event)" />`,
+  },
+  {
     id: 'engine-linux-x64-gnu',
     name: '@ng-desktop/engine-linux-x64-gnu',
     version: '0.9.0',
