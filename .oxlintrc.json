@@ -41,7 +41,8 @@
       "files": [
         "examples/counter-app/src/**/*.ts",
         "examples/workbench-app/src/**/*.ts",
-        "examples/canvas-studio-app/src/**/*.ts"
+        "examples/canvas-studio-app/src/**/*.ts",
+        "examples/enterprise-grid-app/src/**/*.ts"
       ],
       "rules": {
         "ng-desktop/no-browser-only-globals": "error",

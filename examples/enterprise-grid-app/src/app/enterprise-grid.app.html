@@ -1,0 +1,59 @@
+<ng-window
+  title="ng-enterprise-grid — Native Data Grid & Desktop Suite"
+  [width]="1120"
+  [height]="720"
+>
+  <ng-box
+    orientation="vertical"
+    [spacing]="8"
+    [hexpand]="true"
+    [vexpand]="true"
+    class="enterprise-shell"
+  >
+    <ng-header-bar
+      title="Enterprise Orders Grid"
+      subtitle="2,500 virtualized rows · SQLite + TanStack Query + Keychain"
+    ></ng-header-bar>
+
+    <ng-box orientation="horizontal" [spacing]="8" [hexpand]="true" class="toolbar-row">
+      <ng-search-entry
+        id="order-search"
+        placeholder="Filter account, region, or owner..."
+        [text]="searchQuery()"
+        [hexpand]="true"
+        (changed)="onSearchChanged($event)"
+      ></ng-search-entry>
+      <ng-button id="btn-toggle-pin" label="Pin Amount" (clicked)="toggleAmountPin()"></ng-button>
+      <ng-button id="btn-save-state" label="Save SQLite" (clicked)="savePreferences()"></ng-button>
+      <ng-button
+        id="btn-load-state"
+        label="Load SQLite"
+        (clicked)="restorePreferences()"
+      ></ng-button>
+      <ng-button
+        id="btn-save-token"
+        label="Save Key"
+        (clicked)="saveApiToken('ng-sec-demo-token')"
+      ></ng-button>
+      <ng-button id="btn-notify" label="Notify" (clicked)="sendSummaryNotification()"></ng-button>
+    </ng-box>
+
+    <ng-data-grid
+      [rows]="filteredRows()"
+      [columns]="columns"
+      [rowHeight]="36"
+      [viewportHeight]="460"
+      [overscan]="4"
+      (cellEdit)="onCellEdit($event)"
+      (sortChange)="onSortChange($event)"
+    />
+
+    <ng-box orientation="horizontal" [spacing]="12" [hexpand]="true" class="status-bar">
+      <ng-label id="status-rows" [text]="'Rows: ' + filteredRows().length"></ng-label>
+      <ng-label id="status-online" [text]="queryOnline() ? 'Online' : 'Offline'"></ng-label>
+      <ng-label id="status-focus" [text]="queryFocused() ? 'Focused' : 'Background'"></ng-label>
+      <ng-label id="status-token" [text]="'Keychain: ' + (apiTokenStatus() || 'none')"></ng-label>
+      <ng-label id="status-action" [text]="lastActionText()"></ng-label>
+    </ng-box>
+  </ng-box>
+</ng-window>

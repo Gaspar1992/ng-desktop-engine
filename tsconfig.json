@@ -58,6 +58,12 @@
     },
     {
       "path": "./examples/canvas-studio-app/tsconfig.spec.json"
+    },
+    {
+      "path": "./examples/enterprise-grid-app/tsconfig.app.json"
+    },
+    {
+      "path": "./examples/enterprise-grid-app/tsconfig.spec.json"
     }
   ]
 }
