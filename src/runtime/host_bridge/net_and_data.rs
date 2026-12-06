@@ -620,3 +620,45 @@ impl HostBridge {
         String::from(r#"{"ok":true}"#)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::HostBridge;
+    use crate::config::AppPermissions;
+    use crate::desktop::DesktopServices;
+
+    #[test]
+    fn net_and_data_handlers_enforce_permissions_and_compute_system_env() {
+        let sandboxed =
+            DesktopServices::with_app_config("com.example.sandbox", AppPermissions::default());
+        let bridge = HostBridge::new(&sandboxed);
+        assert_eq!(bridge.poll_fs_changed_paths(), Vec::<String>::new());
+
+        let denied_compute = bridge.handle_compute("computeHash", r#"{"input":"abc"}"#);
+        assert!(!denied_compute.contains(r#""ok":true"#));
+
+        let env_res = bridge
+            .handle_system_env(r#"{"online":true,"metered":false,"src":"icon.png","width":64}"#);
+        assert!(env_res.contains(r#""ok":true"#));
+        assert!(env_res.contains(r#""resolvedImage""#));
+
+        let log_res = bridge.handle_log_error(r#"{"message":"non-fatal warning"}"#);
+        assert!(log_res.contains(r#""ok":true"#));
+
+        let perms = AppPermissions {
+            compute_threads: true,
+            ..AppPermissions::allow_all_sandboxed()
+        };
+        let with_compute = DesktopServices::with_app_config("com.example.compute", perms);
+        let compute_bridge = HostBridge::new(&with_compute);
+        let hash_res = compute_bridge.handle_compute("computeHash", r#"{"input":"hello"}"#);
+        assert!(hash_res.contains(r#""ok":true"#));
+        let fuzzy_res = compute_bridge.handle_compute(
+            "computeFuzzyFilter",
+            r#"{"items":["alpha","beta"],"query":"al","limit":5}"#,
+        );
+        assert!(fuzzy_res.contains("alpha"));
+        let bad_action = compute_bridge.handle_compute("unknownOp", "{}");
+        assert!(bad_action.contains("Unsupported compute action"));
+    }
+}

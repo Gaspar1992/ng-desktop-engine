@@ -494,4 +494,56 @@ mod tests {
         let cocoa = MacOsAppKitBackend::new_headless();
         assert!(cocoa.gpu_telemetry_summary().contains("compositor="));
     }
+
+    #[test]
+    fn maps_all_canonical_widget_tags_and_parses_trace_flags() {
+        assert!(parse_trace_flag("1"));
+        assert!(parse_trace_flag("true"));
+        assert!(parse_trace_flag("YES"));
+        assert!(!parse_trace_flag("0"));
+        assert!(!parse_trace_flag("false"));
+
+        let tags = [
+            "ng-window",
+            "ng-dialog",
+            "ng-header-bar",
+            "ng-clamp",
+            "ng-box",
+            "ng-grid",
+            "ng-flow",
+            "ng-paned",
+            "ng-stack",
+            "ng-expander",
+            "ng-scroll",
+            "ng-list",
+            "ng-popover",
+            "ng-separator",
+            "ng-label",
+            "ng-image",
+            "ng-level-bar",
+            "ng-progress-bar",
+            "ng-spinner",
+            "ng-button",
+            "ng-entry",
+            "ng-search-entry",
+            "ng-password-entry",
+            "ng-text-view",
+            "ng-spin-button",
+            "ng-switch",
+            "ng-checkbox",
+            "ng-slider",
+            "ng-dropdown",
+            "ng-canvas",
+            "ng-anchor",
+        ];
+        for tag in tags {
+            let mapped = default_map_native_widget(tag);
+            assert!(!mapped.is_empty(), "empty mapping for {tag}");
+        }
+        assert_eq!(
+            default_map_native_widget("custom-unknown-tag"),
+            "NativeWidget"
+        );
+        trace_flush_commands("headless", 1, &[], default_map_native_widget);
+    }
 }
