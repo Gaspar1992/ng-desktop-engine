@@ -170,9 +170,8 @@ describe('@ng-desktop/grid', () => {
       `,
     })
     class GridHostComponent {
-      readonly grid = viewChild.required<NativeDataGridComponent<GridSampleRow>>(
-        NativeDataGridComponent,
-      );
+      readonly grid =
+        viewChild.required<NativeDataGridComponent<GridSampleRow>>(NativeDataGridComponent);
       readonly rows = signal<GridSampleRow[]>(
         Array.from({ length: 10_000 }, (_, i) => ({
           id: i + 1,

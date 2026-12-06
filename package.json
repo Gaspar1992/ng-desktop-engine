@@ -33,6 +33,8 @@
     "canvas:test": "ng test ng-canvas-studio --watch=false",
     "test:coverage": "ng test ng-linux-counter --watch=false --coverage && ng test ng-desktop-docs --watch=false --coverage && ng test ng-desktop-workbench --watch=false --coverage && ng test ng-canvas-studio --watch=false --coverage",
     "test:pack": "node scripts/test-external-pack.mjs",
+    "bench": "node scripts/run-benchmarks.mjs",
+    "bench:full": "node scripts/run-benchmarks.mjs --with-rust --strict",
     "test:rust": "cargo test",
     "test:e2e": "pnpm run build && cargo test --test test_e2e_harness -- --nocapture",
     "test:e2e:strict": "pnpm run build && NG_E2E_REQUIRE_FULL=1 cargo test --test test_e2e_harness -- --nocapture",

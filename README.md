@@ -4,13 +4,13 @@ A high-performance, memory-safe **Native Desktop Rendering Engine for Angular 22
 
 `ng-desktop-engine` replaces `@angular/platform-browser` and the browser DOM/WebView completely. Instead of bundling Chromium (Electron) or relying on an embedded HTML WebView (Tauri), Angular components drive **100% native OS widgets** across **Linux (GTK4 / Libadwaita)**, **Windows 11 (Win32 / WinUI)**, and **macOS (Cocoa / AppKit)** using ES2024+ embedded JS runtimes, a shared Rust layout solver, and native OS service drivers (see the [Platform Maturity Matrix](./ROADMAP.md#platform-maturity-matrix-v060)).
 
-> **Using `@ng-desktop/*` in your own app?** Browse the interactive [**Official Documentation Portal**](https://gaspar1992.github.io/ng-desktop-engine/) (with live **`.ngb` Playground**, **29-Primitive Explorer**, [`/api-ts/`](https://gaspar1992.github.io/ng-desktop-engine/api-ts/) & [`/api-rust/`](https://gaspar1992.github.io/ng-desktop-engine/api-rust/)), or jump straight to the [**External Angular 22+ & Nx Tutorial (`docs/GETTING_STARTED.md`)**](./docs/GETTING_STARTED.md).
+> **Using `@ng-desktop/*` in your own app?** Browse the interactive [**Official Documentation Portal**](https://gaspar1992.github.io/ng-desktop-engine/) (with live **`.ngb` Playground**, **30-Primitive Explorer**, [`/api-ts/`](https://gaspar1992.github.io/ng-desktop-engine/api-ts/) & [`/api-rust/`](https://gaspar1992.github.io/ng-desktop-engine/api-rust/)), or jump straight to the [**External Angular 22+ & Nx Tutorial (`docs/GETTING_STARTED.md`)**](./docs/GETTING_STARTED.md).
 
 ---
 
 ## 🎯 Architectural Principles
 
-1. **Zero WebView Overhead & Zero `CUSTOM_ELEMENTS_SCHEMA`:** Angular templates compile and execute against **29 native OS primitives + `<ng-anchor>`** (`AdwApplicationWindow`, `AdwDialog`, `GtkHeaderBar`, `AdwClamp`, `GtkBox`, `GtkGrid`, `GtkFlowBox`, `GtkPaned`, `GtkStack`, `GtkExpander`, `GtkScrolledWindow`, `GtkListBox`, `GtkPopover`, `GtkSeparator`, `GtkLabel`, `GtkPicture`, `GtkLevelBar`, `GtkProgressBar`, `GtkSpinner`, `GtkButton`, `GtkEntry`, `GtkSearchEntry`, `GtkPasswordEntry`, `GtkTextView`, `GtkSpinButton`, `GtkSwitch`, `GtkCheckButton`, `GtkScale`, `GtkDropDown`). Importing `NATIVE_UI_DIRECTIVES` from `@ng-desktop/platform` provides typed bindings for both `<ng-*>` widgets and standard HTML tags (`<div>`, `<button>`, `<span>`, `<table>`, `<dialog>`, `<menu>` via `HTML_TO_NATIVE_TAG`) without `CUSTOM_ELEMENTS_SCHEMA`.
+1. **Zero WebView Overhead & Zero `CUSTOM_ELEMENTS_SCHEMA`:** Angular templates compile and execute against **30 native OS primitives + `<ng-anchor>`** (`AdwApplicationWindow`, `AdwDialog`, `GtkHeaderBar`, `AdwClamp`, `GtkBox`, `GtkGrid`, `GtkFlowBox`, `GtkPaned`, `GtkStack`, `GtkExpander`, `GtkScrolledWindow`, `GtkListBox`, `GtkPopover`, `GtkSeparator`, `GtkLabel`, `GtkPicture`, `GtkLevelBar`, `GtkProgressBar`, `GtkSpinner`, `GtkButton`, `GtkEntry`, `GtkSearchEntry`, `GtkPasswordEntry`, `GtkTextView`, `GtkSpinButton`, `GtkSwitch`, `GtkCheckButton`, `GtkScale`, `GtkDropDown`, `GtkDrawingArea`/`<ng-canvas>`). Importing `NATIVE_UI_DIRECTIVES` from `@ng-desktop/platform` provides typed bindings for both `<ng-*>` widgets and standard HTML tags (`<div>`, `<button>`, `<span>`, `<table>`, `<dialog>`, `<menu>` via `HTML_TO_NATIVE_TAG`) without `CUSTOM_ELEMENTS_SCHEMA`.
 2. **Rust-Grade Memory Safety Across the JS/Native Boundary:**
    - **Generational Arena (`Arena` + `NodeId`):** JavaScript never holds raw C/OS pointers. Every native widget lives inside a Rust generational arena (`index` + `generation`), preventing use-after-free bugs when components unmount.
    - **Runtime Borrow Checker (`BorrowState`):** Enforces Rust's aliasing rules (`Shared(usize)` vs `Exclusive`) at runtime across asynchronous UI events, blocking illegal node destruction while an event callback is actively borrowing a widget.
@@ -151,7 +151,13 @@ ng-desktop-engine/
 │   ├── http-native/              # @ng-desktop/http (NativeHttpBackend, provideHttpClient features, createNativeHttpResource)
 │   ├── desktop-native/           # @ng-desktop/desktop (Desktop, SQLite, Network, Compute, FileSystem, DropTarget)
 │   ├── server-native/            # @ng-desktop/server (defineNativeEventHandler, file-based local routes)
-│   └── builders-native/          # @ng-desktop/builders (Angular/Nx resolver, AST permissions, CLI, schematics & HMR)
+│   ├── builders-native/          # @ng-desktop/builders (Angular/Nx resolver, AST permissions, CLI, schematics & HMR)
+│   ├── testing-native/           # @ng-desktop/testing (TestBed harness, NativeSceneTree queries, OS service fakes)
+│   └── grid-native/              # @ng-desktop/grid (Virtualized <ng-data-grid> & TanStack Table adapter)
+├── examples/
+│   ├── counter-app/              # Pokédex & counter reference app
+│   ├── workbench-app/            # Multi-window desktop workbench showcase
+│   └── canvas-studio-app/        # 2D Cairo & WGSL GPU shader studio showcase
 ├── docs/
 │   ├── GETTING_STARTED.md        # Step-by-step tutorial for external Angular 22+ & Nx apps
 │   └── ECOSYSTEM_COMPATIBILITY.md # Integration guide for NgRx, Angular Aria, CDK, Angular Material & Nx
@@ -259,9 +265,11 @@ cargo run                # or: NG_NATIVE_BATCH=1 cargo run
 | Command                                             | Description                                                                                                                  |
 | :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm run dev`                                      | Watch Angular files & hot-reload native GTK4 window via Unix socket                                                          |
-| `pnpm run build:packages`                           | Compile all 7 `@ng-desktop/*` packages into `dist/packages/*`                                                                |
+| `pnpm run build:packages`                           | Compile all 9 `@ng-desktop/*` packages into `dist/packages/*`                                                                |
 | `pnpm run build:engine-packages -- --all-manifests` | Stage `@ng-desktop/engine-*` optional binary packages                                                                        |
 | `pnpm run test:pack`                                | Pack `.tgz` archives and validate external out-of-monorepo consumption                                                       |
+| `pnpm run bench`                                    | Run multi-dimensional TS/Node validation & benchmark suite (security, weight, performance, memory, quality)                  |
+| `pnpm run bench:full`                               | Run full TS/Node + Rust (`tests/test_benchmarks.rs`) benchmark suite with strict budget enforcement                          |
 | `pnpm run check`                                    | Run full verification gate (OxFmt + OxLint + ESLint + Clippy + Test)                                                         |
 | `pnpm run package:all`                              | Build bundle and stage Linux, Windows, and macOS distribution packages                                                       |
 | `pnpm run format:all`                               | Format both TypeScript/Angular/Markdown (`oxfmt`) and Rust (`cargo fmt`)                                                     |
