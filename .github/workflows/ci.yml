@@ -81,6 +81,11 @@ jobs:
       - name: Run Clippy linter
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: Verify optional gpu-wgpu feature (clippy + unit tests)
+        run: |
+          cargo clippy --features gpu-wgpu --all-targets -- -D warnings
+          cargo test --features gpu-wgpu --lib canvas_wgpu -- --test-threads=1
+
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@v2
         with:
