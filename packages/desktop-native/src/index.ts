@@ -30,6 +30,24 @@ export {
 export { NativeDragSourceDirective } from './drag-source.directive';
 export { NativeDropTargetDirective, type NativeFileDropPayload } from './drop-target.directive';
 export { NativeDisplayService } from './display-service';
+export {
+  connectTanStackQueryToNative,
+  createNativeSqliteStateStore,
+  createNativeStoreMetaReducer,
+  wireNativeFocusManager,
+  wireNativeOnlineManager,
+  type NativeOnlineSourceLike,
+  type NativeSqliteStateStore,
+  type NativeStateStoreOptions,
+  type NativeStorageLike,
+  type NativeStoreMetaReducerOptions,
+  type NativeWindowFocusSourceLike,
+  type SqliteExecutorLike,
+  type StoreActionReducer,
+  type TanStackFocusManagerLike,
+  type TanStackOnlineManagerLike,
+  type TanStackQueryNativeOptions,
+} from './ecosystem-adapters';
 export { NativeFileSystemService, type NativeWatchedFileRef } from './fs-service';
 export { NativeNetworkService, type NativeNetworkStatusEvent } from './network-service';
 export { NativePowerService } from './power-service';

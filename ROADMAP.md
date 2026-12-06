@@ -354,9 +354,9 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 23 (`v0.9.x`): Angular Web-to-Desktop Ecosystem Adapters (Planned 🎯)
+### Phase 23 (`v0.9.x`): Angular Web-to-Desktop Ecosystem Adapters (In Progress 🚧)
 
-- [ ] **Zero-Friction State & Async Data Parity:** Verify and document drop-in adapters for `@ngrx/signals` / `@ngrx/store` (backed by `NativeSqliteService` / XDG persistence) and `@tanstack/angular-query` (wired to `NativeNetworkService` + `NativeHttpBackend`).
+- [x] **Zero-Friction State & Async Data Parity:** Shipped `createNativeSqliteStateStore()` (`@ngrx/signals` SQLite persistence), `createNativeStoreMetaReducer()` (`@ngrx/store` + `NativeStorage`), and `connectTanStackQueryToNative()` (`@tanstack/angular-query` `onlineManager` + `focusManager` backed by `NativeNetworkService` and `NativeDesktopService`), plus documentation in `docs/ECOSYSTEM_COMPATIBILITY.md`.
 - [ ] **Enterprise Data Grid (`@ng-desktop/grid`) & TanStack Table Adapter:** Provide a virtualized multi-column native data table (sorting, pinning, column resize, inline editing, keyboard nav) built on `FenwickOffsetTree` with a clean migration guide from **AG Grid** / **TanStack Table**.
 - [ ] **Familiar UI & Headless Accessibility (`@ng-desktop/ui` + Angular Aria):** Ship higher-level desktop presets (DataTable, CommandPalette, Tabs, Toast, SplitLayout) and bind `@angular/aria` / `cdk/a11y` focus-trap/listbox patterns to native primitives.
 - [ ] **3D & Visualization Bridge (`angular-three` / `Three.js` / ECharts):** Provide a WebGL2/WebGPU surface adapter targeting `<ng-canvas>` so web Angular 3D/chart libraries render natively without a WebView.
