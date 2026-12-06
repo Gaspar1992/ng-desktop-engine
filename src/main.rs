@@ -688,7 +688,14 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::compute_idle_sleep_ms;
+    use super::{
+        attach_server_worker_if_present, bundle_modified_time, compute_idle_sleep_ms,
+        env_flag_enabled, has_test_ipc_stdio_flag, poll_server_hot_reload, resolve_app_bundle_path,
+        resolve_bundle_candidate_path, resolve_server_bundle_path, start_hmr_server,
+    };
+    use ng_native_engine::config::AngularNativeConfig;
+    use ng_native_engine::runtime::JsRuntime;
+    use std::fs;
 
     #[test]
     fn adaptive_idle_sleep_backs_off_across_idle_thresholds() {
@@ -698,5 +705,54 @@ mod tests {
         assert_eq!(compute_idle_sleep_ms(59), 50);
         assert_eq!(compute_idle_sleep_ms(60), 150);
         assert_eq!(compute_idle_sleep_ms(500), 150);
+    }
+
+    #[test]
+    fn cli_flag_and_bundle_path_helpers_work_across_temp_workspace() {
+        assert!(has_test_ipc_stdio_flag(&[
+            String::from("ng-native-engine"),
+            String::from("--test-ipc=stdio"),
+        ]));
+        assert!(has_test_ipc_stdio_flag(&[
+            String::from("ng-native-engine"),
+            String::from("--test-ipc"),
+            String::from("stdio"),
+        ]));
+        assert!(!has_test_ipc_stdio_flag(&[String::from("--headless")]));
+        assert!(!env_flag_enabled("NG_DESKTOP_NONEXISTENT_FLAG_XYZ"));
+
+        let temp_dir = std::env::temp_dir().join(format!("ng-main-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+        let mut cfg = AngularNativeConfig::default_standalone("test-app");
+        cfg.output_path = temp_dir.to_string_lossy().into_owned();
+
+        assert!(resolve_bundle_candidate_path(&cfg, "app.bundle.js").is_none());
+        let app_bundle = temp_dir.join("app.bundle.js");
+        let server_bundle = temp_dir.join("server.bundle.js");
+        fs::write(&app_bundle, "console.log('app');").expect("write app bundle");
+        fs::write(&server_bundle, "console.log('srv');").expect("write server bundle");
+
+        assert_eq!(
+            resolve_app_bundle_path(&cfg).as_deref(),
+            Some(app_bundle.as_path())
+        );
+        assert_eq!(
+            resolve_server_bundle_path(&cfg).as_deref(),
+            Some(server_bundle.as_path())
+        );
+        assert!(bundle_modified_time(&app_bundle.to_string_lossy()).is_some());
+        assert!(bundle_modified_time("/nonexistent/path/main.ngb").is_none());
+
+        let rt = JsRuntime::new();
+        let mut watch = attach_server_worker_if_present(&cfg, &rt, true);
+        assert!(watch.is_some());
+        assert!(!poll_server_hot_reload(&mut watch));
+
+        let args_no_hmr = [String::from("ng-native-engine"), String::from("--headless")];
+        assert!(start_hmr_server(&args_no_hmr, &cfg).is_none());
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }

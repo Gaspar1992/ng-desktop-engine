@@ -1083,4 +1083,50 @@ mod tests {
 
         let _ = fs::remove_dir_all(&cfg.output_path);
     }
+
+    #[test]
+    fn installer_format_and_packager_helpers_validate_names_arches_and_sizes() {
+        assert_eq!(
+            InstallerFormat::from_str_lossy("deb"),
+            Some(InstallerFormat::Deb)
+        );
+        assert_eq!(
+            InstallerFormat::from_str_lossy("AppImage"),
+            Some(InstallerFormat::AppImage)
+        );
+        assert_eq!(
+            InstallerFormat::from_str_lossy("flatpak"),
+            Some(InstallerFormat::Flatpak)
+        );
+        assert_eq!(
+            InstallerFormat::from_str_lossy("msix"),
+            Some(InstallerFormat::Msix)
+        );
+        assert_eq!(
+            InstallerFormat::from_str_lossy("dmg"),
+            Some(InstallerFormat::Dmg)
+        );
+        assert_eq!(InstallerFormat::from_str_lossy("unknown"), None);
+
+        assert_eq!(InstallerFormat::Deb.as_str(), "deb");
+        assert_ne!(InstallerFormat::host_defaults(), []);
+        assert_eq!(InstallerFormat::all().len(), 5);
+        assert_ne!(debian_arch_for_host(), "");
+        assert_ne!(msix_arch_for_host(), "");
+        assert_ne!(macos_arch_for_host(), "");
+        assert_ne!(appimage_arch_for_host(), "");
+
+        assert!(validate_project_name("ng-desktop-app").is_ok());
+        assert!(validate_project_name("").is_err());
+        assert!(validate_project_name("../evil").is_err());
+        assert_eq!(sanitize_debian_package_name("My App_1.0"), "myapp-1.0");
+        assert!(!command_exists("ng_definitely_missing_binary_xyz"));
+
+        let temp = env::temp_dir().join(format!("ng-dir-size-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        fs::create_dir_all(&temp).expect("create temp");
+        fs::write(temp.join("a.bin"), b"12345").expect("write file");
+        assert_eq!(dir_size_bytes(&temp), 5);
+        let _ = fs::remove_dir_all(&temp);
+    }
 }

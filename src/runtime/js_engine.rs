@@ -435,4 +435,11 @@ mod tests {
             .unwrap();
         assert_eq!(after_click.trim(), "text lbl Ready:jsc-microtask");
     }
+
+    #[test]
+    fn any_js_engine_rejects_unknown_backend_and_reports_syntax_errors() {
+        assert!(AnyJsEngine::from_config("unknown-vm").is_err());
+        let mut qjs = AnyJsEngine::from_config("quickjs").expect("quickjs engine");
+        assert!(qjs.eval_script("const x = (").is_err());
+    }
 }

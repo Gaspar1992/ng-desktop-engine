@@ -668,5 +668,13 @@ mod tests {
             .query_nodes_json(win, Some("ng-button"), Some("ng-button"), Some("ng-button"))
             .unwrap();
         assert!(queried.contains(r#""id":"ng-button""#));
+
+        engine.print_tree(win, 0).unwrap();
+        assert!(engine.find_node_by_attr(win, "ng-button").is_some());
+        assert!(
+            engine
+                .find_node_by_attr(win, "definitely-missing-id")
+                .is_none()
+        );
     }
 }

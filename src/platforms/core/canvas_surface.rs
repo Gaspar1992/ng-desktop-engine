@@ -486,4 +486,66 @@ mod tests {
         reg.remove(7);
         assert!(reg.is_empty());
     }
+
+    #[test]
+    fn replays_all_2d_draw_variants_and_validates_surface_metrics() {
+        assert!(!CanvasSurfaceMetrics::default().is_valid());
+        assert!(
+            CanvasSurfaceMetrics {
+                width: 100,
+                height: 80,
+                scale_factor: 1.0,
+            }
+            .is_valid()
+        );
+        assert_eq!(CanvasRenderMode::WebGpu.as_str(), "webgpu");
+        assert_eq!(CanvasRenderMode::WebGl2.as_str(), "webgl2");
+        assert_eq!(CanvasRenderMode::Canvas2D.as_str(), "2d");
+
+        let mut painter = RecordingPainter::default();
+        let commands = vec![
+            CanvasDrawCommand::Clear {
+                color: Some(RgbaColor::BLACK),
+            },
+            CanvasDrawCommand::Translate { x: 1.0, y: 2.0 },
+            CanvasDrawCommand::Rotate { radians: 0.5 },
+            CanvasDrawCommand::Scale { sx: 2.0, sy: 2.0 },
+            CanvasDrawCommand::Circle {
+                cx: 10.0,
+                cy: 10.0,
+                radius: 5.0,
+                fill: Some(RgbaColor::BLACK),
+                stroke: None,
+                line_width: 1.0,
+            },
+            CanvasDrawCommand::Line {
+                x1: 0.0,
+                y1: 0.0,
+                x2: 10.0,
+                y2: 10.0,
+                stroke: RgbaColor::BLACK,
+                line_width: 2.0,
+            },
+            CanvasDrawCommand::Path {
+                points: vec![(0.0, 0.0), (5.0, 5.0)],
+                closed: true,
+                fill: None,
+                stroke: Some(RgbaColor::BLACK),
+                line_width: 1.0,
+            },
+        ];
+        replay_canvas_2d_commands(&mut painter, &commands);
+        assert_eq!(
+            painter.ops,
+            vec![
+                "clear",
+                "translate",
+                "rotate",
+                "scale",
+                "circle",
+                "line",
+                "path"
+            ]
+        );
+    }
 }
