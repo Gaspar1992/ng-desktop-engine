@@ -27,6 +27,7 @@ const PACKAGES = [
   { dir: 'server-native', slug: 'server' },
   { dir: 'builders-native', slug: 'builders' },
   { dir: 'testing-native', slug: 'testing' },
+  { dir: 'grid-native', slug: 'grid' },
 ];
 
 const KIND_ORDER = ['Function', 'Class', 'Interface', 'Type', 'Enum', 'Const'];

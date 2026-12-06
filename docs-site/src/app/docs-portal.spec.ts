@@ -58,7 +58,7 @@ describe('ng-desktop-docs portal', () => {
       expect(compiled.roots[0]?.nativeTag).toBe('ng-box');
     }
 
-    expect(PACKAGES_CATALOG.filter((p) => p.kind === 'library').length).toBe(8);
+    expect(PACKAGES_CATALOG.filter((p) => p.kind === 'library').length).toBe(9);
     expect(PACKAGES_CATALOG.filter((p) => p.kind === 'binary').length).toBe(5);
     const buildersPkg = PACKAGES_CATALOG.find((p) => p.id === 'builders');
     const platformPkg = PACKAGES_CATALOG.find((p) => p.id === 'platform');

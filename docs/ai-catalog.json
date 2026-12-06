@@ -2296,6 +2296,163 @@
           "signature": "type NativeTestTarget = NativeTestTarget"
         }
       ]
+    },
+    {
+      "name": "@ng-desktop/grid",
+      "slug": "grid",
+      "symbolCount": 30,
+      "symbols": [
+        {
+          "name": "clampColumnWidth",
+          "kind": "Function",
+          "signature": "function clampColumnWidth(width: number, column: Pick<NativeGridColumnDef<unknown>, \"minWidth\" | \"maxWidth\">): number"
+        },
+        {
+          "name": "computeNextCellCoord",
+          "kind": "Function",
+          "signature": "function computeNextCellCoord(current: NativeGridCellCoord | null, action: NativeGridKeyboardNavAction, rowCount: number, columnCount: number, pageSize?: number): NativeGridCellCoord | null"
+        },
+        {
+          "name": "createTanStackTableAdapter",
+          "kind": "Function",
+          "signature": "function createTanStackTableAdapter<T>(table: TanStackTableLike<T>, options?: TanStackTableAdapterOptions<T>): NativeTanStackGridBridge<T>"
+        },
+        {
+          "name": "formatGridCellValue",
+          "kind": "Function",
+          "signature": "function formatGridCellValue<T>(row: T, column: NativeGridColumnDef<T>): string"
+        },
+        {
+          "name": "partitionPinnedColumns",
+          "kind": "Function",
+          "signature": "function partitionPinnedColumns<T>(columns: readonly NativeGridColumnDef<T>[], pinOverrides?: ReadonlyMap<string, NativeGridColumnPin>): PartitionedGridColumns<T>"
+        },
+        {
+          "name": "resolveGridCellValue",
+          "kind": "Function",
+          "signature": "function resolveGridCellValue<T>(row: T, column: NativeGridColumnDef<T>): unknown"
+        },
+        {
+          "name": "sortGridRows",
+          "kind": "Function",
+          "signature": "function sortGridRows<T>(rows: readonly T[], columns: readonly NativeGridColumnDef<T>[], sorting: readonly NativeGridSortState[]): T[]"
+        },
+        {
+          "name": "NativeDataGridComponent",
+          "kind": "Class",
+          "signature": "class NativeDataGridComponent"
+        },
+        {
+          "name": "NativeDataGridVisibleRow",
+          "kind": "Interface",
+          "signature": "interface NativeDataGridVisibleRow"
+        },
+        {
+          "name": "NativeGridCellCoord",
+          "kind": "Interface",
+          "signature": "interface NativeGridCellCoord"
+        },
+        {
+          "name": "NativeGridCellEditEvent",
+          "kind": "Interface",
+          "signature": "interface NativeGridCellEditEvent"
+        },
+        {
+          "name": "NativeGridColumnDef",
+          "kind": "Interface",
+          "signature": "interface NativeGridColumnDef"
+        },
+        {
+          "name": "NativeGridColumnPinEvent",
+          "kind": "Interface",
+          "signature": "interface NativeGridColumnPinEvent"
+        },
+        {
+          "name": "NativeGridColumnResizeEvent",
+          "kind": "Interface",
+          "signature": "interface NativeGridColumnResizeEvent"
+        },
+        {
+          "name": "NativeGridEditingCell",
+          "kind": "Interface",
+          "signature": "interface NativeGridEditingCell"
+        },
+        {
+          "name": "NativeGridKeyboardEventLike",
+          "kind": "Interface",
+          "signature": "interface NativeGridKeyboardEventLike"
+        },
+        {
+          "name": "NativeGridRowActivatedEvent",
+          "kind": "Interface",
+          "signature": "interface NativeGridRowActivatedEvent"
+        },
+        {
+          "name": "NativeGridSortState",
+          "kind": "Interface",
+          "signature": "interface NativeGridSortState"
+        },
+        {
+          "name": "NativeTanStackGridBridge",
+          "kind": "Interface",
+          "signature": "interface NativeTanStackGridBridge"
+        },
+        {
+          "name": "PartitionedGridColumns",
+          "kind": "Interface",
+          "signature": "interface PartitionedGridColumns"
+        },
+        {
+          "name": "TanStackColumnLike",
+          "kind": "Interface",
+          "signature": "interface TanStackColumnLike"
+        },
+        {
+          "name": "TanStackRowLike",
+          "kind": "Interface",
+          "signature": "interface TanStackRowLike"
+        },
+        {
+          "name": "TanStackSortingEntry",
+          "kind": "Interface",
+          "signature": "interface TanStackSortingEntry"
+        },
+        {
+          "name": "TanStackTableAdapterOptions",
+          "kind": "Interface",
+          "signature": "interface TanStackTableAdapterOptions"
+        },
+        {
+          "name": "TanStackTableLike",
+          "kind": "Interface",
+          "signature": "interface TanStackTableLike"
+        },
+        {
+          "name": "TanStackTableStateLike",
+          "kind": "Interface",
+          "signature": "interface TanStackTableStateLike"
+        },
+        {
+          "name": "NativeGridColumnPin",
+          "kind": "Type",
+          "signature": "type NativeGridColumnPin = NativeGridColumnPin"
+        },
+        {
+          "name": "NativeGridKeyboardNavAction",
+          "kind": "Type",
+          "signature": "type NativeGridKeyboardNavAction = NativeGridKeyboardNavAction"
+        },
+        {
+          "name": "NativeGridSortDirection",
+          "kind": "Type",
+          "signature": "type NativeGridSortDirection = NativeGridSortDirection"
+        },
+        {
+          "name": "NATIVE_GRID_DIRECTIVES",
+          "kind": "Const",
+          "signature": "const NATIVE_GRID_DIRECTIVES: readonly [typeof NativeDataGridComponent]"
+        }
+      ]
     }
   ],
   "primitives": [

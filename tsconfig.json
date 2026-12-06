@@ -23,7 +23,8 @@
       "@ng-desktop/desktop": ["./packages/desktop-native/src/index.ts"],
       "@ng-desktop/builders": ["./packages/builders-native/src/index.ts"],
       "@ng-desktop/server": ["./packages/server-native/src/index.ts"],
-      "@ng-desktop/testing": ["./packages/testing-native/src/index.ts"]
+      "@ng-desktop/testing": ["./packages/testing-native/src/index.ts"],
+      "@ng-desktop/grid": ["./packages/grid-native/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

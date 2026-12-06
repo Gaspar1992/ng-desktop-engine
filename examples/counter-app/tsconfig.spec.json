@@ -15,6 +15,7 @@
     "../../packages/desktop-native/src/**/*.ts",
     "../../packages/builders-native/src/**/*.ts",
     "../../packages/server-native/src/**/*.ts",
-    "../../packages/testing-native/src/**/*.ts"
+    "../../packages/testing-native/src/**/*.ts",
+    "../../packages/grid-native/src/**/*.ts"
   ]
 }

@@ -31,6 +31,7 @@ const PACKAGE_ORDER = [
   { dir: 'server-native', compiler: 'tsc' },
   { dir: 'builders-native', compiler: 'tsc' },
   { dir: 'testing-native', compiler: 'ngc' },
+  { dir: 'grid-native', compiler: 'ngc' },
 ];
 
 function rewriteRelativeEsmImports(dirPath) {
