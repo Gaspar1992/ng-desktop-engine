@@ -45,7 +45,7 @@
 - [@ng-desktop/forms](https://gaspar1992.github.io/ng-desktop-engine/api-ts/forms.html): 31 exported TypeScript symbols
 - [@ng-desktop/router](https://gaspar1992.github.io/ng-desktop-engine/api-ts/router.html): 18 exported TypeScript symbols
 - [@ng-desktop/http](https://gaspar1992.github.io/ng-desktop-engine/api-ts/http.html): 26 exported TypeScript symbols
-- [@ng-desktop/desktop](https://gaspar1992.github.io/ng-desktop-engine/api-ts/desktop.html): 40 exported TypeScript symbols
+- [@ng-desktop/desktop](https://gaspar1992.github.io/ng-desktop-engine/api-ts/desktop.html): 56 exported TypeScript symbols
 - [@ng-desktop/server](https://gaspar1992.github.io/ng-desktop-engine/api-ts/server.html): 30 exported TypeScript symbols
 - [@ng-desktop/builders](https://gaspar1992.github.io/ng-desktop-engine/api-ts/builders.html): 78 exported TypeScript symbols (subpaths: @ng-desktop/builders/eslint, @ng-desktop/builders/oxlint)
 - [@ng-desktop/testing](https://gaspar1992.github.io/ng-desktop-engine/api-ts/testing.html): 15 exported TypeScript symbols

@@ -1376,12 +1376,37 @@
     {
       "name": "@ng-desktop/desktop",
       "slug": "desktop",
-      "symbolCount": 40,
+      "symbolCount": 56,
       "symbols": [
+        {
+          "name": "connectTanStackQueryToNative",
+          "kind": "Function",
+          "signature": "function connectTanStackQueryToNative(options: TanStackQueryNativeOptions): () => void"
+        },
+        {
+          "name": "createNativeSqliteStateStore",
+          "kind": "Function",
+          "signature": "function createNativeSqliteStateStore<T>(db: SqliteExecutorLike, options: NativeStateStoreOptions<T>): NativeSqliteStateStore<T>"
+        },
+        {
+          "name": "createNativeStoreMetaReducer",
+          "kind": "Function",
+          "signature": "function createNativeStoreMetaReducer<S, A extends { type: string; } = { type: string; }>(options: NativeStoreMetaReducerOptions<S>): (reducer: StoreActionReducer<S, A>) => StoreActionReducer<S, A>"
+        },
         {
           "name": "provideNativeDesktop",
           "kind": "Function",
           "signature": "function provideNativeDesktop(options?: ProvideNativeDesktopOptions): EnvironmentProviders"
+        },
+        {
+          "name": "wireNativeFocusManager",
+          "kind": "Function",
+          "signature": "function wireNativeFocusManager(desktop: NativeWindowFocusSourceLike, focusManager: TanStackFocusManagerLike): () => void"
+        },
+        {
+          "name": "wireNativeOnlineManager",
+          "kind": "Function",
+          "signature": "function wireNativeOnlineManager(network: NativeOnlineSourceLike, onlineManager: TanStackOnlineManagerLike): () => void"
         },
         {
           "name": "NativeComputeService",
@@ -1499,6 +1524,11 @@
           "signature": "interface NativeNotificationClosedEvent"
         },
         {
+          "name": "NativeOnlineSourceLike",
+          "kind": "Interface",
+          "signature": "interface NativeOnlineSourceLike"
+        },
+        {
           "name": "NativePowerStatus",
           "kind": "Interface",
           "signature": "interface NativePowerStatus"
@@ -1534,6 +1564,26 @@
           "signature": "interface NativeShortcutBinding"
         },
         {
+          "name": "NativeSqliteStateStore",
+          "kind": "Interface",
+          "signature": "interface NativeSqliteStateStore"
+        },
+        {
+          "name": "NativeStateStoreOptions",
+          "kind": "Interface",
+          "signature": "interface NativeStateStoreOptions"
+        },
+        {
+          "name": "NativeStorageLike",
+          "kind": "Interface",
+          "signature": "interface NativeStorageLike"
+        },
+        {
+          "name": "NativeStoreMetaReducerOptions",
+          "kind": "Interface",
+          "signature": "interface NativeStoreMetaReducerOptions"
+        },
+        {
           "name": "NativeTrayState",
           "kind": "Interface",
           "signature": "interface NativeTrayState"
@@ -1542,6 +1592,11 @@
           "name": "NativeWatchedFileRef",
           "kind": "Interface",
           "signature": "interface NativeWatchedFileRef"
+        },
+        {
+          "name": "NativeWindowFocusSourceLike",
+          "kind": "Interface",
+          "signature": "interface NativeWindowFocusSourceLike"
         },
         {
           "name": "NativeWindowGeometry",
@@ -1557,6 +1612,26 @@
           "name": "SaveFileDialogOptions",
           "kind": "Interface",
           "signature": "interface SaveFileDialogOptions"
+        },
+        {
+          "name": "SqliteExecutorLike",
+          "kind": "Interface",
+          "signature": "interface SqliteExecutorLike"
+        },
+        {
+          "name": "TanStackFocusManagerLike",
+          "kind": "Interface",
+          "signature": "interface TanStackFocusManagerLike"
+        },
+        {
+          "name": "TanStackOnlineManagerLike",
+          "kind": "Interface",
+          "signature": "interface TanStackOnlineManagerLike"
+        },
+        {
+          "name": "TanStackQueryNativeOptions",
+          "kind": "Interface",
+          "signature": "interface TanStackQueryNativeOptions"
         },
         {
           "name": "ConfirmDialogOptions",
@@ -1577,6 +1652,11 @@
           "name": "NativeWakeLockKind",
           "kind": "Type",
           "signature": "type NativeWakeLockKind = NativeWakeLockKind"
+        },
+        {
+          "name": "StoreActionReducer",
+          "kind": "Type",
+          "signature": "type StoreActionReducer = StoreActionReducer<S, A>"
         }
       ]
     },

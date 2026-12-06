@@ -125,6 +125,9 @@ readonly pokemon = createNativeHttpResource(
       'NativeComputeService',
       'NativeDragSourceDirective',
       'NativeDropTargetDirective',
+      'createNativeSqliteStateStore',
+      'createNativeStoreMetaReducer',
+      'connectTanStackQueryToNative',
     ],
     installCmd: 'pnpm add @ng-desktop/desktop',
     snippet: `const desktop = inject(NativeDesktopService);
