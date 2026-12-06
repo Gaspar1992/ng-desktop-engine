@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpus, release as osRelease, type as osType, arch as osArch } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { analyzeProjectPermissions } from '../packages/builders-native/src/permission-analyzer.mjs';
@@ -18,6 +20,7 @@ function parseArgs(argv) {
   let json = false;
   let strict = false;
   let withRust = false;
+  let writeDoc = false;
   let outFile = null;
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -25,13 +28,50 @@ function parseArgs(argv) {
     if (arg === '--json') json = true;
     else if (arg === '--strict') strict = true;
     else if (arg === '--with-rust') withRust = true;
+    else if (arg === '--write-doc') writeDoc = true;
     else if (arg.startsWith('--out=')) outFile = resolve(ROOT_DIR, arg.slice('--out='.length));
     else if (arg === '--out' && i + 1 < argv.length) {
       outFile = resolve(ROOT_DIR, argv[i + 1]);
       i += 1;
     }
   }
-  return { json, strict, withRust, outFile };
+  return { json, strict, withRust, writeDoc, outFile };
+}
+
+function median(values) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function readProcVmRssMb(pid) {
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, 'utf8');
+    const match = status.match(/^VmRSS:\s+(\d+)\s+kB/m);
+    if (!match) return null;
+    return Number((Number(match[1]) / 1024).toFixed(2));
+  } catch {
+    return null;
+  }
+}
+
+function readProcCpuTicks(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const rparen = stat.lastIndexOf(')');
+    if (rparen < 0) return null;
+    const fields = stat
+      .slice(rparen + 2)
+      .trim()
+      .split(/\s+/);
+    // utime is field 14 (index 11 after ')'), stime is field 15 (index 12 after ')')
+    const utime = Number(fields[11] ?? 0);
+    const stime = Number(fields[12] ?? 0);
+    return utime + stime;
+  } catch {
+    return null;
+  }
 }
 
 function measureSecurity() {
@@ -119,29 +159,33 @@ function measureWeight() {
     }
   }
 
-  let rustBinaryMb = null;
-  for (const candidate of [
-    resolve(ROOT_DIR, 'target/release/ng-native-engine'),
-    resolve(ROOT_DIR, 'target/debug/ng-native-engine'),
-  ]) {
-    if (existsSync(candidate)) {
-      rustBinaryMb = Number((statSync(candidate).size / (1024 * 1024)).toFixed(2));
-      break;
-    }
+  let releaseBinaryMb = null;
+  let releaseBinaryGzipMb = null;
+  const releaseBinPath = resolve(ROOT_DIR, 'target/release/ng-native-engine');
+  if (existsSync(releaseBinPath)) {
+    const binBuf = readFileSync(releaseBinPath);
+    releaseBinaryMb = Number((binBuf.byteLength / (1024 * 1024)).toFixed(2));
+    releaseBinaryGzipMb = Number((gzipSync(binBuf).byteLength / (1024 * 1024)).toFixed(2));
   }
 
-  const passed = bundles.every((b) => b.passed);
+  const passed =
+    bundles.every((b) => b.passed) && (releaseBinaryMb === null || releaseBinaryMb <= 20);
+  const binNote =
+    releaseBinaryMb !== null
+      ? ` | Engine --release: ${releaseBinaryMb} MB (${releaseBinaryGzipMb} MB gz)`
+      : '';
   const summary =
-    bundles.length > 0
+    (bundles.length > 0
       ? bundles.map((b) => `${b.name}: ${b.rawKb}KB raw / ${b.gzipKb}KB gz`).join('; ')
-      : 'no native dist/* bundles built yet (run pnpm run build)';
+      : 'no native dist/* bundles built yet') + binNote;
 
   return {
     pillar: 'App Weight',
     passed,
     bundles,
     packageSizesKb,
-    rustBinaryMb,
+    releaseBinaryMb,
+    releaseBinaryGzipMb,
     summary,
   };
 }
@@ -149,7 +193,6 @@ function measureWeight() {
 function measurePerformanceAndConsumption() {
   const heapBefore = process.memoryUsage().heapUsed;
 
-  // 1. FenwickOffsetTree 100k rows + 10k updates + 10k offset lookups
   const t0 = performance.now();
   const tree = new FenwickOffsetTree(100_000, 36);
   for (let i = 0; i < 10_000; i += 1) {
@@ -161,7 +204,6 @@ function measurePerformanceAndConsumption() {
   }
   const fenwickMs = Number((performance.now() - t0).toFixed(2));
 
-  // 2. 10k-row multi-column sortGridRows
   const rows = Array.from({ length: 10_000 }, (_, i) => ({
     id: i,
     group: i % 16,
@@ -180,7 +222,6 @@ function measurePerformanceAndConsumption() {
   ]);
   const gridSortMs = Number((performance.now() - t1).toFixed(2));
 
-  // 3. CSS compiler throughput (1,000 parses)
   const cssSample = `
     .card { padding: 12px; border-radius: 8px; opacity: 0.96; background: #1e293b; }
     .card:hover { opacity: 1; }
@@ -258,65 +299,308 @@ function measureQuality() {
   };
 }
 
-function runRustBenchmarks() {
-  const res = spawnSync(
-    'cargo',
-    ['test', '--test', 'test_benchmarks', '--', '--nocapture', '--test-threads=1'],
-    { cwd: ROOT_DIR, encoding: 'utf8' },
-  );
+async function runSingleEngineSession(binPath, configPath, measureIdleAndIpc) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const startMs = performance.now();
+    const child = spawn(binPath, ['--headless', '--test-ipc=stdio', '--config', configPath], {
+      cwd: ROOT_DIR,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const timeout = setTimeout(() => {
+      child.kill('SIGKILL');
+      rejectPromise(new Error('Engine benchmark session timed out'));
+    }, 15_000);
+
+    const rl = createInterface({ input: child.stdout });
+    let phase = 'banner';
+    let coldStartMs = 0;
+    let ipcCount = 0;
+    let ipcStartMs = 0;
+    let ipcAvgMs = null;
+    let rssMb = null;
+    let idleCpuPct = null;
+
+    const finish = () => {
+      try {
+        child.stdin.write('{"cmd":"quit"}\n');
+      } catch {
+        // ignore if already closing
+      }
+    };
+
+    rl.on('line', async (line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+
+      if (phase === 'banner') {
+        coldStartMs = Number((performance.now() - startMs).toFixed(2));
+        if (!measureIdleAndIpc) {
+          phase = 'quit';
+          finish();
+          return;
+        }
+        rssMb = readProcVmRssMb(child.pid);
+        const ticks0 = readProcCpuTicks(child.pid);
+        const idleStart = performance.now();
+        await new Promise((r) => setTimeout(r, 500));
+        const ticks1 = readProcCpuTicks(child.pid);
+        const idleElapsedSec = (performance.now() - idleStart) / 1000;
+        if (ticks0 !== null && ticks1 !== null && idleElapsedSec > 0) {
+          // Linux USER_HZ is typically 100 ticks/sec
+          const cpuSec = (ticks1 - ticks0) / 100;
+          idleCpuPct = Number(Math.max(0, (cpuSec / idleElapsedSec) * 100).toFixed(2));
+        }
+
+        phase = 'ipc';
+        ipcStartMs = performance.now();
+        child.stdin.write('{"cmd":"eval","code":"1+1"}\n');
+        return;
+      }
+
+      if (phase === 'ipc') {
+        ipcCount += 1;
+        if (ipcCount < 50) {
+          child.stdin.write('{"cmd":"eval","code":"1+1"}\n');
+        } else {
+          ipcAvgMs = Number(((performance.now() - ipcStartMs) / 50).toFixed(3));
+          phase = 'quit';
+          finish();
+        }
+      }
+    });
+
+    child.on('exit', () => {
+      clearTimeout(timeout);
+      rl.close();
+      resolvePromise({ coldStartMs, rssMb, idleCpuPct, ipcAvgMs });
+    });
+
+    child.on('error', (err) => {
+      clearTimeout(timeout);
+      rl.close();
+      rejectPromise(err);
+    });
+  });
+}
+
+async function measureLiveReleaseProcess() {
+  const binPath = resolve(ROOT_DIR, 'target/release/ng-native-engine');
+  const configPath = resolve(ROOT_DIR, 'dist/ng-linux-counter/ng-desktop.runtime.json');
+  if (!existsSync(binPath) || !existsSync(configPath)) {
+    return {
+      pillar: 'Live Release Process (Pokédex)',
+      passed: true,
+      skipped: true,
+      summary:
+        'skipped (missing target/release/ng-native-engine or dist/ng-linux-counter/ng-desktop.runtime.json)',
+    };
+  }
+
+  const coldStarts = [];
+  let rssMb = null;
+  let idleCpuPct = null;
+  let ipcAvgMs = null;
+
+  for (let i = 0; i < 3; i += 1) {
+    const res = await runSingleEngineSession(binPath, configPath, i === 2);
+    coldStarts.push(res.coldStartMs);
+    if (i === 2) {
+      rssMb = res.rssMb;
+      idleCpuPct = res.idleCpuPct;
+      ipcAvgMs = res.ipcAvgMs;
+    }
+  }
+
+  const coldStartMedianMs = Number(median(coldStarts).toFixed(2));
+  const passed =
+    coldStartMedianMs <= 1000 &&
+    (rssMb === null || rssMb <= 128) &&
+    (idleCpuPct === null || idleCpuPct <= 5.0);
+
   return {
-    pillar: 'Rust Engine Benchmarks',
-    passed: res.status === 0,
-    exitCode: res.status,
-    output: (res.stdout || '') + (res.stderr || ''),
-    summary:
-      res.status === 0
-        ? 'Rust Arena/Codec/Canvas/Permissions/VmRSS checks passed'
-        : 'Rust benchmark suite failed',
+    pillar: 'Live Release Process (Pokédex)',
+    passed,
+    coldStartRunsMs: coldStarts,
+    coldStartMedianMs,
+    rssMb,
+    idleCpuPct,
+    ipcAvgMs,
+    summary: `Cold start median: ${coldStartMedianMs}ms | Live VmRSS: ${rssMb ?? 'n/a'} MB | Idle CPU: ${idleCpuPct ?? 'n/a'}% | IPC eval: ${ipcAvgMs ?? 'n/a'}ms`,
   };
 }
 
-const args = parseArgs(process.argv.slice(2));
-const security = measureSecurity();
-const weight = measureWeight();
-const { performance: perf, consumption } = measurePerformanceAndConsumption();
-const quality = measureQuality();
-const sections = [security, weight, perf, consumption, quality];
-if (args.withRust) {
-  sections.push(runRustBenchmarks());
-}
-
-const allPassed = sections.every((s) => s.passed);
-const report = {
-  timestamp: new Date().toISOString(),
-  allPassed,
-  sections,
-};
-
-if (args.outFile) {
-  writeFileSync(args.outFile, JSON.stringify(report, null, 2) + '\n', 'utf8');
-}
-
-if (args.json) {
-  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
-} else {
-  console.log('\n=== ng-native-engine Multi-Dimensional Validation & Benchmark Scorecard ===');
-  for (const section of sections) {
-    const badge = section.passed ? 'PASS' : 'FAIL';
-    console.log(`[${badge}] ${section.pillar}: ${section.summary}`);
-  }
-  if (args.withRust) {
-    const rustSection = sections.at(-1);
-    const benchLines = (rustSection?.output ?? '')
-      .split('\n')
-      .filter((line) => line.includes('[Bench Rust]'));
-    for (const line of benchLines) {
-      console.log(`  ${line}`);
+function runRustBenchmarks() {
+  const res = spawnSync(
+    'cargo',
+    ['test', '--release', '--test', 'test_benchmarks', '--', '--nocapture', '--test-threads=1'],
+    { cwd: ROOT_DIR, encoding: 'utf8' },
+  );
+  const output = (res.stdout || '') + (res.stderr || '');
+  const line = output.split('\n').find((l) => l.includes('[Bench Rust]')) ?? '';
+  const metrics = {};
+  for (const token of line.split(/\s+/)) {
+    const eq = token.indexOf('=');
+    if (eq > 0) {
+      metrics[token.slice(0, eq)] = token.slice(eq + 1);
     }
   }
-  console.log(`Overall: ${allPassed ? 'ALL BUDGETS PASSED' : 'BUDGET VIOLATION'}\n`);
+
+  return {
+    pillar: 'Rust Engine Benchmarks (--release)',
+    passed: res.status === 0,
+    exitCode: res.status,
+    metrics,
+    output,
+    summary:
+      res.status === 0
+        ? `Arena 10k: ${metrics['arena_10k_ms'] ?? '?'}ms | Codec 10k: ${metrics['codec_10k_ms'] ?? '?'}ms | Canvas2D 5k: ${metrics['canvas2d_5k_ms'] ?? '?'}ms | GPU 1k: ${metrics['canvas_gpu_1k_ms'] ?? '?'}ms | SQLite 1k: ${metrics['sqlite_1k_ms'] ?? '?'}ms | VmRSS: ${metrics['vm_rss_kb'] ?? '?'}KB`
+        : 'Rust --release benchmark suite failed',
+  };
 }
 
-if (args.strict && !allPassed) {
-  process.exit(1);
+function renderBenchmarksMarkdown(report) {
+  const cpuList = cpus();
+  const cpuModel = cpuList[0]?.model?.trim() || 'Unknown CPU';
+  const rustVer = spawnSync('rustc', ['--version'], { encoding: 'utf8' }).stdout?.trim() || 'rustc';
+  const weight = report.sections.find((s) => s.pillar === 'App Weight');
+  const perf = report.sections.find((s) => s.pillar === 'Performance (TS)');
+  const mem = report.sections.find((s) => s.pillar === 'Consumption (TS)');
+  const sec = report.sections.find((s) => s.pillar === 'Security');
+  const qual = report.sections.find((s) => s.pillar === 'Quality & Parity');
+  const live = report.sections.find((s) => s.pillar === 'Live Release Process (Pokédex)');
+  const rust = report.sections.find((s) => s.pillar === 'Rust Engine Benchmarks (--release)');
+
+  const bundleRows = (weight?.bundles ?? [])
+    .map(
+      (b) =>
+        `| \`${b.name}\` | ${b.rawKb} KB | ${b.gzipKb} KB | ${b.ngbKb} KB | <= ${b.budgetKb} KB | ${b.passed ? 'PASS' : 'FAIL'} |`,
+    )
+    .join('\n');
+
+  const rm = rust?.metrics ?? {};
+
+  return `# ng-desktop-engine — Reproducible Benchmark & Validation Scorecard
+
+> Generated automatically by \`pnpm run bench:doc\` (\`scripts/run-benchmarks.mjs --with-rust --strict --write-doc\`).
+
+## Environment
+
+- **Date (UTC):** \`${report.timestamp}\`
+- **OS / Arch:** \`${osType()} ${osRelease()} (${osArch()})\`
+- **CPU:** \`${cpuModel}\` (${cpuList.length} logical cores)
+- **Node.js:** \`${process.version}\`
+- **Rust:** \`${rustVer}\` (\`--release\` profile)
+
+---
+
+## 1. Binary & App Weight
+
+- **Rust Engine Binary (\`target/release/ng-native-engine\`):** \`${weight?.releaseBinaryMb ?? 'n/a'} MB\` raw (\`${weight?.releaseBinaryGzipMb ?? 'n/a'} MB\` gzipped)
+
+| App Bundle | \`app.bundle.js\` (Raw) | \`app.bundle.js\` (Gzip) | \`main.ngb\` | Budget (Raw) | Status |
+| :--- | ---: | ---: | ---: | ---: | :---: |
+${bundleRows}
+
+---
+
+## 2. Live \`--release\` Process Metrics (Booted Angular Ivy Pokédex)
+
+Measured by spawning \`target/release/ng-native-engine --headless --test-ipc=stdio --config dist/ng-linux-counter/ng-desktop.runtime.json\`:
+
+| Metric | Measured Value | Budget | Status |
+| :--- | ---: | ---: | :---: |
+| **Cold Start (3-run median)** | \`${live?.coldStartMedianMs ?? 'n/a'} ms\` (runs: ${(live?.coldStartRunsMs ?? []).join(', ')} ms) | <= 1000 ms | ${live?.passed ? 'PASS' : 'FAIL'} |
+| **Live Process Memory (\`VmRSS\`)** | \`${live?.rssMb ?? 'n/a'} MB\` | <= 128 MB | ${live?.passed ? 'PASS' : 'FAIL'} |
+| **Idle CPU Usage (500ms quiet window)** | \`${live?.idleCpuPct ?? 'n/a'}%\` | <= 5.0% | ${live?.passed ? 'PASS' : 'FAIL'} |
+| **Stdio IPC \`eval\` Latency (50-call avg)** | \`${live?.ipcAvgMs ?? 'n/a'} ms/op\` | — | INFO |
+
+---
+
+## 3. Rust Core Engine Throughput (\`cargo test --release --test test_benchmarks\`)
+
+| Subsystem Benchmark | Measured Time / Value | Budget | Status |
+| :--- | ---: | ---: | :---: |
+| \`Arena\` 10,000 widget inserts + borrow-checked lookups | \`${rm['arena_10k_ms'] ?? 'n/a'} ms\` | < 200 ms | ${rust?.passed ? 'PASS' : 'FAIL'} |
+| \`BinaryOpCodec\` 10,000 WireOps encode + decode | \`${rm['codec_10k_ms'] ?? 'n/a'} ms\` (${rm['codec_bytes'] ?? '?'} bytes) | < 250 ms | ${rust?.passed ? 'PASS' : 'FAIL'} |
+| \`parse_canvas_commands\` 5,000 2D vector draw ops | \`${rm['canvas2d_5k_ms'] ?? 'n/a'} ms\` | < 250 ms | ${rust?.passed ? 'PASS' : 'FAIL'} |
+| \`parse_gpu_commands\` 1,000 WGSL GPU draw ops | \`${rm['canvas_gpu_1k_ms'] ?? 'n/a'} ms\` | < 200 ms | ${rust?.passed ? 'PASS' : 'FAIL'} |
+| \`NativeSqliteDatabase\` 1,000 transactional inserts + \`COUNT(*)\` | \`${rm['sqlite_1k_ms'] ?? 'n/a'} ms\` | — | ${rust?.passed ? 'PASS' : 'FAIL'} |
+| \`AppPermissions\` 100,000 scoped network/FS checks | \`${rm['security_100k_ms'] ?? 'n/a'} ms\` | — | ${rust?.passed ? 'PASS' : 'FAIL'} |
+| Test Runner \`VmRSS\` | \`${rm['vm_rss_kb'] ?? 'n/a'} KB\` | — | INFO |
+
+---
+
+## 4. TypeScript / Angular Framework Throughput & Heap Consumption
+
+| Benchmark | Measured Value | Budget | Status |
+| :--- | ---: | ---: | :---: |
+| \`FenwickOffsetTree\` 100k rows + 10k \`setSize\` + 10k \`offsetOf\` | \`${perf?.fenwick100kMs ?? 'n/a'} ms\` | <= ${perf?.budgets?.fenwickMaxMs ?? 250} ms | ${perf?.passed ? 'PASS' : 'FAIL'} |
+| \`sortGridRows\` 10,000 rows multi-column stable sort | \`${perf?.gridSort10kMs ?? 'n/a'} ms\` | <= ${perf?.budgets?.gridSortMaxMs ?? 350} ms | ${perf?.passed ? 'PASS' : 'FAIL'} |
+| \`parseStylesCss\` 1,000 CSS + \`@media\` parses | \`${perf?.cssParse1kMs ?? 'n/a'} ms\` | <= ${perf?.budgets?.cssParseMaxMs ?? 400} ms | ${perf?.passed ? 'PASS' : 'FAIL'} |
+| V8 Heap Delta (100k Fenwick + 10k Grid) | \`${mem?.heapDeltaMb ?? 'n/a'} MB\` | <= ${mem?.budgetMb ?? 64} MB | ${mem?.passed ? 'PASS' : 'FAIL'} |
+
+---
+
+## 5. Security & Quality Parity
+
+- **Static Permission Analysis (\`analyzeProjectPermissions\`):** ${sec?.summary} (${sec?.passed ? 'PASS' : 'FAIL'})
+- **Monorepo Package Parity (\`scripts/packages-manifest.mjs\`):** ${qual?.summary} (${qual?.passed ? 'PASS' : 'FAIL'})
+
+## Reproducing Locally
+
+\`\`\`bash
+pnpm run build
+cargo build --release
+pnpm run bench:full
+\`\`\`
+`;
 }
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const security = measureSecurity();
+  const weight = measureWeight();
+  const { performance: perf, consumption } = measurePerformanceAndConsumption();
+  const quality = measureQuality();
+  const sections = [security, weight, perf, consumption, quality];
+  if (args.withRust) {
+    sections.push(await measureLiveReleaseProcess());
+    sections.push(runRustBenchmarks());
+  }
+
+  const allPassed = sections.every((s) => s.passed);
+  const report = {
+    timestamp: new Date().toISOString(),
+    allPassed,
+    sections,
+  };
+
+  if (args.outFile) {
+    writeFileSync(args.outFile, JSON.stringify(report, null, 2) + '\n', 'utf8');
+  }
+  if (args.writeDoc) {
+    writeFileSync(
+      resolve(ROOT_DIR, 'docs/BENCHMARKS.md'),
+      renderBenchmarksMarkdown(report),
+      'utf8',
+    );
+  }
+
+  if (args.json) {
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  } else {
+    console.log('\n=== ng-native-engine Multi-Dimensional Validation & Benchmark Scorecard ===');
+    for (const section of sections) {
+      const badge = section.passed ? 'PASS' : 'FAIL';
+      console.log(`[${badge}] ${section.pillar}: ${section.summary}`);
+    }
+    console.log(`Overall: ${allPassed ? 'ALL BUDGETS PASSED' : 'BUDGET VIOLATION'}\n`);
+  }
+
+  if (args.strict && !allPassed) {
+    process.exit(1);
+  }
+}
+
+await main();

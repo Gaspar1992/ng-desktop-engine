@@ -35,6 +35,7 @@
     "test:pack": "node scripts/test-external-pack.mjs",
     "bench": "node scripts/run-benchmarks.mjs",
     "bench:full": "node scripts/run-benchmarks.mjs --with-rust --strict",
+    "bench:doc": "node scripts/run-benchmarks.mjs --with-rust --strict --write-doc",
     "test:rust": "cargo test",
     "test:e2e": "pnpm run build && cargo test --test test_e2e_harness -- --nocapture",
     "test:e2e:strict": "pnpm run build && NG_E2E_REQUIRE_FULL=1 cargo test --test test_e2e_harness -- --nocapture",
