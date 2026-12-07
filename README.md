@@ -157,7 +157,8 @@ ng-desktop-engine/
 ├── examples/
 │   ├── counter-app/              # Pokédex & counter reference app
 │   ├── workbench-app/            # Multi-window desktop workbench showcase
-│   └── canvas-studio-app/        # 2D Cairo & WGSL GPU shader studio showcase
+│   ├── canvas-studio-app/        # 2D Cairo & WGSL GPU shader studio showcase
+│   └── enterprise-grid-app/      # Virtualized <ng-data-grid>, SQLite, TanStack Query & Keychain showcase
 ├── docs/
 │   ├── GETTING_STARTED.md        # Step-by-step tutorial for external Angular 22+ & Nx apps
 │   └── ECOSYSTEM_COMPATIBILITY.md # Integration guide for NgRx, Angular Aria, CDK, Angular Material & Nx

@@ -79,6 +79,7 @@ function measureSecurity() {
     { name: 'counter-app', root: resolve(ROOT_DIR, 'examples/counter-app/src') },
     { name: 'workbench-app', root: resolve(ROOT_DIR, 'examples/workbench-app/src') },
     { name: 'canvas-studio-app', root: resolve(ROOT_DIR, 'examples/canvas-studio-app/src') },
+    { name: 'enterprise-grid-app', root: resolve(ROOT_DIR, 'examples/enterprise-grid-app/src') },
   ];
 
   const appReports = apps.map((app) => {
@@ -115,6 +116,11 @@ function measureWeight() {
       budgetKb: 5120,
     },
     { name: 'ng-canvas-studio', dir: resolve(ROOT_DIR, 'dist/ng-canvas-studio'), budgetKb: 5120 },
+    {
+      name: 'ng-enterprise-grid',
+      dir: resolve(ROOT_DIR, 'dist/ng-enterprise-grid'),
+      budgetKb: 5120,
+    },
   ];
 
   const bundles = [];
