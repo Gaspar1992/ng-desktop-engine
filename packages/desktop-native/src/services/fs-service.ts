@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { DestroyRef, Service, Signal, signal, WritableSignal } from '@angular/core';
 import { ensureNgNativeBridge, type NativeXdgDirKind } from '@ng-desktop/platform';
 import { bindDestroyRefCleanup } from '../core/bridge-events';
 
@@ -52,7 +52,7 @@ function parseChangedPathsPayload(raw: unknown): string[] {
  * Injectable Angular service for XDG Base Directory resolution (`config`, `data`, `cache`),
  * atomic file writes, and reactive file watching backed by OS kernel notifications (`inotify` / `FSEvents` / `ReadDirectoryChangesW`).
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeFileSystemService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly watchedEntries = new Map<string, WatchedEntry>();

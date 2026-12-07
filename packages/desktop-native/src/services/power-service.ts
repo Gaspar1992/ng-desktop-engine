@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { DestroyRef, Service, Signal, signal, WritableSignal } from '@angular/core';
 import {
   ensureNgNativeBridge,
   type NativePowerStatus,
@@ -9,7 +9,7 @@ import { bindDestroyRefCleanup, parseBridgePayloadObject } from '../core/bridge-
 /**
  * Cohesive Angular service managing OS battery/AC power telemetry and display/system wake-lock guards.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativePowerService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly powerListeners = new Set<(status: NativePowerStatus) => void>();

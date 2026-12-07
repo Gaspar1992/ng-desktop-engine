@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { DestroyRef, Service, Signal, signal, WritableSignal } from '@angular/core';
 import { ensureNgNativeBridge, type NativeMonitorInfo } from '@ng-desktop/platform';
 import { bindDestroyRefCleanup, parseBridgePayloadObject } from '../core/bridge-events';
 import type { NativeDisplayEvent } from '../core/desktop-types';
@@ -6,7 +6,7 @@ import type { NativeDisplayEvent } from '../core/desktop-types';
 /**
  * Cohesive Angular service exposing multi-monitor enumeration, work-area bounds, and DPI scale reactivity.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeDisplayService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly displayListeners = new Set<(event: NativeDisplayEvent) => void>();

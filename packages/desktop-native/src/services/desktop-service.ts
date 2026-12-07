@@ -2,7 +2,7 @@ import {
   DestroyRef,
   EnvironmentProviders,
   inject,
-  Injectable,
+  Service,
   makeEnvironmentProviders,
   provideEnvironmentInitializer,
   type ProviderToken,
@@ -27,7 +27,6 @@ import {
   formatKeyEventAccelerator,
   parseBridgePayloadObject,
 } from '../core/bridge-events';
-import { NativeComputeService } from './compute-service';
 import { NativeDisplayService } from './display-service';
 import { NativePowerService } from './power-service';
 import {
@@ -74,11 +73,6 @@ export type {
   ProvideNativeDesktopOptions,
   SaveFileDialogOptions,
 } from '../core/desktop-types';
-import { NativeFileSystemService } from './fs-service';
-import { NativeNetworkService } from './network-service';
-import { NativeSecureStorageService } from './secure-storage-service';
-import { NativeSqliteService } from './sqlite-service';
-
 export * from '../core/desktop-types';
 
 /**
@@ -97,7 +91,7 @@ function resolveInjectedOrNew<T>(token: ProviderToken<T>, create: () => T): T {
   }
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeDesktopService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly powerService = resolveInjectedOrNew(
@@ -777,19 +771,8 @@ export class NativeDesktopService {
 }
 
 export function provideNativeDesktop(options?: ProvideNativeDesktopOptions): EnvironmentProviders {
-  const providers = [
-    NativeDesktopService,
-    NativePowerService,
-    NativeDisplayService,
-    NativeSqliteService,
-    NativeNetworkService,
-    NativeComputeService,
-    NativeFileSystemService,
-    NativeSecureStorageService,
-  ];
   if (options?.persistWindowGeometry) {
     return makeEnvironmentProviders([
-      ...providers,
       provideEnvironmentInitializer(() => {
         const desktop = inject(NativeDesktopService);
         const bridge = ensureNgNativeBridge();
@@ -800,5 +783,5 @@ export function provideNativeDesktop(options?: ProvideNativeDesktopOptions): Env
       }),
     ]);
   }
-  return makeEnvironmentProviders(providers);
+  return makeEnvironmentProviders([]);
 }

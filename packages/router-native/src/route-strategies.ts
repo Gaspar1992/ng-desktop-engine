@@ -1,7 +1,7 @@
 import {
   EnvironmentProviders,
   inject,
-  Injectable,
+  Service,
   InjectionToken,
   makeEnvironmentProviders,
 } from '@angular/core';
@@ -23,7 +23,7 @@ export const NATIVE_TITLE_PREFIX = new InjectionToken<string>('NATIVE_TITLE_PREF
  * Angular `TitleStrategy` that mirrors active route titles directly onto the OS window
  * (`gtk_window_set_title` / `NSWindow.title` / `AppWindow.Title`) via `NativeTitleService`.
  */
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: false })
 export class NativeTitleStrategy extends TitleStrategy {
   private readonly titleService = inject(NativeTitleService);
   private readonly appPrefix = inject(NATIVE_TITLE_PREFIX);
@@ -42,7 +42,7 @@ export class NativeTitleStrategy extends TitleStrategy {
  * `AdwNavigationView`): preserves mounted page handles so back/forward transitions stay instant
  * with scroll, focus, and state intact.
  */
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: false })
 export class NativeStackRouteReuseStrategy implements RouteReuseStrategy {
   private readonly handles = new Map<string, DetachedRouteHandle>();
   private readonly maxCachedPages = 16;

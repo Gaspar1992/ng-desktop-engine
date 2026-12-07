@@ -13,14 +13,14 @@ Peer dependencies: `@angular/core >= 22.0.0`, `@ng-desktop/platform`.
 ## Quick Usage
 
 ```ts
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import {
   NativeDesktopService,
   NativeFileSystemService,
   NativeSqliteService,
 } from '@ng-desktop/desktop';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class WorkspaceStore {
   private readonly desktop = inject(NativeDesktopService);
   private readonly sqlite = inject(NativeSqliteService);
