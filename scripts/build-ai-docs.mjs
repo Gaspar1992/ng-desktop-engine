@@ -86,7 +86,7 @@ function readPlatformVersion(rootDir) {
   const pkg = JSON.parse(
     readFileSync(resolve(rootDir, 'packages/platform-native/package.json'), 'utf8'),
   );
-  return typeof pkg.version === 'string' ? pkg.version : '0.9.0';
+  return typeof pkg.version === 'string' ? pkg.version : '0.10.0';
 }
 
 function buildLintRulesSection() {

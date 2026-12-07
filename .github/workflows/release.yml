@@ -304,6 +304,8 @@ jobs:
             artifacts/ng-desktop-desktop-${{ steps.meta.outputs.version }}.tgz
             artifacts/ng-desktop-server-${{ steps.meta.outputs.version }}.tgz
             artifacts/ng-desktop-builders-${{ steps.meta.outputs.version }}.tgz
+            artifacts/ng-desktop-testing-${{ steps.meta.outputs.version }}.tgz
+            artifacts/ng-desktop-grid-${{ steps.meta.outputs.version }}.tgz
             artifacts/ng-desktop-engine-linux-x64-gnu-${{ steps.meta.outputs.version }}.tgz
             artifacts/ng-desktop-engine-linux-arm64-gnu-${{ steps.meta.outputs.version }}.tgz
             artifacts/ng-desktop-engine-win32-x64-msvc-${{ steps.meta.outputs.version }}.tgz

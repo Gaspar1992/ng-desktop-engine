@@ -4,11 +4,11 @@ This document defines the deep technical analysis and phased engineering roadmap
 
 ---
 
-## 📍 Current Status Snapshot (`v0.9.0`)
+## 📍 Current Status Snapshot (`v0.10.0`)
 
-**At a glance:** Latest release **`v0.9.0`** (`Phase 20 WakeLock & Multi-Monitor, Performance Patterns, Repo Reorganization & CI Hardening`) | **`29` native widget primitives + `<ng-anchor>`** | **`2` showcase apps (`ng-linux-counter` Pokédex + `ng-desktop-workbench`)** | **`7` `@ng-desktop/*` npm packages + `5` prebuilt `@ng-desktop/engine-*` binaries** | **`149` Rust unit + `207` Rust integration tests across `12` suites (`>= 75%` CI gate) + `3` Vitest suites**
+**At a glance:** Latest release **`v0.10.0`** (`Phase 21–23 OS Integration, <ng-canvas> GPU Surface, @ng-desktop/testing & @ng-desktop/grid`) | **`29` native widget primitives + `<ng-anchor>` + `<ng-canvas>`** | **`4` showcase apps (`ng-linux-counter`, `ng-desktop-workbench`, `ng-canvas-studio`, `ng-enterprise-grid`)** | **`9` `@ng-desktop/*` npm packages + `5` prebuilt `@ng-desktop/engine-*` binaries** | **`149+` Rust unit + `207+` Rust integration tests (`>= 75%` CI gate) + `5` Vitest suites**
 
-### Platform Maturity Matrix (`v0.9.0`)
+### Platform Maturity Matrix (`v0.10.0`)
 
 | Area                   | Linux (`GTK4 / Libadwaita`)                                                                                                 | Windows (`Win32 / WinUI`)                                                                                                                               | macOS (`AppKit`)                                                                                                              |
 | :--------------------- | :-------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------- |
@@ -335,7 +335,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 21 (`v0.9.x`): First-Class OS Desktop Integration & UX Parity (Completed ✅)
+### Phase 21 (`v0.10.0`): First-Class OS Desktop Integration & UX Parity (Released ✅)
 
 - [x] **Physical OS System Tray & Native App Menu (`PR #81`):** Connected `traySetState` and `menuSetItems` to real OS widgets (`StatusNotifierItem` D-Bus / `NSStatusItem` & `NSMenu` / Win32 `Shell_NotifyIconW`) wired to `menu-action` / `tray-action`.
 - [x] **FFI Native Clipboard (Text, Images, Files) & Outgoing Drag-and-Drop (`PR #82`):** Replaced subprocess clipboard helpers with direct `GdkClipboard`, `NSPasteboard`, and Win32 clipboard APIs (`CF_UNICODETEXT` / `CF_HDROP`), and added `startDrag()` + `NativeDragSourceDirective` (`[ngNativeDragSource]`).
@@ -346,7 +346,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 22 (`v0.9.x`): `<ng-canvas>` 2D/3D GPU Surface Engine (Completed ✅)
+### Phase 22 (`v0.10.0`): `<ng-canvas>` 2D/3D GPU Surface Engine (Released ✅)
 
 - [x] **Cross-OS 2D Vector Surface Primitive (`<ng-canvas>` — Slice 1):** Added `WidgetTag::Canvas`, shared `CanvasDrawCommand` / CSS color parser, real `GtkDrawingArea` + dynamic `libcairo.so.2` FFI rendering on Linux, `NSView` / `WinUI Canvas` mappings, `canvas-resize` structured events, `NativeCanvasContext2D` fluent builder, and granular `NgCanvas` directive.
 - [x] **GPU 3D Surface, WGSL Command Buffer & Frame Pacer (Slice 2):** Standardized `CanvasSurfaceRegistry` / `Canvas2DPainter` / `NativeSurfaceHandle` / `CanvasGpuSurfaceBackend` contracts, added `GpuCommand` / `RetainedGpuSurfaceBackend` / `CanvasFramePacer` (`src/platforms/core/canvas_gpu.rs`), `NativeCanvasGpuContext` + `createNativeCanvasHostAdapter()` for `Three.js` / `angular-three`, and `[gpuCommands]` on `NgCanvas`.
@@ -354,7 +354,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 23 (`v0.9.x`): Angular Web-to-Desktop Ecosystem Adapters (In Progress 🚧)
+### Phase 23 (`v0.10.x`): Angular Web-to-Desktop Ecosystem Adapters (In Progress 🚧)
 
 - [x] **Zero-Friction State & Async Data Parity:** Shipped `createNativeSqliteStateStore()` (`@ngrx/signals` SQLite persistence), `createNativeStoreMetaReducer()` (`@ngrx/store` + `NativeStorage`), and `connectTanStackQueryToNative()` (`@tanstack/angular-query` `onlineManager` + `focusManager` backed by `NativeNetworkService` and `NativeDesktopService`), plus documentation in `docs/ECOSYSTEM_COMPATIBILITY.md`.
 - [x] **Enterprise Data Grid (`@ng-desktop/grid`) & TanStack Table Adapter:** Provide a virtualized multi-column native data table (sorting, pinning, column resize, inline editing, keyboard nav) built on `FenwickOffsetTree` with a clean migration guide from **AG Grid** / **TanStack Table**.
@@ -365,7 +365,7 @@ Following our cross-OS rendering backend audit (`src/platforms/`):
 
 ---
 
-### Phase 24 (`v0.9.x`): Windows Direct2D/WinUI Parity & Unified CSS Compiler (Planned 🎯)
+### Phase 24 (`v0.10.x`): Windows Direct2D/WinUI Parity & Unified CSS Compiler (Planned 🎯)
 
 - [ ] **Windows Direct2D / WinUI 3 XAML Islands:** Upgrade child controls from classic GDI `HWND`s to modern hardware-composited controls with crisp HiDPI scaling.
 - [ ] **Unified CSS Engine:** Consolidate CSS rule/layout/token parsing shared between `packages/platform-native/src/css-style-parser.ts` and `packages/builders-native/src/style-declarations.mjs` into one single source of truth.
