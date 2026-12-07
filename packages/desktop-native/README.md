@@ -48,6 +48,17 @@ Add `provideNativeDesktop()` to `appConfig.providers`.
 - **Filesystem & Watcher:** `NativeFileSystemService` (`resolveXdgPath`, `readText`, `writeText`, `readJson`, `writeJson`, `watchFile`, `watchJson`)
 - **Networking, Compute & Drop:** `NativeNetworkService`, `NativeComputeService` (`fuzzyFilter`, `hash`), `NativeDropTargetDirective`
 
+## Package Structure
+
+```text
+src/
+├── index.ts            # Public barrel API
+├── core/               # Shared desktop types & bridge event helpers
+├── services/           # Desktop OS, display, FS, network, power, keychain, SQLite & compute services
+├── directives/         # Native drag-source & file drop-target directives
+└── adapters/           # TanStack Query, SignalStore/NgRx SQLite & meta-reducer adapters
+```
+
 ## Documentation
 
 - [Getting Started with External Angular 22+ & Nx Apps](../../docs/GETTING_STARTED.md)

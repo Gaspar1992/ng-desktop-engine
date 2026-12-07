@@ -22,7 +22,7 @@ export {
   type NativeWsEvent,
   type NativeXdgDirKind,
   type NgNativeBridge,
-} from './bridge';
+} from './bridge/bridge';
 export {
   NativeCanvasContext2D,
   serializeCanvasCommands,
@@ -46,7 +46,7 @@ export {
   type CanvasTextCommand,
   type CanvasTextOptions,
   type CanvasTranslateCommand,
-} from './canvas-2d';
+} from './canvas/canvas-2d';
 export {
   createNativeCanvasHostAdapter,
   NativeCanvasGpuContext,
@@ -64,14 +64,14 @@ export {
   type GpuViewportCommand,
   type NativeCanvasHostAdapter,
   type NativeCanvasHostAdapterOptions,
-} from './canvas-gpu';
+} from './canvas/canvas-gpu';
 export {
   clearRuntimeStyleCache,
   formatParsedStyleExtensions,
   getRuntimeStyleCacheSize,
   parseRuntimeStyles,
   type ParsedStyleRule,
-} from './css-style-parser';
+} from './renderer/css-style-parser';
 export {
   createNativeDocument,
   NATIVE_BRIDGE,
@@ -88,8 +88,8 @@ export {
   type NativeDevToolsRecord,
   type NativeDocumentFacade,
   type NativeEcosystemCompatOptions,
-} from './ecosystem-compat';
-export { nativeImageLoader, provideNativeImageLoader } from './image-loader';
+} from './platform/ecosystem-compat';
+export { nativeImageLoader, provideNativeImageLoader } from './platform/image-loader';
 export {
   NATIVE_ELEMENT_HOST_DIRECTIVE,
   NATIVE_ELEMENT_HOST_INPUTS,
@@ -138,7 +138,7 @@ export {
   type NativeAttrInput,
   type NativeBoolInput,
   type NativeNumberInput,
-} from './native-directives';
+} from './directives/native-directives';
 export {
   getNativeActiveElement,
   NativeElementNode,
@@ -146,7 +146,7 @@ export {
   type NativeDomRect,
   type NativeElementEvent,
   type NativeEventListener,
-} from './native-element';
+} from './renderer/native-element';
 export {
   DEFAULT_HTML_TAG_RULES,
   defaultHtmlTagResolver,
@@ -155,7 +155,7 @@ export {
   resolveHtmlInputNativeTag,
   type HtmlElementDescriptor,
   type HtmlTagRule,
-} from './html-resolution';
+} from './renderer/html-resolution';
 export {
   defaultRichTextFormatter,
   escapePangoText,
@@ -166,16 +166,20 @@ export {
   type InlineRichNode,
   type RichTextFormatter,
   type RichTextStyleKind,
-} from './rich-text';
-export { HTML_TO_NATIVE_TAG, NativeRenderer2, resolveNativeTag } from './native-renderer';
-export { listenHostEvent, unwrapHostEventPayload } from './host-events';
-export { NativeRendererFactory2 } from './native-renderer-factory';
-export { NATIVE_WINDOW_NODE_ID, NativeTitleService, provideNativeTitle } from './native-title';
+} from './text/rich-text';
+export { HTML_TO_NATIVE_TAG, NativeRenderer2, resolveNativeTag } from './renderer/native-renderer';
+export { listenHostEvent, unwrapHostEventPayload } from './bridge/host-events';
+export { NativeRendererFactory2 } from './renderer/native-renderer-factory';
+export {
+  NATIVE_WINDOW_NODE_ID,
+  NativeTitleService,
+  provideNativeTitle,
+} from './platform/native-title';
 export {
   bootstrapNativeApplication,
   provideNativePlatform,
   type NativeBootstrapContext,
-} from './platform';
+} from './platform/platform';
 export {
   matchesKeyboardEvent,
   NativeKeyEventsPlugin,
@@ -184,13 +188,16 @@ export {
   provideNativeKeyEvents,
   provideSystemLocale,
   type NativeKeyEventPayload,
-} from './system-providers';
-export { NativeViewportScroller, provideNativeViewportScroller } from './viewport-scroller';
+} from './platform/system-providers';
+export {
+  NativeViewportScroller,
+  provideNativeViewportScroller,
+} from './virtualization/viewport-scroller';
 export {
   NativeImeCompositionTracker,
   NativeTextUndoStack,
   type NativeImeCompositionState,
-} from './text-editing';
+} from './text/text-editing';
 export {
   computeVariableVirtualSliceRange,
   computeVirtualGridSliceRange,
@@ -199,15 +206,15 @@ export {
   type VirtualGridSliceOptions,
   type VirtualGridSliceRange,
   type VirtualSliceRange,
-} from './virtual-layout';
+} from './virtualization/virtual-layout';
 export {
   NativeVirtualGridComponent,
   type NativeVirtualGridEntry,
   type NativeVirtualGridItemContext,
-} from './virtual-grid.component';
+} from './virtualization/virtual-grid.component';
 export {
   NativeVirtualListComponent,
   type NativeVirtualItemContext,
   type NativeVirtualListEntry,
   type NativeVirtualRowActivatedEvent,
-} from './virtual-list.component';
+} from './virtualization/virtual-list.component';

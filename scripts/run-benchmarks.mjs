@@ -7,10 +7,10 @@ import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { analyzeProjectPermissions } from '../packages/builders-native/src/permission-analyzer.mjs';
-import { parseStylesCss } from '../packages/builders-native/src/style-compiler.mjs';
+import { analyzeProjectPermissions } from '../packages/builders-native/src/workspace/permission-analyzer.mjs';
+import { parseStylesCss } from '../packages/builders-native/src/compiler/style-compiler.mjs';
 import { sortGridRows } from '../packages/grid-native/src/grid-model.ts';
-import { FenwickOffsetTree } from '../packages/platform-native/src/virtual-layout.ts';
+import { FenwickOffsetTree } from '../packages/platform-native/src/virtualization/virtual-layout.ts';
 import { LIBRARY_PACKAGES } from './packages-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ENGINE_BINARY_PACKAGES } from '../../../packages/builders-native/src/resolve-engine-binary.mjs';
+import { ENGINE_BINARY_PACKAGES } from '../../../packages/builders-native/src/workspace/resolve-engine-binary.mjs';
 import { PACKAGES_CATALOG } from './data/packages-catalog.data';
 import { PRIMITIVES_CATALOG } from './data/primitives-catalog.data';
 

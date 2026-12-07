@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SRC_ROOT = existsSync(resolve(__dirname, '../fesm2022/build-bundle.mjs'))
+const SRC_ROOT = existsSync(resolve(__dirname, '../fesm2022/compiler/build-bundle.mjs'))
   ? resolve(__dirname, '../fesm2022')
   : resolve(__dirname, '../src');
 
@@ -15,10 +15,10 @@ const [
   { resolveEngineBinaryPath },
   { resolveWorkspaceProject },
 ] = await Promise.all([
-  import(pathToFileURL(resolve(SRC_ROOT, 'build-bundle.mjs')).href),
-  import(pathToFileURL(resolve(SRC_ROOT, 'permission-analyzer.mjs')).href),
-  import(pathToFileURL(resolve(SRC_ROOT, 'resolve-engine-binary.mjs')).href),
-  import(pathToFileURL(resolve(SRC_ROOT, 'workspace-resolver.mjs')).href),
+  import(pathToFileURL(resolve(SRC_ROOT, 'compiler/build-bundle.mjs')).href),
+  import(pathToFileURL(resolve(SRC_ROOT, 'workspace/permission-analyzer.mjs')).href),
+  import(pathToFileURL(resolve(SRC_ROOT, 'workspace/resolve-engine-binary.mjs')).href),
+  import(pathToFileURL(resolve(SRC_ROOT, 'workspace/workspace-resolver.mjs')).href),
 ]);
 
 function getFlag(args, name) {

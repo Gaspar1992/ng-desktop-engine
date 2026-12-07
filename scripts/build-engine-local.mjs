@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINE_BINARY_PACKAGES } from '../packages/builders-native/src/resolve-engine-binary.mjs';
+import { ENGINE_BINARY_PACKAGES } from '../packages/builders-native/src/workspace/resolve-engine-binary.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const key = `${process.platform}-${process.arch}`;

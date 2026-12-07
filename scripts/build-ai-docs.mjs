@@ -7,7 +7,7 @@ import {
   UNSUPPORTED_HTML_ATTRS,
   UNSUPPORTED_HTML_TAGS,
   UNSUPPORTED_INPUT_TYPES,
-} from '../packages/builders-native/src/native-lint-rules.mjs';
+} from '../packages/builders-native/src/lint/native-lint-rules.mjs';
 
 const REPO_URL = 'https://github.com/Gaspar1992/ng-desktop-engine';
 const DOCS_URL = 'https://gaspar1992.github.io/ng-desktop-engine/';

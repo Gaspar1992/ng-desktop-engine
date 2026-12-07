@@ -113,14 +113,14 @@ fn ensure_bundle_compiled(cfg: &AngularNativeConfig, bundle_path: &str) -> Resul
         return Ok(script);
     }
 
-    if Path::new("packages/builders-native/src/build-bundle.mjs").exists() {
+    if Path::new("packages/builders-native/src/compiler/build-bundle.mjs").exists() {
         println!(
             "[NgDesktop CLI] Bundle not found at '{bundle_path}'. Auto-compiling '{}' via build-bundle.mjs...",
             cfg.project_name
         );
         let _ = Command::new("node")
             .args([
-                "packages/builders-native/src/build-bundle.mjs",
+                "packages/builders-native/src/compiler/build-bundle.mjs",
                 "--project",
                 &cfg.project_name,
             ])

@@ -3,7 +3,7 @@ export {
   type ComponentDecoratorMeta,
   type ExtractedComponentMetadata,
   type MethodMutationMeta,
-} from './ast-metadata-extractor.mjs';
+} from './compiler/ast-metadata-extractor.mjs';
 export {
   ARCHITECT_BUILDER_SYMBOL,
   ARCHITECT_VERSION_SYMBOL,
@@ -14,13 +14,13 @@ export {
   type ArchitectBuilderObject,
   type NativeApplicationBuilderOptions,
   type NativeApplicationBuilderOutput,
-} from './application-builder.mjs';
+} from './builders/application-builder.mjs';
 export {
   devServerBuilder,
   runNativeDevServerBuilder,
   type NativeDevServerBuilderOptions,
   type NativeDevServerBuilderOutput,
-} from './dev-server-builder.mjs';
+} from './builders/dev-server-builder.mjs';
 export {
   compileBundle,
   emitNgbBundle,
@@ -28,7 +28,7 @@ export {
   type CompileBundleOptions,
   type CompileBundleResult,
   type HmrDeltaSummary,
-} from './build-bundle.mjs';
+} from './compiler/build-bundle.mjs';
 export {
   analyzeProjectPermissions,
   analyzeSourcePermissions,
@@ -37,13 +37,13 @@ export {
   type PermissionEvidence,
   type PermissionPolicyMode,
   type PermissionsPolicyConfig,
-} from './permission-analyzer.mjs';
+} from './workspace/permission-analyzer.mjs';
 export {
   resolveWorkspaceProject,
   type ResolvedWorkspaceProject,
   type ResolveWorkspaceOptions,
   type WorkspaceKind,
-} from './workspace-resolver.mjs';
+} from './workspace/workspace-resolver.mjs';
 export {
   ENGINE_BINARY_PACKAGES,
   resolveEngineBinaryPath,
@@ -51,7 +51,7 @@ export {
   type EngineBinaryResolution,
   type EngineBinarySource,
   type ResolveEngineBinaryOptions,
-} from './resolve-engine-binary.mjs';
+} from './workspace/resolve-engine-binary.mjs';
 export {
   createNativeTargetConfig,
   executeNativeBuilder,
@@ -68,7 +68,7 @@ export {
   type NativePermissionsOptions,
   type NativePlatformTarget,
   type ResolvedNativeBuilderConfig,
-} from './builder';
+} from './builders/builder';
 export {
   pingHmr,
   pushHmrEval,
@@ -76,8 +76,8 @@ export {
   pushHmrServerReload,
   sendHmrMessage,
   type HmrClientResult,
-} from './hmr-client.mjs';
-export { buildMultiResolutionIcons } from './icon-compiler.mjs';
+} from './dev-server/hmr-client.mjs';
+export { buildMultiResolutionIcons } from './compiler/icon-compiler.mjs';
 export {
   emitStyleInstruction,
   extractCssVariables,
@@ -85,7 +85,7 @@ export {
   parseStylesCss,
   type SharedCssVariables,
   type StyleRuleIr,
-} from './style-compiler.mjs';
+} from './compiler/style-compiler.mjs';
 export {
   applyPipeTransform,
   parseTemplateHtml,
@@ -93,10 +93,10 @@ export {
   type ReactiveBindingIr,
   type TemplateAstNode,
   type TemplateIdState,
-} from './template-compiler.mjs';
+} from './compiler/template-compiler.mjs';
 export {
   compileServerBundle,
   discoverServerRoutes,
   type CompileServerBundleOptions,
   type DiscoveredServerRoute,
-} from './server-compiler.mjs';
+} from './compiler/server-compiler.mjs';

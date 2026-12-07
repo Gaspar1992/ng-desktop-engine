@@ -1,4 +1,4 @@
-export { NativeComputeService, type NativeScoredItem } from './compute-service';
+export { NativeComputeService, type NativeScoredItem } from './services/compute-service';
 export {
   NativeDesktopService,
   provideNativeDesktop,
@@ -26,10 +26,13 @@ export {
   type NativeWindowGeometry,
   type OpenFileDialogOptions,
   type SaveFileDialogOptions,
-} from './desktop-service';
-export { NativeDragSourceDirective } from './drag-source.directive';
-export { NativeDropTargetDirective, type NativeFileDropPayload } from './drop-target.directive';
-export { NativeDisplayService } from './display-service';
+} from './services/desktop-service';
+export { NativeDragSourceDirective } from './directives/drag-source.directive';
+export {
+  NativeDropTargetDirective,
+  type NativeFileDropPayload,
+} from './directives/drop-target.directive';
+export { NativeDisplayService } from './services/display-service';
 export {
   connectTanStackQueryToNative,
   createNativeSqliteStateStore,
@@ -47,9 +50,9 @@ export {
   type TanStackFocusManagerLike,
   type TanStackOnlineManagerLike,
   type TanStackQueryNativeOptions,
-} from './ecosystem-adapters';
-export { NativeFileSystemService, type NativeWatchedFileRef } from './fs-service';
-export { NativeNetworkService, type NativeNetworkStatusEvent } from './network-service';
-export { NativePowerService } from './power-service';
-export { NativeSecureStorageService } from './secure-storage-service';
-export { NativeSqliteService, type NativeLiveQueryRef } from './sqlite-service';
+} from './adapters/ecosystem-adapters';
+export { NativeFileSystemService, type NativeWatchedFileRef } from './services/fs-service';
+export { NativeNetworkService, type NativeNetworkStatusEvent } from './services/network-service';
+export { NativePowerService } from './services/power-service';
+export { NativeSecureStorageService } from './services/secure-storage-service';
+export { NativeSqliteService, type NativeLiveQueryRef } from './services/sqlite-service';

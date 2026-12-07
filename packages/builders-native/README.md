@@ -34,6 +34,18 @@ npx ng-desktop package [--all]             # Stage OS distribution packages
 - **Compilers & Workspace:** `compileBundle`, `watchBundle`, `compileServerBundle`, `analyzeProjectPermissions`, `resolveWorkspaceProject`, `resolveEngineBinaryPath`, `ENGINE_BINARY_PACKAGES`
 - **HMR IPC:** `pushHmrReload`, `pushHmrServerReload`, `pushHmrEval`, `pingHmr`
 
+## Package Structure
+
+```text
+src/
+├── index.ts            # Public barrel API
+├── builders/           # Angular Architect & Nx application/dev-server builders
+├── compiler/           # .ngb bundle, template, pipe, style, AST, server & icon compilers
+├── dev-server/         # Watch/HMR dev server & Rust IPC HMR client
+├── lint/               # ESLint / Oxlint plugin & native desktop lint rules
+└── workspace/          # Workspace resolver, permission analyzer & engine binary lookup
+```
+
 ## Documentation
 
 - [Getting Started with External Angular 22+ & Nx Apps](../../docs/GETTING_STARTED.md)
