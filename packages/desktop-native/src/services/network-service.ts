@@ -1,4 +1,4 @@
-import { computed, DestroyRef, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { computed, DestroyRef, Service, Signal, signal, WritableSignal } from '@angular/core';
 import { ensureNgNativeBridge, NativeConnectivity } from '@ng-desktop/platform';
 import { bindDestroyRefCleanup, parseBridgePayloadObject } from '../core/bridge-events';
 
@@ -12,7 +12,7 @@ export interface NativeNetworkStatusEvent {
  * Reactive OS Network Monitor backed by `GNetworkMonitor` (Linux GIO), `NWPathMonitor` (macOS),
  * or `NetworkInformation` (Windows), exposing Signal-based online/metered state.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeNetworkService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly listeners = new Set<(status: NativeNetworkStatusEvent) => void>();

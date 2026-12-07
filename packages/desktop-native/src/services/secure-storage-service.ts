@@ -1,11 +1,11 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import { ensureNgNativeBridge } from '@ng-desktop/platform';
 
 /**
  * Capability-gated OS Keychain / secret storage service (`libsecret`, macOS `Keychain`,
  * Windows `DPAPI` / in-memory sandbox fallback), gated by the `secure-storage` permission.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeSecureStorageService {
   private readonly bridge = ensureNgNativeBridge();
 

@@ -1,4 +1,4 @@
-import { Injectable, Signal, signal } from '@angular/core';
+import { Service, Signal, signal } from '@angular/core';
 import {
   ensureNgNativeBridge,
   type NativeHttpStreamEvent,
@@ -78,7 +78,7 @@ export function streamHttp(
 /**
  * Angular service managing native RFC 6455 WebSocket connections backed by Rust `NativeWebSocketManager`.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeWebSocketService {
   connect(url: string, protocols: readonly string[] = []): NativeWebSocketConnection {
     const bridge = ensureNgNativeBridge();

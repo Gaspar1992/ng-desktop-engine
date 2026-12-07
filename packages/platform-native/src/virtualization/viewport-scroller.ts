@@ -1,5 +1,5 @@
 import { ViewportScroller } from '@angular/common';
-import { EnvironmentProviders, inject, Injectable, makeEnvironmentProviders } from '@angular/core';
+import { EnvironmentProviders, inject, makeEnvironmentProviders, Service } from '@angular/core';
 import { ensureNgNativeBridge } from '../bridge/bridge';
 import { NativeRendererFactory2 } from '../renderer/native-renderer-factory';
 
@@ -15,7 +15,7 @@ function injectOptionalRendererFactory(): NativeRendererFactory2 | null {
  * DOM-free Angular `ViewportScroller` backed by native `GtkScrolledWindow` adjustments
  * (`NSScrollView` on macOS, `ScrollViewer` on WinUI 3).
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeViewportScroller extends ViewportScroller {
   private readonly bridge = ensureNgNativeBridge();
   private readonly rendererFactory = injectOptionalRendererFactory();

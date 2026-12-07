@@ -19,7 +19,7 @@ import {
 } from '@angular/common/http';
 import {
   EnvironmentProviders,
-  Injectable,
+  Service,
   InjectionToken,
   makeEnvironmentProviders,
   Provider,
@@ -240,7 +240,7 @@ function extractRequestHeaders(req: HttpRequest<unknown>): Record<string, string
  * (`libsoup-3.0` on Linux, `NSURLSession` on macOS, `WinHTTP` on Windows).
  * Compatible with `HttpClient`, functional `HttpInterceptorFn`, and `httpResource()`.
  */
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: false })
 export class NativeHttpBackend implements HttpBackend {
   handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
     return new Observable<HttpEvent<unknown>>((observer) => {
@@ -375,7 +375,7 @@ export function provideHttpClient(
   ];
 
   if (!resolvedConfig.requestsViaParent) {
-    providers.push({ provide: HttpBackend, useExisting: NativeHttpBackend });
+    providers.push(NativeHttpBackend, { provide: HttpBackend, useExisting: NativeHttpBackend });
   }
 
   return makeEnvironmentProviders(providers);

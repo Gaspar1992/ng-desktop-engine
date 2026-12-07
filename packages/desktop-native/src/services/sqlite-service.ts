@@ -1,4 +1,4 @@
-import { computed, DestroyRef, inject, Injectable, Signal, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Service, Signal, signal } from '@angular/core';
 import { ensureNgNativeBridge } from '@ng-desktop/platform';
 
 /** Signal-backed handle returned by [`NativeSqliteService.liveQuery`]. */
@@ -13,7 +13,7 @@ export interface NativeLiveQueryRef<T> {
  * Reactive native SQLite service backed by Rust `libsqlite3.so.0` FFI (`NativeSqliteDatabase`)
  * with Signal-based `liveQuery()` subscriptions that refresh automatically after mutations.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeSqliteService {
   private readonly bridge = ensureNgNativeBridge();
   private readonly liveQueryRefreshers = new Set<() => unknown>();

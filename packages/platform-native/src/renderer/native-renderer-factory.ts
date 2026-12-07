@@ -1,10 +1,10 @@
-import { Injectable, Renderer2, RendererFactory2, RendererType2 } from '@angular/core';
+import { Renderer2, RendererFactory2, RendererType2, Service } from '@angular/core';
 import { ensureNgNativeBridge, NgNativeBridge } from '../bridge/bridge';
 import { registerParsedStyles } from './css-style-parser';
 import { NativeElementNode } from './native-element';
 import { NativeRenderer2 } from './native-renderer';
 
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: false })
 export class NativeRendererFactory2 implements RendererFactory2 {
   private readonly bridge: NgNativeBridge;
   private readonly nodesById = new Map<string, NativeElementNode>();

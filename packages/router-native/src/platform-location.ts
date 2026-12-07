@@ -3,7 +3,7 @@ import {
   type LocationChangeListener,
   PlatformLocation,
 } from '@angular/common';
-import { type EnvironmentProviders, Injectable, makeEnvironmentProviders } from '@angular/core';
+import { type EnvironmentProviders, makeEnvironmentProviders, Service } from '@angular/core';
 import { provideRouter, type RouterFeatures, type Routes } from '@angular/router';
 import { withNativeTitleStrategy } from './route-strategies';
 
@@ -18,7 +18,7 @@ interface HistoryEntry {
  * Maintains an in-memory URL and state history stack so `@angular/router` (`<router-outlet>`,
  * `routerLink`, guards, resolvers, lazy loading) runs natively without `window.location`.
  */
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: false })
 export class NativePlatformLocation extends PlatformLocation {
   private readonly historyStack: HistoryEntry[] = [{ url: '/', title: '', state: null }];
   private currentIndex = 0;
@@ -188,6 +188,7 @@ export function provideNativeRouter(
   ...features: RouterFeatures[]
 ): EnvironmentProviders {
   return makeEnvironmentProviders([
+    NativePlatformLocation,
     { provide: PlatformLocation, useExisting: NativePlatformLocation },
     provideRouter(routes, ...features),
     withNativeTitleStrategy(),

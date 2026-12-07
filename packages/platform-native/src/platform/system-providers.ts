@@ -3,7 +3,7 @@ import {
   EnvironmentProviders,
   ErrorHandler,
   inject,
-  Injectable,
+  Service,
   LOCALE_ID,
   makeEnvironmentProviders,
   signal,
@@ -100,7 +100,7 @@ function normalizeKeyPayload(raw: unknown): NativeKeyEventPayload {
  * Angular `EventManagerPlugin` translating `(keydown.<mod>.<key>)` and `(keyup.<mod>.<key>)`
  * bindings onto native `GtkShortcutController` / `GtkEventControllerKey` listeners.
  */
-@Injectable()
+@Service({ autoProvided: false })
 export class NativeKeyEventsPlugin extends EventManagerPlugin {
   private readonly bridge = ensureNgNativeBridge();
   private readonly rendererFactory = injectOptionalRendererFactory();
@@ -154,7 +154,7 @@ export class NativeKeyEventsPlugin extends EventManagerPlugin {
  * Angular `ErrorHandler` forwarding unhandled exceptions into the Rust OS system log
  * (`journald` / `os_log` / Windows Event Log) and updating a reactive `lastError` Signal.
  */
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: false })
 export class NativeSystemErrorHandler implements ErrorHandler {
   private readonly bridge = ensureNgNativeBridge();
   readonly lastError = signal<string | null>(null);

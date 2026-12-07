@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import { ensureNgNativeBridge, type NativeComputeMatch } from '@ng-desktop/platform';
 
 /** Result item paired with its original index and fuzzy relevance score from `NativeComputeService`. */
@@ -12,7 +12,7 @@ export interface NativeScoredItem<T> {
  * Injectable Angular service delegating CPU-intensive fuzzy search, scoring, and FNV-1a hashing
  * to the multithreaded Rust `NativeComputePool` without blocking the UI thread.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeComputeService {
   private readonly bridge = ensureNgNativeBridge();
 

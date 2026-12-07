@@ -1,7 +1,7 @@
 import {
   EnvironmentProviders,
   inject,
-  Injectable,
+  Service,
   InjectionToken,
   makeEnvironmentProviders,
 } from '@angular/core';
@@ -71,7 +71,7 @@ function resolveOptionalBridge(): NgNativeBridge {
  * Web `Storage`-compatible persistence adapter backed by the native SQLite engine (`ng_native_storage`)
  * and an in-memory map, enabling `@ngrx/store` meta-reducers and state hydration without a browser DOM.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeStorage implements Storage {
   private readonly store = new Map<string, string>();
   private readonly bridge: NgNativeBridge = resolveOptionalBridge();
@@ -150,7 +150,7 @@ export class NativeStorage implements Storage {
  * Headless `@angular/cdk/a11y` `LiveAnnouncer`-compatible service for `@angular/aria` and native
  * GTK4/WinUI/AppKit accessibility announcements.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeAriaAnnouncer {
   private readonly announcements: NativeAriaAnnouncement[] = [];
   private readonly bridge: NgNativeBridge = resolveOptionalBridge();
@@ -178,7 +178,7 @@ export class NativeAriaAnnouncer {
  * Redux DevTools (`__REDUX_DEVTOOLS_EXTENSION__`) bridge allowing `@ngrx/store-devtools`
  * to attach cleanly inside JavaScriptCore / QuickJS without browser extensions.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class NativeDevToolsHook {
   private readonly records: NativeDevToolsRecord[] = [];
   private readonly subscribers = new Set<(message: unknown) => void>();
