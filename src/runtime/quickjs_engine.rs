@@ -96,7 +96,7 @@ impl QuickJsEngine {
     }
 
     fn drain_pending_jobs(runtime: &Runtime, context: &Context) {
-        const MAX_INTERRUPT_TICKS: usize = 64;
+        const MAX_INTERRUPT_TICKS: usize = 10_000;
         const MAX_JOB_ERRORS: usize = 64;
 
         if !runtime.is_job_pending() {
@@ -316,7 +316,10 @@ mod tests {
             "infinite microtask loop must not hang: {res:?}"
         );
         let ticks: usize = qjs.eval_raw("ticks").unwrap().trim().parse().unwrap();
-        assert!(ticks > 0, "expected microtask loop to execute before interruption");
+        assert!(
+            ticks > 0,
+            "expected microtask loop to execute before interruption"
+        );
         assert_eq!(qjs.eval_raw("1 + 1").unwrap().trim(), "2");
     }
 }
