@@ -42,6 +42,20 @@ bootstrapNativeApplication(AppComponent);
 - **Styles & System:** `parseRuntimeStyles`, `formatParsedStyleExtensions`, `provideNativeImageLoader`, `provideNativeTitle`, `provideSystemLocale`
 - **Ecosystem Compat:** `provideNativeEcosystemCompat`, `NativeStorage`, `NativeAriaAnnouncer`, `NativeDevToolsHook`, `createNativeDocument`
 
+## Package Structure
+
+```text
+src/
+├── index.ts            # Public barrel API
+├── bridge/             # Native host bridge, typed FFI contract & host events
+├── renderer/           # Custom Renderer2, element tree, HTML tag mapping & CSS projector
+├── directives/         # Typed no-schema widget, layout & input directives
+├── canvas/             # 2D Cairo & WebGPU (WGSL) native canvas APIs
+├── virtualization/     # Fenwick offset tree, virtual list/grid & viewport scroller
+├── text/               # Rich text spans & IME/undo text-editing helpers
+└── platform/           # Bootstrap, providers, title, image loader & ecosystem compat
+```
+
 ## Documentation
 
 - [Getting Started with External Angular 22+ & Nx Apps](../../docs/GETTING_STARTED.md)

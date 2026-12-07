@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINE_BINARY_PACKAGES } from '../packages/builders-native/src/resolve-engine-binary.mjs';
+import { ENGINE_BINARY_PACKAGES } from '../packages/builders-native/src/workspace/resolve-engine-binary.mjs';
 import { LIBRARY_PACKAGES } from './packages-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -133,11 +133,19 @@ function buildSinglePackage(pkgConfig, builtPackages) {
 
   if (pkgConfig.dir === 'builders-native') {
     const srcDir = resolve(pkgSrcRoot, 'src');
-    for (const entry of readdirSync(srcDir)) {
-      if (entry.endsWith('.mjs') || entry.endsWith('.d.mts')) {
-        copyFileSync(resolve(srcDir, entry), resolve(fesmOutDir, entry));
+    const copyRuntimeModules = (fromDir, toDir) => {
+      mkdirSync(toDir, { recursive: true });
+      for (const entry of readdirSync(fromDir, { withFileTypes: true })) {
+        const fromPath = resolve(fromDir, entry.name);
+        const toPath = resolve(toDir, entry.name);
+        if (entry.isDirectory()) {
+          copyRuntimeModules(fromPath, toPath);
+        } else if (entry.name.endsWith('.mjs') || entry.name.endsWith('.d.mts')) {
+          copyFileSync(fromPath, toPath);
+        }
       }
-    }
+    };
+    copyRuntimeModules(srcDir, fesmOutDir);
     for (const extraDir of ['schema', 'bin', 'schematics']) {
       const from = resolve(pkgSrcRoot, extraDir);
       if (existsSync(from)) {
@@ -168,12 +176,12 @@ function buildSinglePackage(pkgConfig, builtPackages) {
     exportsMap['./schematics'] = { default: './schematics/collection.json' };
     exportsMap['./builders'] = { default: './builders.json' };
     exportsMap['./eslint'] = {
-      types: './fesm2022/eslint-plugin.d.mts',
-      default: './fesm2022/eslint-plugin.mjs',
+      types: './fesm2022/lint/eslint-plugin.d.mts',
+      default: './fesm2022/lint/eslint-plugin.mjs',
     };
     exportsMap['./oxlint'] = {
-      types: './fesm2022/eslint-plugin.d.mts',
-      default: './fesm2022/eslint-plugin.mjs',
+      types: './fesm2022/lint/eslint-plugin.d.mts',
+      default: './fesm2022/lint/eslint-plugin.mjs',
     };
   }
 

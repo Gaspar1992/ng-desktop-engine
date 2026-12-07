@@ -3,8 +3,8 @@ import {
   serializeCanvasCommands,
   type CanvasCommandsInput,
   type CanvasRenderMode,
-} from '../canvas-2d';
-import { serializeGpuCommands, type GpuCommandsInput } from '../canvas-gpu';
+} from '../canvas/canvas-2d';
+import { serializeGpuCommands, type GpuCommandsInput } from '../canvas/canvas-gpu';
 import {
   bindSignalInputs,
   type NativeAttrInput,

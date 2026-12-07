@@ -4,7 +4,7 @@ import angularTemplateParser from '@angular-eslint/template-parser';
 import tsparser from '@typescript-eslint/parser';
 import { configs, processInlineTemplates } from 'angular-eslint';
 import oxlint from 'eslint-plugin-oxlint';
-import ngDesktopEslintPlugin from './packages/builders-native/src/eslint-plugin.mjs';
+import ngDesktopEslintPlugin from './packages/builders-native/src/lint/eslint-plugin.mjs';
 
 export default [
   {
