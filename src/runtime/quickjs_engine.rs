@@ -5,6 +5,7 @@ use super::jsc_sys::{HostBridgeSlot, HttpEngineSlot, JscCallbackKind, dispatch_h
 use crate::desktop::NativeHttpEngine;
 use crate::engine::{EngineError, EventPayload};
 use rquickjs::{CatchResultExt, Coerced, Context, FromJs, Function, Runtime, Value};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Embedded `QuickJS-NG` ES2024+ JavaScript VM for Windows, portable builds,
@@ -76,7 +77,6 @@ impl QuickJsEngine {
         context: &Context,
         js_code: &str,
     ) -> Result<String, EngineError> {
-        const MAX_MICROTASKS_PER_EVAL: usize = 4096;
         let output = context.with(|ctx| {
             let val: Value<'_> = ctx
                 .eval(js_code)
@@ -91,12 +91,41 @@ impl QuickJsEngine {
             }
         })?;
 
-        let mut drained = 0usize;
-        while runtime.is_job_pending() && drained < MAX_MICROTASKS_PER_EVAL {
-            let _ = runtime.execute_pending_job();
-            drained += 1;
-        }
+        Self::drain_pending_jobs(runtime, context);
         Ok(output)
+    }
+
+    fn drain_pending_jobs(runtime: &Runtime, context: &Context) {
+        const MAX_INTERRUPT_TICKS: usize = 10_000;
+        const MAX_JOB_ERRORS: usize = 64;
+
+        if !runtime.is_job_pending() {
+            return;
+        }
+
+        let interrupted = Arc::new(AtomicBool::new(false));
+        let interrupt_flag = Arc::clone(&interrupted);
+        let interrupt_ticks = AtomicUsize::new(0);
+        runtime.set_interrupt_handler(Some(Box::new(move || {
+            let ticks = interrupt_ticks.fetch_add(1, Ordering::Relaxed) + 1;
+            if ticks >= MAX_INTERRUPT_TICKS {
+                interrupt_flag.store(true, Ordering::Relaxed);
+                return true;
+            }
+            false
+        })));
+
+        let mut errors = 0usize;
+        while runtime.is_job_pending()
+            && !interrupted.load(Ordering::Relaxed)
+            && errors < MAX_JOB_ERRORS
+        {
+            if context.with(|ctx| ctx.drain_jobs()).is_err() {
+                errors += 1;
+            }
+        }
+
+        runtime.set_interrupt_handler(None);
     }
 
     fn eval_raw(&self, js_code: &str) -> Result<String, EngineError> {
@@ -287,6 +316,10 @@ mod tests {
             "infinite microtask loop must not hang: {res:?}"
         );
         let ticks: usize = qjs.eval_raw("ticks").unwrap().trim().parse().unwrap();
-        assert_eq!(ticks, 4096);
+        assert!(
+            ticks > 0,
+            "expected microtask loop to execute before interruption"
+        );
+        assert_eq!(qjs.eval_raw("1 + 1").unwrap().trim(), "2");
     }
 }
