@@ -223,7 +223,7 @@ jobs:
             libsqlite3-0
 
       - name: Setup Rust MSRV toolchain (1.88)
-        uses: dtolnay/rust-toolchain@1.88
+        uses: dtolnay/rust-toolchain@1.120
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
