@@ -676,8 +676,17 @@ mod tests {
     use super::*;
     use crate::platforms::PlatformBackend;
 
+    static LIVE_GTK_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn lock_live_gtk() -> std::sync::MutexGuard<'static, ()> {
+        LIVE_GTK_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn grid_reflows_cells_cleanly_after_remove_insert_and_columns_change() {
+        let _guard = lock_live_gtk();
         let mut backend = GtkLinuxBackend::new();
         let grid = NodeId {
             index: 1,
@@ -783,6 +792,7 @@ mod tests {
 
     #[test]
     fn text_view_set_text_updates_and_handles_repeated_values_cleanly() {
+        let _guard = lock_live_gtk();
         let mut backend = GtkLinuxBackend::new();
         let tv = NodeId {
             index: 1,
@@ -813,6 +823,7 @@ mod tests {
 
     #[test]
     fn popover_anchors_to_explicit_dom_id_and_entry_skips_redundant_writes() {
+        let _guard = lock_live_gtk();
         let mut backend = GtkLinuxBackend::new();
         let box_id = NodeId {
             index: 1,
@@ -888,6 +899,7 @@ mod tests {
 
     #[test]
     fn box_insert_before_after_anchored_popover_attaches_real_children_cleanly() {
+        let _guard = lock_live_gtk();
         let mut backend = GtkLinuxBackend::new();
         let box_id = NodeId {
             index: 1,
@@ -992,6 +1004,7 @@ mod tests {
 
     #[test]
     fn stack_registers_children_by_dom_id_and_switches_visible_page() {
+        let _guard = lock_live_gtk();
         let mut backend = GtkLinuxBackend::new();
         let stack_id = NodeId {
             index: 1,
@@ -1083,6 +1096,7 @@ mod tests {
 
     #[test]
     fn scroll_to_attribute_applies_gtk_adjustment_position_and_clears_pending() {
+        let _guard = lock_live_gtk();
         let mut backend = GtkLinuxBackend::new();
         let scroll_id = NodeId {
             index: 1,
