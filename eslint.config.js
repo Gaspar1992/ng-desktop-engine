@@ -84,6 +84,7 @@ export default [
       'examples/counter-app/src/**/*.html',
       'examples/workbench-app/src/**/*.html',
       'examples/canvas-studio-app/src/**/*.html',
+      'examples/enterprise-grid-app/src/**/*.html',
     ],
     plugins: {
       'ng-desktop': ngDesktopEslintPlugin,
@@ -98,6 +99,7 @@ export default [
       'examples/counter-app/src/**/*.ts',
       'examples/workbench-app/src/**/*.ts',
       'examples/canvas-studio-app/src/**/*.ts',
+      'examples/enterprise-grid-app/src/**/*.ts',
     ],
     plugins: {
       'ng-desktop': ngDesktopEslintPlugin,

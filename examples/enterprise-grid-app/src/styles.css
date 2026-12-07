@@ -1,0 +1,13 @@
+.enterprise-shell {
+  padding: 12px;
+  gap: 8px;
+}
+
+.toolbar-row {
+  gap: 8px;
+}
+
+.status-bar {
+  padding: 6px 10px;
+  border-radius: 6px;
+}

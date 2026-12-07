@@ -352,6 +352,81 @@
           }
         }
       }
+    },
+    "ng-enterprise-grid": {
+      "projectType": "application",
+      "schematics": {},
+      "root": "examples/enterprise-grid-app",
+      "sourceRoot": "examples/enterprise-grid-app/src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "index": "examples/enterprise-grid-app/src/index.html",
+            "browser": "examples/enterprise-grid-app/src/main.ts",
+            "tsConfig": "examples/enterprise-grid-app/tsconfig.app.json",
+            "styles": ["examples/enterprise-grid-app/src/styles.css"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "native": {
+          "builder": "@ng-desktop/builders:application",
+          "options": {
+            "os": "linux",
+            "arch": "x86_64"
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "ng-enterprise-grid:build:production"
+            },
+            "development": {
+              "buildTarget": "ng-enterprise-grid:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "examples/enterprise-grid-app/tsconfig.spec.json",
+            "include": ["**/*.spec.ts"],
+            "coverageInclude": ["examples/enterprise-grid-app/src/**/*.ts"],
+            "coverageReporters": ["text-summary", "lcov", "json-summary"],
+            "coverageThresholds": {
+              "statements": 85,
+              "branches": 65,
+              "functions": 80,
+              "lines": 85
+            }
+          }
+        }
+      }
     }
   }
 }
