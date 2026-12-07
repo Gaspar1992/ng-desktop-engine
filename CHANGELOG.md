@@ -5,6 +5,15 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+
+### Phase 21–23 OS Integration, `<ng-canvas>` GPU Surface, `@ng-desktop/testing`, `@ng-desktop/grid` & Angular 22 `@Service()` (`v0.10.0`)
+
+- **Phase 21 OS integration & HTML-first DX (`PR #81`, `PR #82`, `PR #83`, `PR #84`, `PR #85`, `PR #87`, `PR #88`):** connect physical OS system tray & native app menu, FFI native clipboard & outgoing drag-and-drop (`[ngNativeDragSource]`), HTML-first tag morphing & rich-text formatting, `@ng-desktop/builders` ESLint/Oxlint rules (`no-unsupported-html-tag`, `no-unsupported-html-attr`, `no-browser-only-globals`), granular tree-shakeable `Ng*` widget directives, single-instance lock / deep links (`provideNativeDeepLinkRouting`) / file associations, global OS shortcuts, rich actionable notifications, and IME/undo helpers.
+- **Phase 22 `<ng-canvas>` 2D/3D GPU surface engine (`PR #90`, `PR #91`, `PR #92`, `PR #93`):** add `<ng-canvas>` 2D vector surface & batched draw buffer (`NativeCanvasContext2D`), cross-OS surface contracts (`CanvasSurfaceRegistry`, `NativeSurfaceHandle`), GPU/WGSL command buffer, frame pacer (`CanvasFramePacer`), 3D host adapter (`createNativeCanvasHostAdapter`), and optional `wgpu` swapchain backend (`--features gpu-wgpu`).
+- **Phase 23 ecosystem packages & showcase (`PR #94`, `PR #96`, `PR #97`, `PR #98`, `PR #101`):** ship `@ng-desktop/testing` (`provideNativeTesting`, `createNativeTestHarness`, `NativeSceneTree`, deterministic OS fakes), `@ng-desktop/grid` (`<ng-data-grid>` virtualized data grid + TanStack Table adapter), `@ngrx/signals` / `@ngrx/store` SQLite persistence & TanStack Query native adapters, and `examples/enterprise-grid-app` (`ng-enterprise-grid`) showcase.
+- **Quality, architecture & Angular 22 DI (`PR #86`, `PR #89`, `PR #99`, `PR #100`, `PR #102`, `PR #103`):** add auto-generated `llms.txt` / `llms-full.txt` / `docs/ai-catalog.json`, expand TS & Rust unit test coverage above 90%, organize `@ng-desktop/platform`, `@ng-desktop/desktop`, and `@ng-desktop/builders` by domain, and migrate `@ng-desktop/*` services to Angular 22 `@Service()`.
+
 ## [0.9.0] - 2026-12-03
 
 ### Fine-Grained Security, Streaming, Performance Patterns, Repo Reorganization & CI Hardening (`v0.9.0`)

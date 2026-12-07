@@ -1,6 +1,6 @@
 {
   "name": "@ng-desktop/testing",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "First-party Angular TestBed harness, in-memory native widget tree queries, and OS service fakes for @ng-desktop/* apps",
   "type": "module",
   "main": "./src/index.ts",
