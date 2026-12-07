@@ -89,16 +89,16 @@ async function main() {
           'builders-native missing schematics/collection.json',
         );
         assertCondition(
-          contents.includes('package/fesm2022/eslint-plugin.mjs'),
-          'builders-native missing fesm2022/eslint-plugin.mjs',
+          contents.includes('package/fesm2022/lint/eslint-plugin.mjs'),
+          'builders-native missing fesm2022/lint/eslint-plugin.mjs',
         );
         assertCondition(
-          contents.includes('package/fesm2022/eslint-plugin.d.mts'),
-          'builders-native missing fesm2022/eslint-plugin.d.mts',
+          contents.includes('package/fesm2022/lint/eslint-plugin.d.mts'),
+          'builders-native missing fesm2022/lint/eslint-plugin.d.mts',
         );
         assertCondition(
-          contents.includes('package/fesm2022/native-lint-rules.mjs'),
-          'builders-native missing fesm2022/native-lint-rules.mjs',
+          contents.includes('package/fesm2022/lint/native-lint-rules.mjs'),
+          'builders-native missing fesm2022/lint/native-lint-rules.mjs',
         );
       }
     }
@@ -198,7 +198,7 @@ async function main() {
     assertCondition(cliOut.includes('ng-desktop run'), 'Packed ng-desktop CLI missing run command');
 
     const eslintMod = await import(
-      pathToFileURL(join(unpackedBuildersRoot, 'fesm2022/eslint-plugin.mjs')).href
+      pathToFileURL(join(unpackedBuildersRoot, 'fesm2022/lint/eslint-plugin.mjs')).href
     );
     const pluginRules = eslintMod.default?.rules ?? {};
     assertCondition(

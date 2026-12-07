@@ -4,7 +4,7 @@
   "jsPlugins": [
     {
       "name": "ng-desktop",
-      "specifier": "./packages/builders-native/src/eslint-plugin.mjs"
+      "specifier": "./packages/builders-native/src/lint/eslint-plugin.mjs"
     }
   ],
   "env": {
