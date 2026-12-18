@@ -2,7 +2,7 @@
 name = "ng-native-engine"
 version = "0.10.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "High-performance Native Desktop Rendering Engine for Angular 22+ (GTK4/Libadwaita, WinUI 3, AppKit)"
 license = "MIT"
 repository = "https://github.com/Gaspar1992/ng-desktop-engine"
@@ -36,6 +36,7 @@ gpu-wgpu = ["dep:wgpu", "dep:pollster", "dep:raw-window-handle"]
 
 [dependencies]
 rquickjs = { version = "0.15.0", default-features = false, features = ["std"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 wgpu = { version = "30.0.2", optional = true }
 pollster = { version = "1.0.3", optional = true }
 raw-window-handle = { version = "0.6.2", optional = true }
