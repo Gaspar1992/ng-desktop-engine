@@ -1013,12 +1013,7 @@ impl Gtk4Sys {
         GtkHandle
     }
     pub const fn list_box_append(&self, _list_box: &GtkHandle, _child: &GtkHandle) {}
-    pub const fn list_box_insert(
-        &self,
-        _list_box: &GtkHandle,
-        _child: &GtkHandle,
-        _position: i32,
-    ) {
+    pub const fn list_box_insert(&self, _list_box: &GtkHandle, _child: &GtkHandle, _position: i32) {
     }
     pub const fn list_box_remove(&self, _list_box: &GtkHandle, _child: &GtkHandle) {}
     pub const fn list_box_reorder(
@@ -1074,11 +1069,7 @@ impl Gtk4Sys {
         _height: i32,
     ) {
     }
-    pub const fn attach_drawing_area_draw_func(
-        &self,
-        _widget: &GtkHandle,
-        _packed_node_id: usize,
-    ) {
+    pub const fn attach_drawing_area_draw_func(&self, _widget: &GtkHandle, _packed_node_id: usize) {
     }
     pub const fn queue_draw(&self, _widget: &GtkHandle) {}
 }
