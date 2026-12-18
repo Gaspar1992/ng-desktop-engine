@@ -18,16 +18,6 @@ pub(crate) fn normalize_bcp47_locale(raw: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-unsafe fn open_lib(name: &CStr) -> Option<*mut c_void> {
-    unsafe { DynLib::open(name).map(DynLib::as_ptr) }
-}
-
-#[cfg(target_os = "linux")]
-unsafe fn load_sym<F: Copy>(handle: *mut c_void, sym: &CStr) -> Option<F> {
-    unsafe { DynLib::from_ptr(handle).sym(sym) }
-}
-
-#[cfg(target_os = "linux")]
 fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
     type LangNamesFn = unsafe extern "C" fn() -> *const *const c_char;
     type TzNewLocalFn = unsafe extern "C" fn() -> *mut c_void;
@@ -35,12 +25,12 @@ fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
     type TzUnrefFn = unsafe extern "C" fn(*mut c_void);
 
     unsafe {
-        let Some(glib) = open_lib(c"libglib-2.0.so.0") else {
+        let Some(glib) = DynLib::open(c"libglib-2.0.so.0") else {
             return (None, None);
         };
 
         let mut locale = None;
-        if let Some(get_langs) = load_sym::<LangNamesFn>(glib, c"g_get_language_names") {
+        if let Some(get_langs) = glib.sym::<LangNamesFn>(c"g_get_language_names") {
             let mut ptr = get_langs();
             while !ptr.is_null() && !(*ptr).is_null() {
                 let raw = CStr::from_ptr(*ptr).to_string_lossy();
@@ -54,9 +44,9 @@ fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
 
         let mut timezone = None;
         if let (Some(tz_new), Some(tz_id), Some(tz_unref)) = (
-            load_sym::<TzNewLocalFn>(glib, c"g_time_zone_new_local"),
-            load_sym::<TzGetIdFn>(glib, c"g_time_zone_get_identifier"),
-            load_sym::<TzUnrefFn>(glib, c"g_time_zone_unref"),
+            glib.sym::<TzNewLocalFn>(c"g_time_zone_new_local"),
+            glib.sym::<TzGetIdFn>(c"g_time_zone_get_identifier"),
+            glib.sym::<TzUnrefFn>(c"g_time_zone_unref"),
         ) {
             let tz = tz_new();
             if !tz.is_null() {
@@ -189,10 +179,10 @@ fn probe_os_network_monitor() -> Option<(bool, bool)> {
     type MonBoolFn = unsafe extern "C" fn(*mut c_void) -> c_int;
 
     unsafe {
-        let gio = open_lib(c"libgio-2.0.so.0")?;
-        let get_default: MonDefaultFn = load_sym(gio, c"g_network_monitor_get_default")?;
-        let get_avail: MonBoolFn = load_sym(gio, c"g_network_monitor_get_network_available")?;
-        let get_metered: MonBoolFn = load_sym(gio, c"g_network_monitor_get_network_metered")?;
+        let gio = DynLib::open(c"libgio-2.0.so.0")?;
+        let get_default: MonDefaultFn = gio.sym(c"g_network_monitor_get_default")?;
+        let get_avail: MonBoolFn = gio.sym(c"g_network_monitor_get_network_available")?;
+        let get_metered: MonBoolFn = gio.sym(c"g_network_monitor_get_network_metered")?;
 
         let monitor = get_default();
         if monitor.is_null() {

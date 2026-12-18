@@ -86,6 +86,11 @@ impl Gtk4Sys {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn widget_parent(&self, widget: GtkHandle) -> GtkHandle {
+        unsafe { GtkHandle((self.gtk_widget_get_parent)(widget.0)) }
+    }
+
     pub fn present_window(&self, win: GtkHandle) {
         unsafe {
             (self.gtk_window_present)(win.0);

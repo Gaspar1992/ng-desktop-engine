@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 mod commands;
 mod hierarchy;
 mod widget_factory;
@@ -995,10 +993,8 @@ mod tests {
             backend.widgets[&file1_id].handle,
             backend.widgets[&file2_id].handle,
         ) {
-            unsafe {
-                assert_eq!((gtk.gtk_widget_get_parent)(f1_h.0), box_h.0);
-                assert_eq!((gtk.gtk_widget_get_parent)(f2_h.0), box_h.0);
-            }
+            assert_eq!(gtk.widget_parent(f1_h), box_h);
+            assert_eq!(gtk.widget_parent(f2_h), box_h);
         }
     }
 
