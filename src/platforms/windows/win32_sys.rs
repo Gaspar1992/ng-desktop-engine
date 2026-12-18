@@ -1,4 +1,4 @@
-#![allow(unsafe_code)]
+#![cfg_attr(target_os = "windows", allow(unsafe_code))]
 
 #[cfg(target_os = "windows")]
 use super::windows_winui::WinUiControlBinding;
@@ -6,13 +6,38 @@ use super::windows_winui::WinUiControlBinding;
 use crate::engine::{EventMask, coalesce_frame_events};
 use crate::engine::{EventPayload, NativeEvent, NodeId};
 #[cfg(target_os = "windows")]
-use crate::ffi_dl::DynLib;
-#[cfg(target_os = "windows")]
 use std::collections::HashMap;
 #[cfg(target_os = "windows")]
-use std::ffi::{c_int, c_void};
-#[cfg(target_os = "windows")]
 use std::sync::{Mutex, OnceLock};
+#[cfg(target_os = "windows")]
+use windows::Win32::Foundation::{
+    ERROR_CLASS_ALREADY_EXISTS, GetLastError, HMODULE, HWND, LPARAM, LRESULT, WPARAM,
+};
+#[cfg(target_os = "windows")]
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_SYSTEMBACKDROP_TYPE as DWM_ATTR_SYSTEMBACKDROP_TYPE,
+    DWMWA_USE_IMMERSIVE_DARK_MODE as DWM_ATTR_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE as DWM_ATTR_WINDOW_CORNER_PREFERENCE, DWMWINDOWATTRIBUTE,
+    DwmSetWindowAttribute,
+};
+#[cfg(target_os = "windows")]
+const DWM_ATTR_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(19);
+#[cfg(target_os = "windows")]
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+#[cfg(target_os = "windows")]
+use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+#[cfg(target_os = "windows")]
+use windows::Win32::UI::WindowsAndMessaging::{
+    BM_GETCHECK, BS_AUTOCHECKBOX, CB_GETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
+    DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL, GetWindowTextLengthW, GetWindowTextW,
+    IsWindow, MSG, MoveWindow, PM_REMOVE, PeekMessageW, RegisterClassExW, SHOW_WINDOW_CMD,
+    SIZE_MAXIMIZED, SendMessageW, SetWindowTextW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_KEYDOWN, WM_KEYUP,
+    WM_KILLFOCUS, WM_MOUSEWHEEL, WM_SETFOCUS, WM_SIZE, WNDCLASSEXW, WS_CAPTION, WS_CHILD,
+    WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW, WS_POPUPWINDOW, WS_VISIBLE,
+};
+#[cfg(target_os = "windows")]
+use windows::core::PCWSTR;
 
 const BN_CLICKED: u16 = 0;
 const EN_CHANGE: u16 = 0x0300;
@@ -164,152 +189,9 @@ pub fn resolve_dwm_backdrop_type(backdrop: &str) -> i32 {
 }
 
 #[cfg(target_os = "windows")]
-const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
-#[cfg(target_os = "windows")]
-const WS_POPUPWINDOW: u32 = 0x8088_0000;
-#[cfg(target_os = "windows")]
-const WS_CAPTION: u32 = 0x00C0_0000;
-#[cfg(target_os = "windows")]
-const WS_CHILD: u32 = 0x4000_0000;
-#[cfg(target_os = "windows")]
-const WS_VISIBLE: u32 = 0x1000_0000;
-#[cfg(target_os = "windows")]
-const WS_CLIPCHILDREN: u32 = 0x0200_0000;
-#[cfg(target_os = "windows")]
-const BS_AUTOCHECKBOX: u32 = 0x0000_0003;
-#[cfg(target_os = "windows")]
-const ES_AUTOHSCROLL: u32 = 0x0000_0080;
-#[cfg(target_os = "windows")]
-const CBS_DROPDOWNLIST: u32 = 0x0000_0003;
-
-#[cfg(target_os = "windows")]
-const WM_DESTROY: u32 = 0x0002;
-#[cfg(target_os = "windows")]
-const WM_SIZE: u32 = 0x0005;
-#[cfg(target_os = "windows")]
-const WM_SETFOCUS: u32 = 0x0007;
-#[cfg(target_os = "windows")]
-const WM_KILLFOCUS: u32 = 0x0008;
-#[cfg(target_os = "windows")]
-const WM_CLOSE: u32 = 0x0010;
-#[cfg(target_os = "windows")]
-const WM_KEYDOWN: u32 = 0x0100;
-#[cfg(target_os = "windows")]
-const WM_KEYUP: u32 = 0x0101;
-#[cfg(target_os = "windows")]
-const WM_COMMAND: u32 = 0x0111;
-#[cfg(target_os = "windows")]
-const WM_CONTEXTMENU: u32 = 0x007B;
-#[cfg(target_os = "windows")]
-const WM_MOUSEWHEEL: u32 = 0x020A;
-#[cfg(target_os = "windows")]
-const PM_REMOVE: u32 = 0x0001;
-#[cfg(target_os = "windows")]
-const SIZE_MAXIMIZED: usize = 2;
-#[cfg(target_os = "windows")]
-const BM_GETCHECK: u32 = 0x00F0;
-#[cfg(target_os = "windows")]
 const BST_CHECKED: isize = 1;
 #[cfg(target_os = "windows")]
-const CB_GETCURSEL: u32 = 0x0147;
-#[cfg(target_os = "windows")]
 const NG_WIN32_CLASS_NAME: &str = "NgDesktopWindowClass";
-
-#[cfg(target_os = "windows")]
-type WndProcFn = unsafe extern "system" fn(*mut c_void, u32, usize, isize) -> isize;
-#[cfg(target_os = "windows")]
-type RegisterClassExWFn = unsafe extern "system" fn(*const WndClassExW) -> u16;
-#[cfg(target_os = "windows")]
-type CreateWindowExWFn = unsafe extern "system" fn(
-    u32,
-    *const u16,
-    *const u16,
-    u32,
-    c_int,
-    c_int,
-    c_int,
-    c_int,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-) -> *mut c_void;
-#[cfg(target_os = "windows")]
-type DestroyWindowFn = unsafe extern "system" fn(*mut c_void) -> c_int;
-#[cfg(target_os = "windows")]
-type ShowWindowFn = unsafe extern "system" fn(*mut c_void, c_int) -> c_int;
-#[cfg(target_os = "windows")]
-type SetWindowTextWFn = unsafe extern "system" fn(*mut c_void, *const u16) -> c_int;
-#[cfg(target_os = "windows")]
-type MoveWindowFn =
-    unsafe extern "system" fn(*mut c_void, c_int, c_int, c_int, c_int, c_int) -> c_int;
-#[cfg(target_os = "windows")]
-type IsWindowFn = unsafe extern "system" fn(*mut c_void) -> c_int;
-#[cfg(target_os = "windows")]
-type PeekMessageWFn = unsafe extern "system" fn(*mut Win32Msg, *mut c_void, u32, u32, u32) -> c_int;
-#[cfg(target_os = "windows")]
-type TranslateMessageFn = unsafe extern "system" fn(*const Win32Msg) -> c_int;
-#[cfg(target_os = "windows")]
-type DispatchMessageWFn = unsafe extern "system" fn(*const Win32Msg) -> isize;
-#[cfg(target_os = "windows")]
-type EnableWindowFn = unsafe extern "system" fn(*mut c_void, c_int) -> c_int;
-#[cfg(target_os = "windows")]
-type GetWindowTextLengthWFn = unsafe extern "system" fn(*mut c_void) -> c_int;
-#[cfg(target_os = "windows")]
-type GetWindowTextWFn = unsafe extern "system" fn(*mut c_void, *mut u16, c_int) -> c_int;
-#[cfg(target_os = "windows")]
-type SendMessageWFn = unsafe extern "system" fn(*mut c_void, u32, usize, isize) -> isize;
-#[cfg(target_os = "windows")]
-type GetModuleHandleWFn = unsafe extern "system" fn(*const u16) -> *mut c_void;
-#[cfg(target_os = "windows")]
-type GetLastErrorFn = unsafe extern "system" fn() -> u32;
-#[cfg(target_os = "windows")]
-type DwmSetWindowAttributeFn =
-    unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32;
-#[cfg(target_os = "windows")]
-const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
-#[cfg(target_os = "windows")]
-const DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: u32 = 19;
-#[cfg(target_os = "windows")]
-const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
-#[cfg(target_os = "windows")]
-const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
-
-#[cfg(target_os = "windows")]
-#[repr(C)]
-struct WndClassExW {
-    cb_size: u32,
-    style: u32,
-    lpfn_wnd_proc: WndProcFn,
-    cb_cls_extra: c_int,
-    cb_wnd_extra: c_int,
-    h_instance: *mut c_void,
-    h_icon: *mut c_void,
-    h_cursor: *mut c_void,
-    hbr_background: *mut c_void,
-    lpsz_menu_name: *const u16,
-    lpsz_class_name: *const u16,
-    h_icon_sm: *mut c_void,
-}
-
-#[cfg(target_os = "windows")]
-#[repr(C)]
-struct Win32Point {
-    x: i32,
-    y: i32,
-}
-
-#[cfg(target_os = "windows")]
-#[repr(C)]
-struct Win32Msg {
-    hwnd: *mut c_void,
-    message: u32,
-    w_param: usize,
-    l_param: isize,
-    time: u32,
-    pt: Win32Point,
-    l_private: u32,
-}
 
 #[cfg(target_os = "windows")]
 #[derive(Debug, Clone)]
@@ -324,14 +206,6 @@ struct Win32WindowRecord {
 
 #[cfg(target_os = "windows")]
 static WIN32_CLASS_REGISTERED: OnceLock<bool> = OnceLock::new();
-#[cfg(target_os = "windows")]
-static WIN32_DEF_WNDPROC: OnceLock<WndProcFn> = OnceLock::new();
-#[cfg(target_os = "windows")]
-static WIN32_GET_TEXT_LEN_W: OnceLock<GetWindowTextLengthWFn> = OnceLock::new();
-#[cfg(target_os = "windows")]
-static WIN32_GET_TEXT_W: OnceLock<GetWindowTextWFn> = OnceLock::new();
-#[cfg(target_os = "windows")]
-static WIN32_SEND_MSG_W: OnceLock<SendMessageWFn> = OnceLock::new();
 #[cfg(target_os = "windows")]
 static WIN32_HWND_MAP: OnceLock<Mutex<HashMap<usize, Win32WindowRecord>>> = OnceLock::new();
 #[cfg(target_os = "windows")]
@@ -364,49 +238,50 @@ fn record_snapshot(hwnd_key: usize) -> Option<Win32WindowRecord> {
 }
 
 #[cfg(target_os = "windows")]
-fn read_hwnd_text(hwnd: *mut c_void) -> String {
-    let (Some(get_len), Some(get_text)) = (WIN32_GET_TEXT_LEN_W.get(), WIN32_GET_TEXT_W.get())
-    else {
-        return String::new();
-    };
-    let len = unsafe { get_len(hwnd) };
+fn handle_to_hwnd(handle: Win32Handle) -> HWND {
+    HWND(handle.0 as *mut core::ffi::c_void)
+}
+
+#[cfg(target_os = "windows")]
+fn read_hwnd_text(hwnd: HWND) -> String {
+    let len = unsafe { GetWindowTextLengthW(hwnd) };
     if len <= 0 {
         return String::new();
     }
     let cap = usize::try_from(len).unwrap_or(0) + 1;
     let mut buf = vec![0u16; cap];
-    let copied = unsafe { get_text(hwnd, buf.as_mut_ptr(), c_int::try_from(cap).unwrap_or(0)) };
+    let copied = unsafe { GetWindowTextW(hwnd, &mut buf) };
     let used = usize::try_from(copied.max(0)).unwrap_or(0).min(buf.len());
     String::from_utf16_lossy(&buf[..used])
 }
 
 #[cfg(target_os = "windows")]
-fn handle_wm_command(wparam: usize, lparam: isize) {
-    let child_key = usize::from_ne_bytes(lparam.to_ne_bytes());
+fn handle_wm_command(wparam: WPARAM, lparam: LPARAM) {
+    let child_key = usize::from_ne_bytes(lparam.0.to_ne_bytes());
     let Some(child) = record_snapshot(child_key) else {
         return;
     };
     if child.suppress_change {
         return;
     }
-    let notify = u16::try_from((wparam >> 16) & 0xFFFF).unwrap_or(0);
-    let child_hwnd = child_key as *mut c_void;
+    let notify = u16::try_from((wparam.0 >> 16) & 0xFFFF).unwrap_or(0);
+    let child_hwnd = handle_to_hwnd(Win32Handle(child_key));
     let text_value = if child.win32_class == "EDIT" && notify == EN_CHANGE {
         read_hwnd_text(child_hwnd)
     } else {
         String::new()
     };
     let is_checked = if child.win32_class == "BUTTON" && notify == BN_CLICKED {
-        WIN32_SEND_MSG_W
-            .get()
-            .is_some_and(|send| unsafe { send(child_hwnd, BM_GETCHECK, 0, 0) } == BST_CHECKED)
+        unsafe { SendMessageW(child_hwnd, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0))) }.0
+            == BST_CHECKED
     } else {
         false
     };
     let selected_index = if child.win32_class == "COMBOBOX" && notify == CBN_SELCHANGE {
-        WIN32_SEND_MSG_W.get().map_or(-1, |send| {
-            i32::try_from(unsafe { send(child_hwnd, CB_GETCURSEL, 0, 0) }).unwrap_or(-1)
-        })
+        i32::try_from(
+            unsafe { SendMessageW(child_hwnd, CB_GETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))) }.0,
+        )
+        .unwrap_or(-1)
     } else {
         -1
     };
@@ -426,18 +301,18 @@ fn handle_wm_command(wparam: usize, lparam: isize) {
 
 #[cfg(target_os = "windows")]
 unsafe extern "system" fn ng_win32_wndproc(
-    hwnd: *mut c_void,
+    hwnd: HWND,
     msg: u32,
-    wparam: usize,
-    lparam: isize,
-) -> isize {
-    let key = hwnd as usize;
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let key = hwnd.0 as usize;
     if msg == WM_DESTROY {
         hwnd_map()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&key);
-        return 0;
+        return LRESULT(0);
     }
 
     if msg == WM_COMMAND {
@@ -456,12 +331,12 @@ unsafe extern "system" fn ng_win32_wndproc(
                     });
                 }
                 if rec.prevent_close {
-                    return 0;
+                    return LRESULT(0);
                 }
             }
             WM_SIZE if rec.event_mask.contains(EventMask::WINDOW_STATE) => {
-                let (w, h) = decode_win32_size(lparam);
-                let maximized = wparam == SIZE_MAXIMIZED;
+                let (w, h) = decode_win32_size(lparam.0);
+                let maximized = wparam.0 == SIZE_MAXIMIZED as usize;
                 push_win32_event(NativeEvent {
                     node: rec.node,
                     event_name: String::from("resize"),
@@ -479,7 +354,7 @@ unsafe extern "system" fn ng_win32_wndproc(
                 });
             }
             WM_MOUSEWHEEL if rec.event_mask.contains(EventMask::WHEEL) => {
-                let delta = decode_win32_wheel_delta(wparam);
+                let delta = decode_win32_wheel_delta(wparam.0);
                 push_win32_event(NativeEvent {
                     node: rec.node,
                     event_name: String::from("wheel"),
@@ -487,7 +362,7 @@ unsafe extern "system" fn ng_win32_wndproc(
                 });
             }
             WM_CONTEXTMENU if rec.event_mask.contains(EventMask::CONTEXT_MENU) => {
-                let (x, y) = decode_win32_size(lparam);
+                let (x, y) = decode_win32_size(lparam.0);
                 push_win32_event(NativeEvent {
                     node: rec.node,
                     event_name: String::from("contextmenu"),
@@ -503,125 +378,48 @@ unsafe extern "system" fn ng_win32_wndproc(
                 push_win32_event(NativeEvent {
                     node: rec.node,
                     event_name: String::from(name),
-                    payload: EventPayload::Text(format!(r#"{{"keyval":{wparam}}}"#)),
+                    payload: EventPayload::Text(format!(r#"{{"keyval":{}}}"#, wparam.0)),
                 });
             }
             _ => {}
         }
     }
 
-    WIN32_DEF_WNDPROC
-        .get()
-        .map_or(0, |def_proc| unsafe { def_proc(hwnd, msg, wparam, lparam) })
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
-/// Dynamic `user32.dll` / `kernel32.dll` Win32 FFI driver for live Windows windows and controls.
+/// Official `windows` crate Win32 driver for live Windows windows and controls.
 #[cfg(target_os = "windows")]
 pub(super) struct Win32Sys {
-    h_instance: *mut c_void,
-    create_window_ex_w: CreateWindowExWFn,
-    destroy_window: DestroyWindowFn,
-    show_window: ShowWindowFn,
-    set_window_text_w: SetWindowTextWFn,
-    move_window: MoveWindowFn,
-    is_window: IsWindowFn,
-    peek_message_w: PeekMessageWFn,
-    translate_message: TranslateMessageFn,
-    dispatch_message_w: DispatchMessageWFn,
-    enable_window: EnableWindowFn,
-    dwm_set_window_attribute: Option<DwmSetWindowAttributeFn>,
+    h_instance: HMODULE,
 }
 
 #[cfg(target_os = "windows")]
 impl Win32Sys {
     pub(super) fn try_load() -> Option<Self> {
-        let user32 = unsafe { DynLib::open(c"user32.dll") }?;
-        let kernel32 = unsafe { DynLib::open(c"kernel32.dll") }?;
-        let dwm_set_window_attribute: Option<DwmSetWindowAttributeFn> =
-            unsafe { DynLib::open(c"dwmapi.dll") }
-                .and_then(|lib| unsafe { lib.sym(c"DwmSetWindowAttribute") });
-
-        let register_class_ex_w: RegisterClassExWFn = unsafe { user32.sym(c"RegisterClassExW") }?;
-        let create_window_ex_w: CreateWindowExWFn = unsafe { user32.sym(c"CreateWindowExW") }?;
-        let destroy_window: DestroyWindowFn = unsafe { user32.sym(c"DestroyWindow") }?;
-        let show_window: ShowWindowFn = unsafe { user32.sym(c"ShowWindow") }?;
-        let set_window_text_w: SetWindowTextWFn = unsafe { user32.sym(c"SetWindowTextW") }?;
-        let move_window: MoveWindowFn = unsafe { user32.sym(c"MoveWindow") }?;
-        let is_window: IsWindowFn = unsafe { user32.sym(c"IsWindow") }?;
-        let peek_message_w: PeekMessageWFn = unsafe { user32.sym(c"PeekMessageW") }?;
-        let translate_message: TranslateMessageFn = unsafe { user32.sym(c"TranslateMessage") }?;
-        let dispatch_message_w: DispatchMessageWFn = unsafe { user32.sym(c"DispatchMessageW") }?;
-        let def_window_proc_w: WndProcFn = unsafe { user32.sym(c"DefWindowProcW") }?;
-        let enable_window: EnableWindowFn = unsafe { user32.sym(c"EnableWindow") }?;
-        if let Some(f) = unsafe { user32.sym::<GetWindowTextLengthWFn>(c"GetWindowTextLengthW") } {
-            let _ = WIN32_GET_TEXT_LEN_W.set(f);
-        }
-        if let Some(f) = unsafe { user32.sym::<GetWindowTextWFn>(c"GetWindowTextW") } {
-            let _ = WIN32_GET_TEXT_W.set(f);
-        }
-        if let Some(f) = unsafe { user32.sym::<SendMessageWFn>(c"SendMessageW") } {
-            let _ = WIN32_SEND_MSG_W.set(f);
-        }
-        let get_module_handle_w: GetModuleHandleWFn = unsafe { kernel32.sym(c"GetModuleHandleW") }?;
-        let get_last_error: Option<GetLastErrorFn> = unsafe { kernel32.sym(c"GetLastError") };
-
-        let _ = WIN32_DEF_WNDPROC.set(def_window_proc_w);
-        let h_instance = unsafe { get_module_handle_w(std::ptr::null()) };
-        if !Self::ensure_class_and_probe(
-            register_class_ex_w,
-            create_window_ex_w,
-            destroy_window,
-            get_last_error,
-            h_instance,
-        ) {
+        let h_instance = unsafe { GetModuleHandleW(PCWSTR::null()) }.ok()?;
+        if !Self::ensure_class_and_probe(h_instance) {
             return None;
         }
-
-        Some(Self {
-            h_instance,
-            create_window_ex_w,
-            destroy_window,
-            show_window,
-            set_window_text_w,
-            move_window,
-            is_window,
-            peek_message_w,
-            translate_message,
-            dispatch_message_w,
-            enable_window,
-            dwm_set_window_attribute,
-        })
+        Some(Self { h_instance })
     }
 
-    fn ensure_class_and_probe(
-        register_class_ex_w: RegisterClassExWFn,
-        create_window_ex_w: CreateWindowExWFn,
-        destroy_window: DestroyWindowFn,
-        get_last_error: Option<GetLastErrorFn>,
-        h_instance: *mut c_void,
-    ) -> bool {
+    fn ensure_class_and_probe(h_instance: HMODULE) -> bool {
         let class_ok = *WIN32_CLASS_REGISTERED.get_or_init(|| {
             let class_w = to_wide_null(NG_WIN32_CLASS_NAME);
-            let wc = WndClassExW {
-                cb_size: u32::try_from(size_of::<WndClassExW>()).unwrap_or(80),
-                style: 0,
-                lpfn_wnd_proc: ng_win32_wndproc,
-                cb_cls_extra: 0,
-                cb_wnd_extra: 0,
-                h_instance,
-                h_icon: std::ptr::null_mut(),
-                h_cursor: std::ptr::null_mut(),
-                hbr_background: std::ptr::null_mut(),
-                lpsz_menu_name: std::ptr::null(),
-                lpsz_class_name: class_w.as_ptr(),
-                h_icon_sm: std::ptr::null_mut(),
+            let wc = WNDCLASSEXW {
+                cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or(80),
+                lpfnWndProc: Some(ng_win32_wndproc),
+                hInstance: h_instance.into(),
+                lpszClassName: PCWSTR::from_raw(class_w.as_ptr()),
+                ..Default::default()
             };
-            let atom = unsafe { register_class_ex_w(&raw const wc) };
+            let atom = unsafe { RegisterClassExW(&raw const wc) };
             if atom == 0 {
-                let err = get_last_error.map_or(0, |f| unsafe { f() });
+                let err = unsafe { GetLastError() };
                 if err != ERROR_CLASS_ALREADY_EXISTS {
                     eprintln!(
-                        "[Win32Sys] RegisterClassExW failed (error={err}); using headless mode"
+                        "[Win32Sys] RegisterClassExW failed (error={err:?}); using headless mode"
                     );
                     return false;
                 }
@@ -635,32 +433,29 @@ impl Win32Sys {
         // Probe whether this Windows session allows real HWND creation (Session 0 CI runners may deny GUI).
         let class_w = to_wide_null(NG_WIN32_CLASS_NAME);
         let title_w = to_wide_null("NgDesktop Probe");
-        let probe_hwnd = unsafe {
-            create_window_ex_w(
-                0,
-                class_w.as_ptr(),
-                title_w.as_ptr(),
+        let Ok(probe_hwnd) = (unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR::from_raw(class_w.as_ptr()),
+                PCWSTR::from_raw(title_w.as_ptr()),
                 WS_OVERLAPPEDWINDOW,
                 0,
                 0,
                 64,
                 64,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                h_instance,
-                std::ptr::null_mut(),
+                None,
+                None,
+                Some(h_instance.into()),
+                None,
             )
-        };
-        if probe_hwnd.is_null() {
-            let err = get_last_error.map_or(0, |f| unsafe { f() });
+        }) else {
+            let err = unsafe { GetLastError() };
             eprintln!(
-                "[Win32Sys] CreateWindowExW probe returned NULL (error={err}); falling back to headless mode"
+                "[Win32Sys] CreateWindowExW probe failed (error={err:?}); falling back to headless mode"
             );
             return false;
-        }
-        unsafe {
-            let _ = destroy_window(probe_hwnd);
-        }
+        };
+        let _ = unsafe { DestroyWindow(probe_hwnd) };
         true
     }
 
@@ -680,25 +475,23 @@ impl Win32Sys {
             (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 1020, 720)
         };
         let hwnd = unsafe {
-            (self.create_window_ex_w)(
-                0,
-                class_w.as_ptr(),
-                title_w.as_ptr(),
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR::from_raw(class_w.as_ptr()),
+                PCWSTR::from_raw(title_w.as_ptr()),
                 style,
                 40,
                 40,
                 width,
                 height,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                self.h_instance,
-                std::ptr::null_mut(),
+                None,
+                None,
+                Some(self.h_instance.into()),
+                None,
             )
-        };
-        if hwnd.is_null() {
-            return None;
         }
-        let handle = Win32Handle(hwnd as usize);
+        .ok()?;
+        let handle = Win32Handle(hwnd.0 as usize);
         hwnd_map()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -723,34 +516,32 @@ impl Win32Sys {
         Some(handle)
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn apply_dwm_theme(&self, handle: Win32Handle, dark: bool) {
-        let Some(dwm_set) = self.dwm_set_window_attribute else {
-            return;
-        };
-        let dark_val = c_int::from(dark);
-        let hwnd = handle.0 as *mut c_void;
-        let dword_size = u32::try_from(size_of::<c_int>()).unwrap_or(4);
+        let dark_val = i32::from(dark);
+        let hwnd = handle_to_hwnd(handle);
+        let dword_size = u32::try_from(size_of::<i32>()).unwrap_or(4);
         unsafe {
-            let hr = dwm_set(
+            let hr = DwmSetWindowAttribute(
                 hwnd,
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                (&raw const dark_val).cast::<c_void>(),
+                DWM_ATTR_USE_IMMERSIVE_DARK_MODE,
+                (&raw const dark_val).cast(),
                 dword_size,
             );
-            if hr != 0 {
-                let _ = dwm_set(
+            if hr.is_err() {
+                let _ = DwmSetWindowAttribute(
                     hwnd,
-                    DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1,
-                    (&raw const dark_val).cast::<c_void>(),
+                    DWM_ATTR_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1,
+                    (&raw const dark_val).cast(),
                     dword_size,
                 );
             }
             if crate::platforms::GpuRendererPreference::from_env().prefers_hardware_acceleration() {
                 let backdrop = DWMSBT_MAINWINDOW;
-                let _ = dwm_set(
+                let _ = DwmSetWindowAttribute(
                     hwnd,
-                    DWMWA_SYSTEMBACKDROP_TYPE,
-                    (&raw const backdrop).cast::<c_void>(),
+                    DWM_ATTR_SYSTEMBACKDROP_TYPE,
+                    (&raw const backdrop).cast(),
                     dword_size,
                 );
             }
@@ -785,35 +576,33 @@ impl Win32Sys {
         if binding.xaml_class == "Microsoft.UI.Xaml.Controls.CheckBox"
             || binding.xaml_class == "Microsoft.UI.Xaml.Controls.ToggleSwitch"
         {
-            style |= BS_AUTOCHECKBOX;
+            style |= WINDOW_STYLE(u32::try_from(BS_AUTOCHECKBOX).unwrap_or(0x3));
         } else if native_class == "EDIT" {
-            style |= ES_AUTOHSCROLL;
+            style |= WINDOW_STYLE(u32::try_from(ES_AUTOHSCROLL).unwrap_or(0x80));
         } else if native_class == "COMBOBOX" {
-            style |= CBS_DROPDOWNLIST;
+            style |= WINDOW_STYLE(u32::try_from(CBS_DROPDOWNLIST).unwrap_or(0x3));
         }
 
         let class_w = to_wide_null(native_class);
         let text_w = to_wide_null(text);
         let hwnd = unsafe {
-            (self.create_window_ex_w)(
-                0,
-                class_w.as_ptr(),
-                text_w.as_ptr(),
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR::from_raw(class_w.as_ptr()),
+                PCWSTR::from_raw(text_w.as_ptr()),
                 style,
                 12,
                 12,
                 280,
                 32,
-                parent.0 as *mut c_void,
-                std::ptr::null_mut(),
-                self.h_instance,
-                std::ptr::null_mut(),
+                Some(handle_to_hwnd(parent)),
+                None,
+                Some(self.h_instance.into()),
+                None,
             )
-        };
-        if hwnd.is_null() {
-            return None;
         }
-        let handle = Win32Handle(hwnd as usize);
+        .ok()?;
+        let handle = Win32Handle(hwnd.0 as usize);
         hwnd_map()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -831,6 +620,7 @@ impl Win32Sys {
         Some(handle)
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn set_text(&self, handle: Win32Handle, text: &str) {
         {
             let mut guard = hwnd_map()
@@ -841,9 +631,8 @@ impl Win32Sys {
             }
         }
         let text_w = to_wide_null(text);
-        unsafe {
-            let _ = (self.set_window_text_w)(handle.0 as *mut c_void, text_w.as_ptr());
-        }
+        let _ =
+            unsafe { SetWindowTextW(handle_to_hwnd(handle), PCWSTR::from_raw(text_w.as_ptr())) };
         let mut guard = hwnd_map()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -852,22 +641,24 @@ impl Win32Sys {
         }
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn set_visible(&self, handle: Win32Handle, visible: bool) {
-        unsafe {
-            let _ = (self.show_window)(handle.0 as *mut c_void, win32_show_cmd(visible));
-        }
+        let _ = unsafe {
+            ShowWindow(
+                handle_to_hwnd(handle),
+                SHOW_WINDOW_CMD(win32_show_cmd(visible)),
+            )
+        };
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn set_enabled(&self, handle: Win32Handle, enabled: bool) {
-        unsafe {
-            let _ = (self.enable_window)(handle.0 as *mut c_void, c_int::from(enabled));
-        }
+        let _ = unsafe { EnableWindow(handle_to_hwnd(handle), enabled) };
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn set_bounds(&self, handle: Win32Handle, x: i32, y: i32, w: i32, h: i32) {
-        unsafe {
-            let _ = (self.move_window)(handle.0 as *mut c_void, x, y, w.max(40), h.max(24), 1);
-        }
+        let _ = unsafe { MoveWindow(handle_to_hwnd(handle), x, y, w.max(40), h.max(24), true) };
     }
 
     pub(super) fn set_event_mask(handle: Win32Handle, mask: EventMask) {
@@ -891,8 +682,9 @@ impl Win32Sys {
         }
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn is_window_alive(&self, handle: Win32Handle) -> bool {
-        unsafe { (self.is_window)(handle.0 as *mut c_void) != 0 }
+        unsafe { IsWindow(Some(handle_to_hwnd(handle))) }.as_bool()
     }
 
     pub(super) fn destroy_window(&self, handle: Win32Handle) {
@@ -902,36 +694,23 @@ impl Win32Sys {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             guard.remove(&handle.0);
         }
-        unsafe {
-            let _ = (self.destroy_window)(handle.0 as *mut c_void);
-        }
+        let _ = unsafe { DestroyWindow(handle_to_hwnd(handle)) };
         let mut guard = hwnd_map()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.retain(|&hwnd_key, _| self.is_window_alive(Win32Handle(hwnd_key)));
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn pump_messages(&self) -> Vec<NativeEvent> {
-        let mut msg = Win32Msg {
-            hwnd: std::ptr::null_mut(),
-            message: 0,
-            w_param: 0,
-            l_param: 0,
-            time: 0,
-            pt: Win32Point { x: 0, y: 0 },
-            l_private: 0,
-        };
+        let mut msg = MSG::default();
         for _ in 0..256 {
-            let has_msg = unsafe {
-                (self.peek_message_w)(&raw mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE)
-            };
-            if has_msg == 0 {
+            let has_msg = unsafe { PeekMessageW(&raw mut msg, None, 0, 0, PM_REMOVE) }.as_bool();
+            if !has_msg {
                 break;
             }
-            unsafe {
-                let _ = (self.translate_message)(&raw const msg);
-                let _ = (self.dispatch_message_w)(&raw const msg);
-            }
+            let _ = unsafe { TranslateMessage(&raw const msg) };
+            let _ = unsafe { DispatchMessageW(&raw const msg) };
         }
         let mut guard = event_queue()
             .lock()
@@ -939,6 +718,7 @@ impl Win32Sys {
         coalesce_frame_events(std::mem::take(&mut *guard))
     }
 
+    #[allow(clippy::unused_self)]
     pub(super) fn apply_dwm_composition_attrs(
         &self,
         handle: Win32Handle,
@@ -948,32 +728,29 @@ impl Win32Sys {
         if !crate::platforms::GpuRendererPreference::from_env().prefers_hardware_acceleration() {
             return;
         }
-        let Some(dwm_set) = self.dwm_set_window_attribute else {
-            return;
-        };
-        let hwnd = handle.0 as *mut c_void;
-        let dword_size = u32::try_from(size_of::<c_int>()).unwrap_or(4);
+        let hwnd = handle_to_hwnd(handle);
+        let dword_size = u32::try_from(size_of::<i32>()).unwrap_or(4);
         if let Some(corner) = corner_pref {
-            let val: c_int = corner;
-            unsafe {
-                let _ = dwm_set(
+            let val: i32 = corner;
+            let _ = unsafe {
+                DwmSetWindowAttribute(
                     hwnd,
-                    DWMWA_WINDOW_CORNER_PREFERENCE,
-                    (&raw const val).cast::<c_void>(),
+                    DWM_ATTR_WINDOW_CORNER_PREFERENCE,
+                    (&raw const val).cast(),
                     dword_size,
-                );
-            }
+                )
+            };
         }
         if let Some(backdrop_val) = backdrop {
-            let val: c_int = backdrop_val;
-            unsafe {
-                let _ = dwm_set(
+            let val: i32 = backdrop_val;
+            let _ = unsafe {
+                DwmSetWindowAttribute(
                     hwnd,
-                    DWMWA_SYSTEMBACKDROP_TYPE,
-                    (&raw const val).cast::<c_void>(),
+                    DWM_ATTR_SYSTEMBACKDROP_TYPE,
+                    (&raw const val).cast(),
                     dword_size,
-                );
-            }
+                )
+            };
         }
     }
 }

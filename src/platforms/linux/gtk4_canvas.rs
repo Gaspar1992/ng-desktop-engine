@@ -1,4 +1,6 @@
+#[cfg(target_os = "linux")]
 use super::gtk4_callbacks::enqueue_event_with_payload;
+#[cfg(target_os = "linux")]
 use crate::engine::EventPayload;
 use crate::platforms::core::canvas_commands::CanvasDrawCommand;
 #[cfg(target_os = "linux")]

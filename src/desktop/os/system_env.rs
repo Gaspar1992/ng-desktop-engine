@@ -1,7 +1,5 @@
 #![cfg_attr(target_os = "windows", allow(unsafe_code))]
 
-#[cfg(target_os = "windows")]
-use crate::ffi_dl::DynLib;
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -33,16 +31,13 @@ fn probe_os_network_monitor() -> Option<(bool, bool)> {
 }
 
 #[cfg(target_os = "windows")]
+#[allow(clippy::unnecessary_wraps)]
 fn probe_os_network_monitor() -> Option<(bool, bool)> {
-    type InternetGetConnectedStateFn = unsafe extern "system" fn(*mut u32, u32) -> i32;
+    use windows::Win32::Networking::WinInet::{INTERNET_CONNECTION, InternetGetConnectedState};
 
-    unsafe {
-        let wininet = DynLib::open(c"wininet.dll")?;
-        let get_state: InternetGetConnectedStateFn = wininet.sym(c"InternetGetConnectedState")?;
-        let mut flags: u32 = 0;
-        let online = get_state(&raw mut flags, 0) != 0;
-        Some((online, false))
-    }
+    let mut flags = INTERNET_CONNECTION(0);
+    let online = unsafe { InternetGetConnectedState(&raw mut flags, None) }.is_ok();
+    Some((online, false))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]

@@ -1,5 +1,5 @@
 use crate::engine::{EventPayload, NativeEvent, NodeId, coalesce_frame_events};
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 use std::borrow::Cow;
 #[cfg(any(target_os = "linux", test))]
 use std::cell::Cell;
@@ -13,6 +13,7 @@ fn destroyed_windows_set() -> &'static Mutex<HashSet<usize>> {
     DESTROYED_WINDOWS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn mark_window_destroyed(packed: usize) {
     if let Ok(mut set) = destroyed_windows_set().lock() {
         set.insert(packed);
@@ -126,7 +127,7 @@ pub(super) fn handle_window_close_request(packed: usize) -> bool {
     preventable
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn format_keyval_name(keyval: u32) -> Cow<'static, str> {
     match keyval {
         0xff08 => Cow::Borrowed("Backspace"),
@@ -154,7 +155,7 @@ fn format_keyval_name(keyval: u32) -> Cow<'static, str> {
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 pub(super) fn push_key_event(
     event_name: &str,
     keyval: u32,
