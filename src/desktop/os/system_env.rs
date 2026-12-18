@@ -1,10 +1,9 @@
-#![allow(unsafe_code)]
+#![cfg_attr(not(target_os = "linux"), allow(unsafe_code))]
 
+#[cfg(not(target_os = "linux"))]
 use crate::ffi_dl::DynLib;
 use std::env;
-#[cfg(target_os = "linux")]
-use std::ffi::c_int;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 use std::ffi::{CStr, c_char, c_void};
 use std::path::{Path, PathBuf};
 
@@ -19,50 +18,12 @@ pub(crate) fn normalize_bcp47_locale(raw: &str) -> Option<String> {
 
 #[cfg(target_os = "linux")]
 fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
-    type LangNamesFn = unsafe extern "C" fn() -> *const *const c_char;
-    type TzNewLocalFn = unsafe extern "C" fn() -> *mut c_void;
-    type TzGetIdFn = unsafe extern "C" fn(*mut c_void) -> *const c_char;
-    type TzUnrefFn = unsafe extern "C" fn(*mut c_void);
-
-    unsafe {
-        let Some(glib) = DynLib::open(c"libglib-2.0.so.0") else {
-            return (None, None);
-        };
-
-        let mut locale = None;
-        if let Some(get_langs) = glib.sym::<LangNamesFn>(c"g_get_language_names") {
-            let mut ptr = get_langs();
-            while !ptr.is_null() && !(*ptr).is_null() {
-                let raw = CStr::from_ptr(*ptr).to_string_lossy();
-                if let Some(norm) = normalize_bcp47_locale(&raw) {
-                    locale = Some(norm);
-                    break;
-                }
-                ptr = ptr.add(1);
-            }
-        }
-
-        let mut timezone = None;
-        if let (Some(tz_new), Some(tz_id), Some(tz_unref)) = (
-            glib.sym::<TzNewLocalFn>(c"g_time_zone_new_local"),
-            glib.sym::<TzGetIdFn>(c"g_time_zone_get_identifier"),
-            glib.sym::<TzUnrefFn>(c"g_time_zone_unref"),
-        ) {
-            let tz = tz_new();
-            if !tz.is_null() {
-                let raw_ptr = tz_id(tz);
-                if !raw_ptr.is_null() {
-                    let tz_name = CStr::from_ptr(raw_ptr).to_string_lossy().into_owned();
-                    if !tz_name.trim().is_empty() {
-                        timezone = Some(tz_name);
-                    }
-                }
-                tz_unref(tz);
-            }
-        }
-
-        (locale, timezone)
-    }
+    let locale = gtk4::glib::language_names()
+        .into_iter()
+        .find_map(|raw| normalize_bcp47_locale(&raw));
+    let tz_id = gtk4::glib::TimeZone::local().identifier();
+    let timezone = (!tz_id.trim().is_empty()).then(|| tz_id.to_string());
+    (locale, timezone)
 }
 
 #[cfg(target_os = "macos")]
@@ -174,24 +135,12 @@ fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
 }
 
 #[cfg(target_os = "linux")]
+#[allow(clippy::unnecessary_wraps)]
 fn probe_os_network_monitor() -> Option<(bool, bool)> {
-    type MonDefaultFn = unsafe extern "C" fn() -> *mut c_void;
-    type MonBoolFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+    use gtk4::gio::prelude::NetworkMonitorExt;
 
-    unsafe {
-        let gio = DynLib::open(c"libgio-2.0.so.0")?;
-        let get_default: MonDefaultFn = gio.sym(c"g_network_monitor_get_default")?;
-        let get_avail: MonBoolFn = gio.sym(c"g_network_monitor_get_network_available")?;
-        let get_metered: MonBoolFn = gio.sym(c"g_network_monitor_get_network_metered")?;
-
-        let monitor = get_default();
-        if monitor.is_null() {
-            return None;
-        }
-        let online = get_avail(monitor) != 0;
-        let metered = get_metered(monitor) != 0;
-        Some((online, metered))
-    }
+    let monitor = gtk4::gio::NetworkMonitor::default();
+    Some((monitor.is_network_available(), monitor.is_network_metered()))
 }
 
 #[cfg(target_os = "windows")]

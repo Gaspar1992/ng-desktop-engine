@@ -1,6 +1,7 @@
-#![allow(unsafe_code)]
+#![cfg_attr(not(target_os = "linux"), allow(unsafe_code))]
 
 use crate::desktop::DesktopTheme;
+#[cfg(not(target_os = "linux"))]
 use crate::ffi_dl::DynLib;
 use std::env;
 
@@ -41,8 +42,8 @@ impl OsDesktopPortalBackend {
 #[must_use]
 pub fn probe_os_portal_driver() -> bool {
     #[cfg(target_os = "linux")]
-    unsafe {
-        DynLib::open(c"libgio-2.0.so.0").is_some() || DynLib::open(c"libgtk-4.so.1").is_some()
+    {
+        true
     }
     #[cfg(target_os = "macos")]
     unsafe {
@@ -170,31 +171,15 @@ pub fn detect_live_os_theme() -> DesktopTheme {
 
 #[cfg(target_os = "linux")]
 fn probe_linux_adwaita_dark() -> Option<DesktopTheme> {
-    use std::ffi::{c_int, c_void};
-
-    type GtkIsInitializedFn = unsafe extern "C" fn() -> c_int;
-    type AdwDefaultFn = unsafe extern "C" fn() -> *mut c_void;
-    type AdwGetDarkFn = unsafe extern "C" fn(*mut c_void) -> c_int;
-
-    unsafe {
-        let gtk = DynLib::open(c"libgtk-4.so.1")?;
-        let gtk_is_init: GtkIsInitializedFn = gtk.sym(c"gtk_is_initialized")?;
-        if gtk_is_init() == 0 {
-            return None;
-        }
-        let adw = DynLib::open(c"libadwaita-1.so.0")?;
-        let get_default: AdwDefaultFn = adw.sym(c"adw_style_manager_get_default")?;
-        let get_dark: AdwGetDarkFn = adw.sym(c"adw_style_manager_get_dark")?;
-        let mgr = get_default();
-        if mgr.is_null() {
-            return None;
-        }
-        Some(if get_dark(mgr) != 0 {
-            DesktopTheme::Dark
-        } else {
-            DesktopTheme::Light
-        })
+    if !gtk4::is_initialized_main_thread() || !libadwaita::is_initialized() {
+        return None;
     }
+    let mgr = libadwaita::StyleManager::default();
+    Some(if mgr.is_dark() {
+        DesktopTheme::Dark
+    } else {
+        DesktopTheme::Light
+    })
 }
 
 /// Reads UTF-8 text from the active OS clipboard when a display session is available.
