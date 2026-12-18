@@ -1,22 +1,22 @@
-#![allow(unsafe_code)]
-
-use std::collections::HashMap;
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant, SystemTime};
 
 static ATOMIC_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Cross-platform OS kernel file-watcher backend identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OsFileWatcherBackend {
-    /// Linux `inotify` (`inotify_init1` / `inotify_add_watch` via `libc.so.6`).
+    /// Linux `inotify` (via `notify`).
     LinuxInotify,
-    /// Windows `ReadDirectoryChangesW` (`kernel32.dll`).
+    /// Windows `ReadDirectoryChangesW` (via `notify`).
     WindowsReadDirectoryChanges,
-    /// macOS `FSEvents` / `kqueue`.
+    /// macOS `FSEvents` / `kqueue` (via `notify`).
     MacOsFsEvents,
 }
 
@@ -58,445 +58,23 @@ impl XdgDirKind {
     }
 }
 
-#[cfg(target_os = "linux")]
-mod inotify_ffi {
-    use crate::ffi_dl::DynLib;
-    use std::ffi::{CString, c_char, c_int, c_void};
-    use std::path::Path;
-
-    const IN_NONBLOCK: c_int = 0o4000;
-    const IN_CLOEXEC: c_int = 0o200_0000;
-    pub(super) const IN_MODIFY: u32 = 0x0000_0002;
-    pub(super) const IN_ATTRIB: u32 = 0x0000_0004;
-    pub(super) const IN_CLOSE_WRITE: u32 = 0x0000_0008;
-    pub(super) const IN_MOVED_TO: u32 = 0x0000_0080;
-    pub(super) const IN_CREATE: u32 = 0x0000_0100;
-    pub(super) const IN_DELETE_SELF: u32 = 0x0000_0400;
-    pub(super) const IN_MOVE_SELF: u32 = 0x0000_0800;
-    pub(super) const IN_IGNORED: u32 = 0x0000_8000;
-
-    type InotifyInit1Fn = unsafe extern "C" fn(c_int) -> c_int;
-    type InotifyAddWatchFn = unsafe extern "C" fn(c_int, *const c_char, u32) -> c_int;
-    type ReadFn = unsafe extern "C" fn(c_int, *mut c_void, usize) -> isize;
-    type CloseFn = unsafe extern "C" fn(c_int) -> c_int;
-
-    #[derive(Debug, Clone)]
-    pub(super) struct InotifyRawEvent {
-        pub(super) wd: c_int,
-        pub(super) mask: u32,
-        pub(super) name: Option<String>,
-    }
-
-    pub(super) struct InotifyHandle {
-        fd: c_int,
-        inotify_add_watch: InotifyAddWatchFn,
-        read_fn: ReadFn,
-        close_fn: CloseFn,
-    }
-
-    impl InotifyHandle {
-        pub(super) fn try_new() -> Option<Self> {
-            unsafe {
-                let lib = DynLib::open(c"libc.so.6")?;
-                let init_fn: InotifyInit1Fn = lib.sym(c"inotify_init1")?;
-                let inotify_add_watch: InotifyAddWatchFn = lib.sym(c"inotify_add_watch")?;
-                let read_fn: ReadFn = lib.sym(c"read")?;
-                let close_fn: CloseFn = lib.sym(c"close")?;
-                let fd = init_fn(IN_NONBLOCK | IN_CLOEXEC);
-                if fd < 0 {
-                    return None;
-                }
-                Some(Self {
-                    fd,
-                    inotify_add_watch,
-                    read_fn,
-                    close_fn,
-                })
-            }
-        }
-
-        pub(super) fn add_file_watch(&self, path: &Path) -> Option<c_int> {
-            self.add_watch_with_mask(
-                path,
-                IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF,
-            )
-        }
-
-        pub(super) fn add_dir_watch(&self, dir: &Path) -> Option<c_int> {
-            self.add_watch_with_mask(dir, IN_MOVED_TO | IN_CREATE | IN_CLOSE_WRITE | IN_MODIFY)
-        }
-
-        fn add_watch_with_mask(&self, path: &Path, mask: u32) -> Option<c_int> {
-            let c_path = CString::new(path.to_string_lossy().as_bytes()).ok()?;
-            let wd = unsafe { (self.inotify_add_watch)(self.fd, c_path.as_ptr(), mask) };
-            if wd >= 0 { Some(wd) } else { None }
-        }
-
-        pub(super) fn drain_events(&self) -> Vec<InotifyRawEvent> {
-            let mut buf = [0_u8; 4096];
-            let mut events = Vec::new();
-            loop {
-                let n = unsafe { (self.read_fn)(self.fd, buf.as_mut_ptr().cast(), buf.len()) };
-                if n <= 0 {
-                    break;
-                }
-                let bytes_read = usize::try_from(n).unwrap_or(0);
-                let mut offset = 0_usize;
-                while offset + 16 <= bytes_read {
-                    let wd = c_int::from_ne_bytes([
-                        buf[offset],
-                        buf[offset + 1],
-                        buf[offset + 2],
-                        buf[offset + 3],
-                    ]);
-                    let mask = u32::from_ne_bytes([
-                        buf[offset + 4],
-                        buf[offset + 5],
-                        buf[offset + 6],
-                        buf[offset + 7],
-                    ]);
-                    let name_len = u32::from_ne_bytes([
-                        buf[offset + 12],
-                        buf[offset + 13],
-                        buf[offset + 14],
-                        buf[offset + 15],
-                    ]) as usize;
-                    let name_end = offset.saturating_add(16).saturating_add(name_len);
-                    let name = if name_len > 0 && name_end <= bytes_read {
-                        let raw_name = &buf[offset + 16..name_end];
-                        let nul_pos = raw_name
-                            .iter()
-                            .position(|&b| b == 0)
-                            .unwrap_or(raw_name.len());
-                        let parsed = String::from_utf8_lossy(&raw_name[..nul_pos]).into_owned();
-                        if parsed.is_empty() {
-                            None
-                        } else {
-                            Some(parsed)
-                        }
-                    } else {
-                        None
-                    };
-                    events.push(InotifyRawEvent { wd, mask, name });
-                    offset = name_end;
-                }
-            }
-            events
-        }
-    }
-
-    impl Drop for InotifyHandle {
-        fn drop(&mut self) {
-            if self.fd >= 0 {
-                unsafe {
-                    let _ = (self.close_fn)(self.fd);
-                }
-            }
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-mod kqueue_ffi {
-    use crate::ffi_dl::DynLib;
-    use std::collections::HashMap;
-    use std::ffi::{CString, c_char, c_int, c_void};
-    use std::path::{Path, PathBuf};
-
-    const EVFILT_VNODE: i16 = -4;
-    const EV_ADD: u16 = 0x0001;
-    const EV_ENABLE: u16 = 0x0004;
-    const EV_CLEAR: u16 = 0x0020;
-    const NOTE_DELETE: u32 = 0x0001;
-    const NOTE_WRITE: u32 = 0x0002;
-    const NOTE_EXTEND: u32 = 0x0004;
-    const NOTE_ATTRIB: u32 = 0x0008;
-    const NOTE_RENAME: u32 = 0x0020;
-    const O_EVTONLY: c_int = 0x8000;
-
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct Kevent {
-        ident: usize,
-        filter: i16,
-        flags: u16,
-        fflags: u32,
-        data: isize,
-        udata: *mut c_void,
-    }
-
-    #[repr(C)]
-    struct Timespec {
-        tv_sec: isize,
-        tv_nsec: isize,
-    }
-
-    type KqueueFn = unsafe extern "C" fn() -> c_int;
-    type KeventFn = unsafe extern "C" fn(
-        c_int,
-        *const Kevent,
-        c_int,
-        *mut Kevent,
-        c_int,
-        *const Timespec,
-    ) -> c_int;
-    type OpenFn = unsafe extern "C" fn(*const c_char, c_int) -> c_int;
-    type CloseFn = unsafe extern "C" fn(c_int) -> c_int;
-
-    pub(super) struct KqueueHandle {
-        kq: c_int,
-        kevent_fn: KeventFn,
-        open_fn: OpenFn,
-        close_fn: CloseFn,
-        fd_to_path: HashMap<usize, PathBuf>,
-    }
-
-    impl KqueueHandle {
-        pub(super) fn try_new() -> Option<Self> {
-            unsafe {
-                let lib = DynLib::open(c"/usr/lib/libSystem.B.dylib")
-                    .or_else(|| DynLib::open(c"libSystem.B.dylib"))?;
-                let kqueue_fn: KqueueFn = lib.sym(c"kqueue")?;
-                let kevent_fn: KeventFn = lib.sym(c"kevent")?;
-                let open_fn: OpenFn = lib.sym(c"open")?;
-                let close_fn: CloseFn = lib.sym(c"close")?;
-                let kq = kqueue_fn();
-                if kq < 0 {
-                    return None;
-                }
-                Some(Self {
-                    kq,
-                    kevent_fn,
-                    open_fn,
-                    close_fn,
-                    fd_to_path: HashMap::new(),
-                })
-            }
-        }
-
-        pub(super) fn watch_path(&mut self, path: &Path) {
-            let old_fd = self
-                .fd_to_path
-                .iter()
-                .find_map(|(&fd, p)| (p == path).then_some(fd));
-            if let Some(fd_usize) = old_fd {
-                self.fd_to_path.remove(&fd_usize);
-                if let Ok(fd) = c_int::try_from(fd_usize) {
-                    unsafe {
-                        let _ = (self.close_fn)(fd);
-                    }
-                }
-            }
-            let Ok(c_path) = CString::new(path.to_string_lossy().as_bytes()) else {
-                return;
-            };
-            let fd = unsafe { (self.open_fn)(c_path.as_ptr(), O_EVTONLY) };
-            if fd < 0 {
-                return;
-            }
-            let Ok(ident) = usize::try_from(fd) else {
-                unsafe {
-                    let _ = (self.close_fn)(fd);
-                }
-                return;
-            };
-            let ev = Kevent {
-                ident,
-                filter: EVFILT_VNODE,
-                flags: EV_ADD | EV_ENABLE | EV_CLEAR,
-                fflags: NOTE_DELETE | NOTE_WRITE | NOTE_EXTEND | NOTE_ATTRIB | NOTE_RENAME,
-                data: 0,
-                udata: std::ptr::null_mut(),
-            };
-            let rc = unsafe {
-                (self.kevent_fn)(
-                    self.kq,
-                    &raw const ev,
-                    1,
-                    std::ptr::null_mut(),
-                    0,
-                    std::ptr::null(),
-                )
-            };
-            if rc >= 0 {
-                self.fd_to_path.insert(ident, path.to_path_buf());
-            } else {
-                unsafe {
-                    let _ = (self.close_fn)(fd);
-                }
-            }
-        }
-
-        pub(super) fn drain_events(&self) -> Vec<PathBuf> {
-            let mut out_events = [Kevent {
-                ident: 0,
-                filter: 0,
-                flags: 0,
-                fflags: 0,
-                data: 0,
-                udata: std::ptr::null_mut(),
-            }; 16];
-            let timeout = Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            };
-            let n = unsafe {
-                (self.kevent_fn)(
-                    self.kq,
-                    std::ptr::null(),
-                    0,
-                    out_events.as_mut_ptr(),
-                    c_int::try_from(out_events.len()).unwrap_or(16),
-                    &raw const timeout,
-                )
-            };
-            if n <= 0 {
-                return Vec::new();
-            }
-            let count = usize::try_from(n).unwrap_or(0).min(out_events.len());
-            let mut changed = Vec::new();
-            for ev in &out_events[..count] {
-                if let Some(p) = self.fd_to_path.get(&ev.ident)
-                    && !changed.contains(p)
-                {
-                    changed.push(p.clone());
-                }
-            }
-            changed
-        }
-    }
-
-    impl Drop for KqueueHandle {
-        fn drop(&mut self) {
-            for &fd_usize in self.fd_to_path.keys() {
-                if let Ok(fd) = c_int::try_from(fd_usize) {
-                    unsafe {
-                        let _ = (self.close_fn)(fd);
-                    }
-                }
-            }
-            if self.kq >= 0 {
-                unsafe {
-                    let _ = (self.close_fn)(self.kq);
-                }
-            }
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
-mod win32_watch_ffi {
-    use crate::ffi_dl::DynLib;
-    use std::collections::HashMap;
-    use std::ffi::c_void;
-    use std::path::{Path, PathBuf};
-
-    const FILE_NOTIFY_CHANGE_FILE_NAME: u32 = 0x0001;
-    const FILE_NOTIFY_CHANGE_SIZE: u32 = 0x0008;
-    const FILE_NOTIFY_CHANGE_LAST_WRITE: u32 = 0x0010;
-    const WAIT_OBJECT_0: u32 = 0;
-
-    type FindFirstChangeNotificationWFn =
-        unsafe extern "system" fn(*const u16, i32, u32) -> *mut c_void;
-    type FindNextChangeNotificationFn = unsafe extern "system" fn(*mut c_void) -> i32;
-    type FindCloseChangeNotificationFn = unsafe extern "system" fn(*mut c_void) -> i32;
-    type WaitForSingleObjectFn = unsafe extern "system" fn(*mut c_void, u32) -> u32;
-
-    pub(super) struct Win32WatchHandle {
-        find_first: FindFirstChangeNotificationWFn,
-        find_next: FindNextChangeNotificationFn,
-        find_close: FindCloseChangeNotificationFn,
-        wait_single: WaitForSingleObjectFn,
-        dir_handles: HashMap<PathBuf, usize>,
-    }
-
-    impl Win32WatchHandle {
-        pub(super) fn try_new() -> Option<Self> {
-            unsafe {
-                let kernel = DynLib::open(c"kernel32.dll")?;
-                Some(Self {
-                    find_first: kernel.sym(c"FindFirstChangeNotificationW")?,
-                    find_next: kernel.sym(c"FindNextChangeNotification")?,
-                    find_close: kernel.sym(c"FindCloseChangeNotification")?,
-                    wait_single: kernel.sym(c"WaitForSingleObject")?,
-                    dir_handles: HashMap::new(),
-                })
-            }
-        }
-
-        pub(super) fn watch_dir(&mut self, dir: &Path) {
-            if self.dir_handles.contains_key(dir) {
-                return;
-            }
-            let wide: Vec<u16> = dir
-                .to_string_lossy()
-                .encode_utf16()
-                .chain(std::iter::once(0))
-                .collect();
-            let handle = unsafe {
-                (self.find_first)(
-                    wide.as_ptr(),
-                    0,
-                    FILE_NOTIFY_CHANGE_FILE_NAME
-                        | FILE_NOTIFY_CHANGE_SIZE
-                        | FILE_NOTIFY_CHANGE_LAST_WRITE,
-                )
-            };
-            let handle_key = handle as usize;
-            if handle_key != 0 && handle_key != usize::MAX {
-                self.dir_handles.insert(dir.to_path_buf(), handle_key);
-            }
-        }
-
-        pub(super) fn poll_dirs(&self) -> Vec<PathBuf> {
-            let mut changed_dirs = Vec::new();
-            for (dir, &handle_key) in &self.dir_handles {
-                let handle = handle_key as *mut c_void;
-                let status = unsafe { (self.wait_single)(handle, 0) };
-                if status == WAIT_OBJECT_0 {
-                    changed_dirs.push(dir.clone());
-                    unsafe {
-                        let _ = (self.find_next)(handle);
-                    }
-                }
-            }
-            changed_dirs
-        }
-    }
-
-    impl Drop for Win32WatchHandle {
-        fn drop(&mut self) {
-            for &handle_key in self.dir_handles.values() {
-                unsafe {
-                    let _ = (self.find_close)(handle_key as *mut c_void);
-                }
-            }
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
 struct WatchedFileState {
     last_mtime: Option<SystemTime>,
     last_len: u64,
     pending_atomic_change: bool,
+    /// Timestamp of the last surfaced change so duplicate async `notify` events
+    /// from the same write/rename burst are suppressed.
+    last_reported_at: Option<Instant>,
 }
 
-/// Native XDG File System Manager & Non-blocking Kernel File Watcher.
+/// Native XDG File System Manager & Non-blocking Kernel File Watcher backed by `notify`.
 pub struct NativeFsManager {
     app_id: String,
     backend: OsFileWatcherBackend,
     watched_files: HashMap<PathBuf, WatchedFileState>,
-    #[cfg(target_os = "linux")]
-    inotify: Option<inotify_ffi::InotifyHandle>,
-    #[cfg(target_os = "linux")]
-    wd_to_path: HashMap<std::ffi::c_int, PathBuf>,
-    #[cfg(target_os = "linux")]
-    dir_wd_to_path: HashMap<std::ffi::c_int, PathBuf>,
-    #[cfg(target_os = "macos")]
-    kqueue: Option<kqueue_ffi::KqueueHandle>,
-    #[cfg(target_os = "windows")]
-    win32_watch: Option<win32_watch_ffi::Win32WatchHandle>,
+    watched_dirs: HashSet<PathBuf>,
+    watcher: Option<RecommendedWatcher>,
+    event_rx: Option<Receiver<notify::Result<Event>>>,
 }
 
 impl Default for NativeFsManager {
@@ -507,20 +85,19 @@ impl Default for NativeFsManager {
 
 impl NativeFsManager {
     pub fn new(app_id: &str) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let watcher = notify::recommended_watcher(move |res| {
+            let _ = tx.send(res);
+        })
+        .ok();
+        let event_rx = watcher.as_ref().map(|_| rx);
         Self {
             app_id: String::from(app_id),
             backend: OsFileWatcherBackend::current(),
             watched_files: HashMap::new(),
-            #[cfg(target_os = "linux")]
-            inotify: inotify_ffi::InotifyHandle::try_new(),
-            #[cfg(target_os = "linux")]
-            wd_to_path: HashMap::new(),
-            #[cfg(target_os = "linux")]
-            dir_wd_to_path: HashMap::new(),
-            #[cfg(target_os = "macos")]
-            kqueue: kqueue_ffi::KqueueHandle::try_new(),
-            #[cfg(target_os = "windows")]
-            win32_watch: win32_watch_ffi::Win32WatchHandle::try_new(),
+            watched_dirs: HashSet::new(),
+            watcher,
+            event_rx,
         }
     }
 
@@ -528,23 +105,8 @@ impl NativeFsManager {
         self.backend
     }
 
-    pub fn is_kernel_watcher_active(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        {
-            self.inotify.is_some()
-        }
-        #[cfg(target_os = "macos")]
-        {
-            self.kqueue.is_some()
-        }
-        #[cfg(target_os = "windows")]
-        {
-            self.win32_watch.is_some()
-        }
-        #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-        {
-            false
-        }
+    pub const fn is_kernel_watcher_active(&self) -> bool {
+        self.watcher.is_some()
     }
 
     fn base_xdg_dir(&self, kind: XdgDirKind) -> PathBuf {
@@ -663,19 +225,7 @@ impl NativeFsManager {
 
         if let Some(state) = self.watched_files.get_mut(path) {
             state.pending_atomic_change = true;
-            #[cfg(target_os = "linux")]
-            self.register_linux_watches(path);
-            #[cfg(target_os = "macos")]
-            if let Some(kq) = &mut self.kqueue {
-                kq.watch_path(path);
-            }
-            #[cfg(target_os = "windows")]
-            if let Some(w) = &mut self.win32_watch
-                && let Some(parent) = path.parent()
-                && !parent.as_os_str().is_empty()
-            {
-                w.watch_dir(parent);
-            }
+            self.ensure_parent_dir_watched(path);
         }
         Ok(())
     }
@@ -684,71 +234,42 @@ impl NativeFsManager {
         fs::metadata(path).map_or((None, 0), |m| (m.modified().ok(), m.len()))
     }
 
-    #[cfg(target_os = "linux")]
-    fn register_linux_watches(&mut self, path: &Path) {
-        let Some(inotify) = &self.inotify else {
+    fn ensure_parent_dir_watched(&mut self, path: &Path) {
+        let Some(ref mut watcher) = self.watcher else {
             return;
         };
-        if let Some(wd) = inotify.add_file_watch(path) {
-            self.wd_to_path.insert(wd, path.to_path_buf());
+        let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+            return;
+        };
+        if self.watched_dirs.contains(parent) {
+            return;
         }
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-            && !self.dir_wd_to_path.values().any(|dir| dir == parent)
-            && let Some(dir_wd) = inotify.add_dir_watch(parent)
-        {
-            self.dir_wd_to_path.insert(dir_wd, parent.to_path_buf());
+        if watcher.watch(parent, RecursiveMode::NonRecursive).is_ok() {
+            self.watched_dirs.insert(parent.to_path_buf());
         }
     }
 
-    #[cfg(target_os = "linux")]
-    fn poll_linux_inotify(&mut self, changed: &mut Vec<PathBuf>) {
-        use inotify_ffi::{IN_CREATE, IN_DELETE_SELF, IN_IGNORED, IN_MOVE_SELF, IN_MOVED_TO};
-
-        let Some(inotify) = &self.inotify else {
-            return;
-        };
-        let events = inotify.drain_events();
-        let mut rearm_paths = Vec::new();
-        let rearm_flags = IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED | IN_MOVED_TO | IN_CREATE;
-
-        for ev in events {
-            let needs_rearm = (ev.mask & rearm_flags) != 0;
-
-            if let Some(path) = self.wd_to_path.get(&ev.wd).cloned() {
-                if !changed.contains(&path) {
-                    changed.push(path.clone());
-                }
-                if (ev.mask & IN_IGNORED) != 0 {
-                    self.wd_to_path.remove(&ev.wd);
-                }
-                if needs_rearm && !rearm_paths.contains(&path) {
-                    rearm_paths.push(path);
-                }
-                continue;
-            }
-
-            if let Some(dir) = self.dir_wd_to_path.get(&ev.wd)
-                && let Some(ref file_name) = ev.name
+    fn match_watched_path(&self, event_path: &Path) -> Option<PathBuf> {
+        if self.watched_files.contains_key(event_path) {
+            return Some(event_path.to_path_buf());
+        }
+        let canon = fs::canonicalize(event_path).ok();
+        for watched in self.watched_files.keys() {
+            if let Some(ref c) = canon
+                && fs::canonicalize(watched).ok().as_ref() == Some(c)
             {
-                let candidate = dir.join(file_name);
-                if self.watched_files.contains_key(&candidate) {
-                    if !changed.contains(&candidate) {
-                        changed.push(candidate.clone());
-                    }
-                    if needs_rearm && !rearm_paths.contains(&candidate) {
-                        rearm_paths.push(candidate);
-                    }
-                }
+                return Some(watched.clone());
+            }
+            if watched.file_name() == event_path.file_name()
+                && watched.parent() == event_path.parent()
+            {
+                return Some(watched.clone());
             }
         }
-
-        for path in rearm_paths {
-            self.register_linux_watches(&path);
-        }
+        None
     }
 
-    /// Registers `path` with the OS file watcher (`inotify` on Linux + metadata snapshot).
+    /// Registers `path` with the OS file watcher (`notify` parent-dir watch + metadata snapshot).
     pub fn watch_file(&mut self, path: &Path) -> Result<(), String> {
         let (last_mtime, last_len) = Self::snapshot_metadata(path);
         self.watched_files.insert(
@@ -757,60 +278,61 @@ impl NativeFsManager {
                 last_mtime,
                 last_len,
                 pending_atomic_change: false,
+                last_reported_at: None,
             },
         );
-        #[cfg(target_os = "linux")]
-        self.register_linux_watches(path);
-        #[cfg(target_os = "macos")]
-        if let Some(kq) = &mut self.kqueue {
-            kq.watch_path(path);
-        }
-        #[cfg(target_os = "windows")]
-        if let Some(w) = &mut self.win32_watch
-            && let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            w.watch_dir(parent);
-        }
+        self.ensure_parent_dir_watched(path);
         Ok(())
     }
 
     /// Non-blockingly drains kernel watcher events when active and reconciles file metadata deltas.
     pub fn poll_changed_paths(&mut self) -> Vec<PathBuf> {
+        let now = Instant::now();
+        let dedupe_window = Duration::from_millis(250);
         let mut changed = Vec::new();
         for (path, state) in &mut self.watched_files {
             if state.pending_atomic_change {
                 state.pending_atomic_change = false;
+                state.last_reported_at = Some(now);
                 changed.push(path.clone());
             }
         }
 
-        #[cfg(target_os = "linux")]
-        if self.is_kernel_watcher_active() {
-            self.poll_linux_inotify(&mut changed);
-            for path in &changed {
-                if let Some(state) = self.watched_files.get_mut(path) {
-                    let (mtime, len) = Self::snapshot_metadata(path);
-                    state.last_mtime = mtime;
-                    state.last_len = len;
+        let mut notified_paths = Vec::new();
+        if let Some(ref rx) = self.event_rx {
+            while let Ok(res) = rx.try_recv() {
+                if let Ok(event) = res
+                    && matches!(
+                        event.kind,
+                        EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
+                    )
+                {
+                    notified_paths.extend(event.paths);
                 }
-            }
-            return changed;
-        }
-
-        #[cfg(target_os = "macos")]
-        if let Some(kq) = &mut self.kqueue {
-            for p in kq.drain_events() {
-                if !changed.contains(&p) {
-                    changed.push(p.clone());
-                }
-                kq.watch_path(&p);
             }
         }
 
-        #[cfg(target_os = "windows")]
-        if let Some(w) = &self.win32_watch {
-            let _ = w.poll_dirs();
+        let mut notified_matched = Vec::new();
+        for ev_path in notified_paths {
+            if let Some(matched) = self.match_watched_path(&ev_path)
+                && !notified_matched.contains(&matched)
+            {
+                notified_matched.push(matched);
+            }
+        }
+
+        for path in notified_matched {
+            let (mtime, len) = Self::snapshot_metadata(&path);
+            let is_duplicate_burst = self.watched_files.get(&path).is_some_and(|state| {
+                mtime == state.last_mtime
+                    && len == state.last_len
+                    && state
+                        .last_reported_at
+                        .is_some_and(|t| now.saturating_duration_since(t) < dedupe_window)
+            });
+            if !is_duplicate_burst && !changed.contains(&path) {
+                changed.push(path);
+            }
         }
 
         for (path, state) in &mut self.watched_files {
@@ -821,6 +343,7 @@ impl NativeFsManager {
             if already_changed || metadata_changed {
                 state.last_mtime = mtime;
                 state.last_len = len;
+                state.last_reported_at = Some(now);
                 if !already_changed {
                     changed.push(path.clone());
                 }
