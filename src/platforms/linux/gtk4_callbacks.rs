@@ -1,6 +1,9 @@
 use crate::engine::{EventPayload, NativeEvent, NodeId, coalesce_frame_events};
+#[cfg(any(target_os = "linux", test))]
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
+#[cfg(any(target_os = "linux", test))]
+use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
@@ -31,11 +34,14 @@ pub(super) fn clear_window_destroyed(packed: usize) {
 thread_local! {
     static PENDING_EVENTS: RefCell<Vec<NativeEvent>> = const { RefCell::new(Vec::new()) };
     static PREVENT_CLOSE_WINDOWS: RefCell<HashSet<usize>> = RefCell::new(HashSet::new());
+    #[cfg(any(target_os = "linux", test))]
     static SUPPRESS_PROGRAMMATIC_INPUT: Cell<u32> = const { Cell::new(0) };
 }
 
+#[cfg(any(target_os = "linux", test))]
 struct ProgrammaticInputGuard;
 
+#[cfg(any(target_os = "linux", test))]
 impl Drop for ProgrammaticInputGuard {
     fn drop(&mut self) {
         SUPPRESS_PROGRAMMATIC_INPUT.with(|depth| {
@@ -44,6 +50,7 @@ impl Drop for ProgrammaticInputGuard {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn with_suppressed_programmatic_input<R>(f: impl FnOnce() -> R) -> R {
     SUPPRESS_PROGRAMMATIC_INPUT.with(|depth| {
         depth.set(depth.get().saturating_add(1));
@@ -52,6 +59,7 @@ pub(super) fn with_suppressed_programmatic_input<R>(f: impl FnOnce() -> R) -> R 
     f()
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn enqueue_if_not_suppressed(packed: usize, event_name: &str) {
     if SUPPRESS_PROGRAMMATIC_INPUT.with(Cell::get) > 0 {
         return;
@@ -87,6 +95,7 @@ pub const fn unpack_node_id(packed: usize) -> NodeId {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn enqueue_event(packed: usize, event_name: &str) {
     enqueue_event_with_payload(packed, event_name, EventPayload::None);
 }
@@ -106,6 +115,7 @@ pub fn drain_pending_events() -> Vec<NativeEvent> {
     coalesce_frame_events(PENDING_EVENTS.with(|q| std::mem::take(&mut *q.borrow_mut())))
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn handle_window_close_request(packed: usize) -> bool {
     let preventable = is_window_prevent_close(packed);
     enqueue_event_with_payload(
@@ -116,6 +126,7 @@ pub(super) fn handle_window_close_request(packed: usize) -> bool {
     preventable
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn format_keyval_name(keyval: u32) -> Cow<'static, str> {
     match keyval {
         0xff08 => Cow::Borrowed("Backspace"),
@@ -143,6 +154,7 @@ fn format_keyval_name(keyval: u32) -> Cow<'static, str> {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn push_key_event(
     event_name: &str,
     keyval: u32,

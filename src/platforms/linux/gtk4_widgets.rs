@@ -851,3 +851,234 @@ impl Gtk4Sys {
         widget.as_widget().queue_draw();
     }
 }
+
+#[cfg(not(target_os = "linux"))]
+#[allow(clippy::unused_self, dead_code)]
+impl Gtk4Sys {
+    pub const fn load_css(&self, _css: &str) {}
+    pub const fn set_color_scheme(&self, _is_dark: bool) {}
+    pub const fn configure_window_icon(&self, _win: &GtkHandle, _app_id: &str, _search_dir: &str) {}
+    pub const fn create_window(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_dialog(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_window_modal(&self, _win: &GtkHandle, _modal: bool) {}
+    pub const fn set_window_transient_for(&self, _win: &GtkHandle, _parent: Option<&GtkHandle>) {}
+    #[cfg(test)]
+    pub const fn widget_parent(&self, _widget: &GtkHandle) -> Option<GtkHandle> {
+        None
+    }
+    pub const fn present_window(&self, _win: &GtkHandle) {}
+    pub const fn create_header_bar(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_scrolled_window(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_box(&self, _spacing: i32) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_grid(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_separator(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_label(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_button(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_entry(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_switch(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_check_button(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_slider(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_slider_range(&self, _slider: &GtkHandle, _min: f64, _max: f64) {}
+    pub const fn create_drop_down(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_image(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_image_file(&self, _pic: &GtkHandle, _path: &str) {}
+    pub const fn set_size_request(&self, _widget: &GtkHandle, _width: i32, _height: i32) {}
+    pub const fn set_widget_visible(&self, _widget: &GtkHandle, _visible: bool) {}
+    #[must_use]
+    pub const fn widget_is_visible(&self, _widget: &GtkHandle) -> bool {
+        false
+    }
+    pub const fn create_level_bar(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_level_bar_value(&self, _bar: &GtkHandle, _val: f64) {}
+    pub const fn set_level_bar_min(&self, _bar: &GtkHandle, _min: f64) {}
+    pub const fn set_level_bar_max(&self, _bar: &GtkHandle, _max: f64) {}
+    pub const fn create_spinner(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_spinner_active(&self, _spinner: &GtkHandle, _active: bool) {}
+    pub const fn create_progress_bar(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_progress_fraction(&self, _bar: &GtkHandle, _fraction: f64) {}
+    pub const fn pulse_progress_bar(&self, _bar: &GtkHandle) {}
+    pub const fn create_flow_box(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn flow_box_append(&self, _flow: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn flow_box_insert(&self, _flow: &GtkHandle, _child: &GtkHandle, _position: i32) {}
+    pub const fn flow_box_remove(&self, _flow: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn flow_box_reorder(
+        &self,
+        _flow: &GtkHandle,
+        _child: &GtkHandle,
+        _position: i32,
+        _has_ref: bool,
+    ) {
+    }
+    pub const fn set_flow_box_row_spacing(&self, _flow: &GtkHandle, _spacing: u32) {}
+    pub const fn set_flow_box_column_spacing(&self, _flow: &GtkHandle, _spacing: u32) {}
+    pub const fn set_flow_box_min_children_per_line(&self, _flow: &GtkHandle, _min: u32) {}
+    pub const fn set_flow_box_max_children_per_line(&self, _flow: &GtkHandle, _max: u32) {}
+    pub const fn set_flow_box_homogeneous(&self, _flow: &GtkHandle, _homogeneous: bool) {}
+    pub const fn create_paned(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn paned_set_start_child(&self, _paned: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn paned_set_end_child(&self, _paned: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn set_paned_position(&self, _paned: &GtkHandle, _pos: i32) {}
+    pub const fn create_stack(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn stack_add_named(&self, _stack: &GtkHandle, _child: &GtkHandle, _name: &str) {}
+    pub const fn stack_remove(&self, _stack: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn set_stack_visible_child_name(&self, _stack: &GtkHandle, _name: &str) {}
+    pub const fn set_stack_transition(&self, _stack: &GtkHandle, _transition: &str) {}
+    pub const fn create_expander(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_expander_label(&self, _exp: &GtkHandle, _label: &str) {}
+    pub const fn set_expander_expanded(&self, _exp: &GtkHandle, _expanded: bool) {}
+    #[must_use]
+    pub const fn get_expander_expanded(&self, _exp: &GtkHandle) -> bool {
+        false
+    }
+    pub const fn set_expander_child(&self, _exp: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn set_scroll_position(&self, _scroll: &GtkHandle, _x: i32, _y: i32) {}
+    pub const fn create_text_view(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_text_view_text(&self, _tv: &GtkHandle, _text: &str) {}
+    #[must_use]
+    pub const fn get_text_view_text(&self, _tv: &GtkHandle) -> String {
+        String::new()
+    }
+    pub const fn set_text_view_editable(&self, _tv: &GtkHandle, _editable: bool) {}
+    pub const fn set_text_view_monospace(&self, _tv: &GtkHandle, _monospace: bool) {}
+    pub const fn create_password_entry(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_password_peek_icon(&self, _pe: &GtkHandle, _show: bool) {}
+    pub const fn create_search_entry(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_search_entry_placeholder(&self, _se: &GtkHandle, _placeholder: &str) {}
+    pub const fn create_spin_button(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_spin_button_value(&self, _sb: &GtkHandle, _val: f64) {}
+    #[must_use]
+    pub const fn get_spin_button_value(&self, _sb: &GtkHandle) -> i64 {
+        0
+    }
+    pub const fn set_spin_button_range(&self, _sb: &GtkHandle, _min: f64, _max: f64) {}
+    pub const fn set_spin_button_step(&self, _sb: &GtkHandle, _step: f64) {}
+    pub const fn create_clamp(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_clamp_max_size(&self, _clamp: &GtkHandle, _max_size: i32) {}
+    pub const fn set_clamp_child(&self, _clamp: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn create_list_box(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn list_box_append(&self, _list_box: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn list_box_insert(
+        &self,
+        _list_box: &GtkHandle,
+        _child: &GtkHandle,
+        _position: i32,
+    ) {
+    }
+    pub const fn list_box_remove(&self, _list_box: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn list_box_reorder(
+        &self,
+        _list_box: &GtkHandle,
+        _child: &GtkHandle,
+        _position: i32,
+        _has_ref: bool,
+    ) {
+    }
+    pub const fn set_list_box_selection_mode(&self, _list_box: &GtkHandle, _mode: &str) {}
+    pub const fn set_list_box_show_separators(&self, _list_box: &GtkHandle, _show: bool) {}
+    pub const fn create_popover(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_popover_child(&self, _popover: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn popover_attach(&self, _popover: &GtkHandle, _anchor: &GtkHandle) {}
+    pub const fn popover_detach(&self, _popover: &GtkHandle) {}
+    pub const fn popover_popup(&self, _popover: &GtkHandle) {}
+    pub const fn popover_popdown(&self, _popover: &GtkHandle) {}
+    pub const fn set_popover_position(&self, _popover: &GtkHandle, _pos: &str) {}
+    pub const fn set_popover_autohide(&self, _popover: &GtkHandle, _autohide: bool) {}
+    pub const fn set_popover_has_arrow(&self, _popover: &GtkHandle, _has_arrow: bool) {}
+    pub const fn set_window_title(&self, _win: &GtkHandle, _title: &str) {}
+    pub const fn set_window_titlebar(&self, _win: &GtkHandle, _header_bar: &GtkHandle) {}
+    pub const fn clear_window_titlebar(&self, _win: &GtkHandle) {}
+    pub const fn set_header_bar_title(&self, _hb: &GtkHandle, _title: &str, _subtitle: &str) {}
+    pub const fn set_header_bar_show_title_buttons(&self, _hb: &GtkHandle, _show: bool) {}
+    pub const fn header_bar_pack_end(&self, _hb: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn header_bar_remove(&self, _hb: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn set_scrolled_child(&self, _scroll: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn clear_scrolled_child(&self, _scroll: &GtkHandle) {}
+    pub const fn set_scrolled_min_height(&self, _scroll: &GtkHandle, _min_height: i32) {}
+    pub const fn set_orientation(&self, _widget: &GtkHandle, _vertical: bool) {}
+    pub const fn set_box_spacing(&self, _bx: &GtkHandle, _spacing: i32) {}
+    pub const fn set_grid_row_spacing(&self, _grid: &GtkHandle, _row_spacing: u32) {}
+    pub const fn set_grid_column_spacing(&self, _grid: &GtkHandle, _col_spacing: u32) {}
+    pub const fn grid_attach(&self, _grid: &GtkHandle, _child: &GtkHandle, _col: i32, _row: i32) {}
+    pub const fn grid_remove(&self, _grid: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn set_hexpand(&self, _widget: &GtkHandle, _expand: bool) {}
+    pub const fn set_vexpand(&self, _widget: &GtkHandle, _expand: bool) {}
+    pub const fn set_halign(&self, _widget: &GtkHandle, _align: &str) {}
+    pub const fn set_valign(&self, _widget: &GtkHandle, _align: &str) {}
+    pub const fn set_uniform_margin(&self, _widget: &GtkHandle, _margin: i32) {}
+    pub const fn set_margin_side(&self, _widget: &GtkHandle, _side: &str, _margin: i32) {}
+    pub const fn create_drawing_area(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_drawing_area_content_size(
+        &self,
+        _widget: &GtkHandle,
+        _width: i32,
+        _height: i32,
+    ) {
+    }
+    pub const fn attach_drawing_area_draw_func(
+        &self,
+        _widget: &GtkHandle,
+        _packed_node_id: usize,
+    ) {
+    }
+    pub const fn queue_draw(&self, _widget: &GtkHandle) {}
+}

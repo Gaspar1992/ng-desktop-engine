@@ -469,3 +469,113 @@ impl Gtk4Sys {
         while ctx.iteration(false) {}
     }
 }
+
+#[cfg(not(target_os = "linux"))]
+use super::gtk4_sys::{Gtk4Sys, GtkHandle};
+
+#[cfg(not(target_os = "linux"))]
+#[allow(clippy::unused_self, dead_code)]
+impl Gtk4Sys {
+    pub const fn set_label_text(&self, _lbl: &GtkHandle, _text: &str) {}
+    pub const fn set_label_markup(&self, _lbl: &GtkHandle, _markup: &str) {}
+    pub const fn set_button_label(&self, _btn: &GtkHandle, _text: &str) {}
+    pub const fn set_entry_text(&self, _entry: &GtkHandle, _text: &str) {}
+    #[must_use]
+    pub const fn get_entry_text(&self, _entry: &GtkHandle) -> String {
+        String::new()
+    }
+    pub const fn set_entry_placeholder(&self, _entry: &GtkHandle, _placeholder: &str) {}
+    pub const fn set_switch_active(&self, _sw: &GtkHandle, _active: bool) {}
+    #[must_use]
+    pub const fn get_switch_active(&self, _sw: &GtkHandle) -> bool {
+        false
+    }
+    pub const fn set_check_button_label(&self, _chk: &GtkHandle, _text: &str) {}
+    pub const fn set_check_button_active(&self, _chk: &GtkHandle, _active: bool) {}
+    #[must_use]
+    pub const fn get_check_button_active(&self, _chk: &GtkHandle) -> bool {
+        false
+    }
+    pub const fn set_slider_value(&self, _scale: &GtkHandle, _val: f64) {}
+    #[must_use]
+    pub const fn get_slider_value(&self, _scale: &GtkHandle) -> i64 {
+        0
+    }
+    pub const fn set_drop_down_options(&self, _dd: &GtkHandle, _raw_csv: &str) {}
+    pub const fn set_drop_down_selected(&self, _dd: &GtkHandle, _idx: u32) {}
+    #[must_use]
+    pub const fn get_drop_down_selected(&self, _dd: &GtkHandle) -> i64 {
+        0
+    }
+    pub const fn add_css_class(&self, _widget: &GtkHandle, _class_name: &str) {}
+    pub const fn remove_css_class(&self, _widget: &GtkHandle, _class_name: &str) {}
+    pub const fn set_window_child(&self, _win: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn clear_window_child(&self, _win: &GtkHandle) {}
+    pub const fn box_append(&self, _bx: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn box_insert_after(
+        &self,
+        _bx: &GtkHandle,
+        _child: &GtkHandle,
+        _sibling: Option<&GtkHandle>,
+    ) {
+    }
+    pub const fn box_reorder_after(
+        &self,
+        _bx: &GtkHandle,
+        _child: &GtkHandle,
+        _sibling: Option<&GtkHandle>,
+    ) {
+    }
+    pub const fn box_remove(&self, _bx: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn destroy_window(&self, _win: &GtkHandle) {}
+    pub const fn connect_clicked(&self, _btn: &GtkHandle, _packed: usize) {}
+    pub const fn connect_editable_changed(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_entry_activate(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_search_entry_signals(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_text_view_changed(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_check_toggled(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_switch_active_notify(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_range_value_changed(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_spin_value_changed(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_drop_down_selected_notify(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_expander_expanded_notify(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_popover_closed(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn connect_edge_reached(&self, _scroll: &GtkHandle, _packed: usize) {}
+    pub const fn connect_scroll_adjustment(&self, _scroll: &GtkHandle, _packed: usize) {}
+    pub const fn connect_window_close_request(&self, _win: &GtkHandle, _packed: usize) {}
+    pub const fn connect_window_destroy(&self, _win: &GtkHandle, _packed: usize) {}
+    pub const fn connect_list_box_row_activated(&self, _list_box: &GtkHandle, _packed: usize) {}
+    #[must_use]
+    pub const fn scroll_metrics_json(&self, _scroll: &GtkHandle) -> Option<String> {
+        None
+    }
+    #[must_use]
+    pub const fn widget_size(&self, _widget: &GtkHandle) -> (i32, i32) {
+        (0, 0)
+    }
+    #[must_use]
+    pub const fn widget_scale_factor(&self, _widget: &GtkHandle) -> i32 {
+        1
+    }
+    #[must_use]
+    pub const fn window_flags(&self, _win: &GtkHandle) -> (bool, bool) {
+        (false, false)
+    }
+    pub const fn attach_click_gesture(
+        &self,
+        _widget: &GtkHandle,
+        _packed: usize,
+        _include_single_click: bool,
+    ) {
+    }
+    pub const fn attach_context_menu_gesture(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn attach_motion_controller(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn attach_focus_controller(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn attach_key_controller(&self, _widget: &GtkHandle, _packed: usize) {}
+    pub const fn attach_wheel_controller(&self, _widget: &GtkHandle, _packed: usize) {}
+    #[must_use]
+    pub const fn open_window_count(&self) -> u32 {
+        0
+    }
+    pub const fn step_main_context(&self, _may_block: bool) {}
+}
