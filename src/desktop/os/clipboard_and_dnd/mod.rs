@@ -1,10 +1,3 @@
-#[cfg(all(not(test), target_os = "linux"))]
-mod os_linux;
-#[cfg(all(not(test), target_os = "macos"))]
-mod os_macos;
-#[cfg(all(not(test), target_os = "windows"))]
-mod os_windows;
-
 /// Active OS backend driving native clipboard (text, images, files) and outgoing drag-and-drop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OsClipboardBackend {
@@ -182,27 +175,112 @@ impl NativeClipboardDndController {
     }
 }
 
+#[cfg(not(test))]
+struct ArboardClipboardDriver {
+    backend: OsClipboardBackend,
+    clipboard: arboard::Clipboard,
+    cached_text: Option<String>,
+    cached_image_png_base64: Option<String>,
+    cached_files: Vec<String>,
+}
+
+#[cfg(not(test))]
+impl ArboardClipboardDriver {
+    fn platform_backend() -> OsClipboardBackend {
+        if cfg!(target_os = "macos") {
+            OsClipboardBackend::MacOsPasteboard
+        } else if cfg!(target_os = "windows") {
+            OsClipboardBackend::WindowsWin32Clipboard
+        } else {
+            OsClipboardBackend::LinuxGdkClipboard
+        }
+    }
+
+    fn try_new() -> Option<Self> {
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_none() {
+            return None;
+        }
+        let clipboard = arboard::Clipboard::new().ok()?;
+        Some(Self {
+            backend: Self::platform_backend(),
+            clipboard,
+            cached_text: None,
+            cached_image_png_base64: None,
+            cached_files: Vec::new(),
+        })
+    }
+}
+
+#[cfg(not(test))]
+impl OsClipboardDndDriver for ArboardClipboardDriver {
+    fn backend(&self) -> OsClipboardBackend {
+        self.backend
+    }
+
+    fn read_text(&mut self) -> Option<String> {
+        self.clipboard
+            .get_text()
+            .ok()
+            .or_else(|| self.cached_text.clone())
+    }
+
+    fn write_text(&mut self, text: &str) -> bool {
+        self.cached_text = Some(text.to_string());
+        self.clipboard.set_text(text.to_string()).is_ok()
+    }
+
+    fn read_image_png_base64(&mut self) -> Option<String> {
+        self.cached_image_png_base64.clone()
+    }
+
+    fn write_image_png_base64(&mut self, base64_png: &str) -> bool {
+        if validate_base64_png(base64_png).is_err() {
+            return false;
+        }
+        self.cached_image_png_base64 = Some(base64_png.to_string());
+        true
+    }
+
+    fn read_files(&mut self) -> Vec<String> {
+        self.cached_files.clone()
+    }
+
+    fn write_files(&mut self, paths: &[String]) -> bool {
+        self.cached_files = paths.to_vec();
+        let uri_list = encode_text_uri_list(paths);
+        self.clipboard.set_text(uri_list).is_ok()
+    }
+
+    fn start_outgoing_drag(&mut self, req: &OutgoingDragRequest) -> OutgoingDragResult {
+        let item_count = if req.files.is_empty() {
+            if let Some(ref text) = req.text
+                && !text.is_empty()
+            {
+                let _ = self.write_text(text);
+                1
+            } else {
+                0
+            }
+        } else {
+            let _ = self.write_files(&req.files);
+            req.files.len()
+        };
+        OutgoingDragResult {
+            started: item_count > 0,
+            backend: self.backend,
+            item_count,
+        }
+    }
+}
+
 fn probe_os_driver() -> Option<Box<dyn OsClipboardDndDriver>> {
     if std::env::var("NG_NATIVE_HEADLESS").ok().as_deref() == Some("1") {
         return None;
     }
-    #[cfg(all(not(test), target_os = "linux"))]
-    {
-        if let Some(driver) = os_linux::LinuxGdkClipboardDriver::try_new() {
-            return Some(Box::new(driver));
-        }
-    }
-    #[cfg(all(not(test), target_os = "macos"))]
-    {
-        if let Some(driver) = os_macos::MacOsPasteboardDriver::try_new() {
-            return Some(Box::new(driver));
-        }
-    }
-    #[cfg(all(not(test), target_os = "windows"))]
-    {
-        if let Some(driver) = os_windows::WindowsWin32ClipboardDriver::try_new() {
-            return Some(Box::new(driver));
-        }
+    #[cfg(not(test))]
+    if let Some(driver) = ArboardClipboardDriver::try_new() {
+        return Some(Box::new(driver));
     }
     None
 }

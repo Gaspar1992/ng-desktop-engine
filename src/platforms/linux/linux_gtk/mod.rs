@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 mod commands;
 mod hierarchy;
 mod widget_factory;
@@ -205,7 +203,7 @@ impl Drop for GtkLinuxBackend {
         if has_open_windows {
             for (_, widget) in &drained {
                 if widget.kind == GtkWidgetType::Popover
-                    && let Some(handle) = widget.handle
+                    && let Some(ref handle) = widget.handle
                 {
                     gtk.popover_detach(handle);
                 }
@@ -216,18 +214,11 @@ impl Drop for GtkLinuxBackend {
                 let packed = pack_node_id(id);
                 if has_open_windows
                     && !is_window_destroyed(packed)
-                    && let Some(handle) = widget.handle
+                    && let Some(ref handle) = widget.handle
                 {
                     gtk.destroy_window(handle);
                 }
                 clear_window_destroyed(packed);
-            }
-        }
-        for (_, widget) in &drained {
-            if !widget.kind.is_toplevel()
-                && let Some(handle) = widget.handle
-            {
-                gtk.unref_widget(handle);
             }
         }
     }
@@ -330,7 +321,7 @@ impl GtkLinuxBackend {
             .iter()
             .filter(|(id, widget)| {
                 widget.kind.is_toplevel()
-                    && widget.handle.is_some_and(|handle| {
+                    && widget.handle.as_ref().is_some_and(|handle| {
                         !is_window_destroyed(pack_node_id(**id)) && gtk.widget_is_visible(handle)
                     })
             })
@@ -427,7 +418,7 @@ impl GtkLinuxBackend {
             for node_id in pending_scrolls {
                 if let Some(w) = self.widgets.get(&node_id)
                     && w.kind == GtkWidgetType::Scroll
-                    && let (Some(h), Some((x, y))) = (w.handle, w.scroll_position)
+                    && let (Some(h), Some((x, y))) = (&w.handle, w.scroll_position)
                 {
                     gtk.set_scroll_position(h, x, y);
                 }
@@ -444,7 +435,7 @@ impl GtkLinuxBackend {
             && let Some(gtk) = &self.gtk
         {
             for widget in self.widgets.values().filter(|w| w.pulsing) {
-                if let Some(handle) = widget.handle {
+                if let Some(ref handle) = widget.handle {
                     gtk.pulse_progress_bar(handle);
                 }
             }
@@ -455,7 +446,7 @@ impl GtkLinuxBackend {
                     continue;
                 }
                 if let Some(widget) = self.widgets.get(&ev.node)
-                    && let Some(handle) = widget.handle
+                    && let Some(ref handle) = widget.handle
                 {
                     ev.payload = match widget.kind {
                         GtkWidgetType::Entry
@@ -507,7 +498,7 @@ impl GtkLinuxBackend {
                 prev_states.remove(&id);
                 continue;
             }
-            let Some(handle) = widget.handle else {
+            let Some(ref handle) = widget.handle else {
                 continue;
             };
             let (w, h) = gtk.widget_size(handle);
@@ -816,7 +807,7 @@ mod tests {
                 text: String::from("{\n  \"ok\": true\n}"),
             },
         ]);
-        if let (Some(gtk), Some(handle)) = (&backend.gtk, backend.widgets[&tv].handle) {
+        if let (Some(gtk), Some(handle)) = (&backend.gtk, &backend.widgets[&tv].handle) {
             assert_eq!(gtk.get_text_view_text(handle), "{\n  \"ok\": true\n}");
         }
     }
@@ -892,7 +883,7 @@ mod tests {
             backend.dom_id_to_node.get("btn_quick_actions"),
             Some(&btn_id)
         );
-        if let (Some(gtk), Some(handle)) = (&backend.gtk, backend.widgets[&entry_id].handle) {
+        if let (Some(gtk), Some(handle)) = (&backend.gtk, &backend.widgets[&entry_id].handle) {
             assert_eq!(gtk.get_entry_text(handle), "workspace/workbench.json");
         }
     }
@@ -991,14 +982,12 @@ mod tests {
         );
         if let (Some(gtk), Some(box_h), Some(f1_h), Some(f2_h)) = (
             &backend.gtk,
-            backend.widgets[&box_id].handle,
-            backend.widgets[&file1_id].handle,
-            backend.widgets[&file2_id].handle,
+            &backend.widgets[&box_id].handle,
+            &backend.widgets[&file1_id].handle,
+            &backend.widgets[&file2_id].handle,
         ) {
-            unsafe {
-                assert_eq!((gtk.gtk_widget_get_parent)(f1_h.0), box_h.0);
-                assert_eq!((gtk.gtk_widget_get_parent)(f2_h.0), box_h.0);
-            }
+            assert_eq!(gtk.widget_parent(f1_h).as_ref(), Some(box_h));
+            assert_eq!(gtk.widget_parent(f2_h).as_ref(), Some(box_h));
         }
     }
 

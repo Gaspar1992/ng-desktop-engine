@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 use super::super::gtk4_callbacks::{
     clear_window_destroyed, is_window_destroyed, pack_node_id, set_window_prevent_close,
 };
@@ -16,7 +14,9 @@ impl GtkLinuxBackend {
         let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&id)) else {
             return;
         };
-        let Some(handle) = widget.handle else { return };
+        let Some(ref handle) = widget.handle else {
+            return;
+        };
         if widget.kind.is_toplevel() && is_window_destroyed(pack_node_id(id)) {
             return;
         }
@@ -92,7 +92,7 @@ impl GtkLinuxBackend {
                     return;
                 };
                 if widget.kind.is_toplevel()
-                    && let Some(handle) = widget.handle
+                    && let Some(ref handle) = widget.handle
                 {
                     gtk.configure_window_icon(handle, &icon.app_id, &self.icon_search_dir);
                 }
@@ -174,7 +174,7 @@ impl GtkLinuxBackend {
             return;
         };
         if let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&node))
-            && let Some(handle) = widget.handle
+            && let Some(ref handle) = widget.handle
         {
             if add {
                 gtk.add_css_class(handle, &class_name);
@@ -247,17 +247,13 @@ impl GtkLinuxBackend {
         set_window_prevent_close(packed, false);
         clear_canvas_buffer(packed);
         if let Some(widget) = self.widgets.remove(&id)
-            && let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle)
+            && let (Some(gtk), Some(ref handle)) = (&self.gtk, widget.handle)
         {
             if widget.kind == GtkWidgetType::Popover {
                 gtk.popover_detach(handle);
             }
-            if widget.kind.is_toplevel() {
-                if !is_window_destroyed(packed) {
-                    gtk.destroy_window(handle);
-                }
-            } else {
-                gtk.unref_widget(handle);
+            if widget.kind.is_toplevel() && !is_window_destroyed(packed) {
+                gtk.destroy_window(handle);
             }
         }
         clear_window_destroyed(packed);

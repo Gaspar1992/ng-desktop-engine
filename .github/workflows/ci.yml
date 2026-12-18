@@ -60,10 +60,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-1 \
+            libgtk-4-dev \
             libadwaita-1-0 \
+            libadwaita-1-dev \
             libjavascriptcoregtk-6.0-1 \
             libsoup-3.0-0 \
             libsqlite3-0 \
+            pkg-config \
             xvfb \
             xauth
 
@@ -191,7 +194,7 @@ jobs:
           hdiutil verify "${DMG_FILE}"
 
   msrv-and-audit:
-    name: Rust MSRV (1.88) & Security Audits
+    name: Rust MSRV (1.92) & Security Audits
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -217,13 +220,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-1 \
+            libgtk-4-dev \
             libadwaita-1-0 \
+            libadwaita-1-dev \
             libjavascriptcoregtk-6.0-1 \
             libsoup-3.0-0 \
-            libsqlite3-0
+            libsqlite3-0 \
+            pkg-config
 
-      - name: Setup Rust MSRV toolchain (1.88)
-        uses: dtolnay/rust-toolchain@1.88
+      - name: Setup Rust MSRV toolchain (1.92)
+        uses: dtolnay/rust-toolchain@1.92
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
