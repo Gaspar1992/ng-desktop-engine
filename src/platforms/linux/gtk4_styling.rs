@@ -105,7 +105,7 @@ impl GtkLinuxBackend {
     fn apply_container_attribute(
         gtk: &Gtk4Sys,
         kind: GtkWidgetType,
-        handle: GtkHandle,
+        handle: &GtkHandle,
         key: &str,
         value: &str,
     ) -> bool {
@@ -171,7 +171,7 @@ impl GtkLinuxBackend {
     fn apply_phase8_container_attribute(
         gtk: &Gtk4Sys,
         kind: GtkWidgetType,
-        handle: GtkHandle,
+        handle: &GtkHandle,
         key: &str,
         value: &str,
     ) -> bool {
@@ -250,7 +250,7 @@ impl GtkLinuxBackend {
         if key == "gpu-commands" {
             if let Ok(gpu_cmds) = parse_gpu_commands(value) {
                 set_canvas_gpu_commands(packed, gpu_cmds);
-                if let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle) {
+                if let (Some(gtk), Some(handle)) = (&self.gtk, &widget.handle) {
                     gtk.queue_draw(handle);
                 }
             }
@@ -258,7 +258,7 @@ impl GtkLinuxBackend {
         }
         if let Ok(commands) = parse_canvas_commands(value) {
             set_canvas_commands(packed, commands);
-            if let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle) {
+            if let (Some(gtk), Some(handle)) = (&self.gtk, &widget.handle) {
                 gtk.queue_draw(handle);
             }
         }
@@ -282,7 +282,7 @@ impl GtkLinuxBackend {
                 if let Some(w) = self.widgets.get_mut(&node) {
                     w.popover.open = is_open;
                     w.visibility = WidgetVisibility::from_bool(is_open);
-                    if let (Some(gtk), Some(handle)) = (&self.gtk, w.handle) {
+                    if let (Some(gtk), Some(handle)) = (&self.gtk, &w.handle) {
                         if is_open {
                             gtk.popover_popup(handle);
                         } else {
@@ -362,10 +362,10 @@ impl GtkLinuxBackend {
         let coords = NativeSceneState::parse_scroll_coords(value);
         if let Some(w) = self.widgets.get_mut(&node) {
             w.scroll_position = coords;
-            let handle = w.handle;
+            let handle = w.handle.clone();
             let is_scroll = w.kind == GtkWidgetType::Scroll;
             if let Some((x, y)) = coords {
-                if is_scroll && let (Some(gtk), Some(h)) = (&self.gtk, handle) {
+                if is_scroll && let (Some(gtk), Some(ref h)) = (&self.gtk, handle) {
                     gtk.set_scroll_position(h, x, y);
                 }
                 self.pending_scroll_nodes.borrow_mut().insert(node);
@@ -415,7 +415,7 @@ impl GtkLinuxBackend {
                 let packed = pack_node_id(node);
                 w.prevent_close = false;
                 set_window_prevent_close(packed, false);
-                if let Some(handle) = w.handle.take()
+                if let Some(ref handle) = w.handle.take()
                     && !is_window_destroyed(packed)
                     && let Some(gtk) = &self.gtk
                 {
@@ -428,7 +428,7 @@ impl GtkLinuxBackend {
             let modal = NativeSceneState::parse_truthy_attr(value);
             if let Some(w) = self.widgets.get_mut(&node) {
                 w.dialog.modal = modal;
-                if let (Some(gtk), Some(handle)) = (&self.gtk, w.handle)
+                if let (Some(gtk), Some(handle)) = (&self.gtk, &w.handle)
                     && w.kind == GtkWidgetType::Dialog
                 {
                     gtk.set_window_modal(handle, modal);
@@ -446,9 +446,9 @@ impl GtkLinuxBackend {
                 self.resolve_transient_window_handle(node, target_opt.as_deref())
                 && let (Some(gtk), Some(w)) = (&self.gtk, self.widgets.get(&node))
                 && w.kind == GtkWidgetType::Dialog
-                && let Some(handle) = w.handle
+                && let Some(ref handle) = w.handle
             {
-                gtk.set_window_transient_for(handle, Some(target_handle));
+                gtk.set_window_transient_for(handle, Some(&target_handle));
             }
             return true;
         }
@@ -484,31 +484,31 @@ impl GtkLinuxBackend {
         if delta.is_empty() {
             return;
         }
-        let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle) else {
+        let (Some(gtk), Some(handle)) = (&self.gtk, widget.handle.clone()) else {
             return;
         };
         let kind = widget.kind;
         let packed = pack_node_id(node);
         if delta.contains(EventMask::CLICK) {
-            gtk.attach_click_gesture(handle, packed, kind != GtkWidgetType::Button);
+            gtk.attach_click_gesture(&handle, packed, kind != GtkWidgetType::Button);
         }
         if delta.contains(EventMask::CONTEXT_MENU) {
-            gtk.attach_context_menu_gesture(handle, packed);
+            gtk.attach_context_menu_gesture(&handle, packed);
         }
         if delta.contains(EventMask::POINTER_MOTION) {
-            gtk.attach_motion_controller(handle, packed);
+            gtk.attach_motion_controller(&handle, packed);
         }
         if delta.contains(EventMask::FOCUS) {
-            gtk.attach_focus_controller(handle, packed);
+            gtk.attach_focus_controller(&handle, packed);
         }
         if delta.contains(EventMask::KEYBOARD) {
-            gtk.attach_key_controller(handle, packed);
+            gtk.attach_key_controller(&handle, packed);
         }
         if delta.contains(EventMask::WHEEL) {
-            gtk.attach_wheel_controller(handle, packed);
+            gtk.attach_wheel_controller(&handle, packed);
         }
         if delta.contains(EventMask::CLOSE_REQUEST) && kind.is_toplevel() {
-            gtk.connect_window_close_request(handle, packed);
+            gtk.connect_window_close_request(&handle, packed);
         }
     }
 
@@ -541,7 +541,7 @@ impl GtkLinuxBackend {
         }
         let kind = w.kind;
         let (min_v, max_v) = w.value_range;
-        if let (Some(gtk), Some(handle)) = (&self.gtk, w.handle) {
+        if let (Some(gtk), Some(ref handle)) = (&self.gtk, w.handle.clone()) {
             match kind {
                 GtkWidgetType::Slider => gtk.set_slider_range(handle, min_v, max_v),
                 GtkWidgetType::SpinButton => gtk.set_spin_button_range(handle, min_v, max_v),
@@ -566,11 +566,11 @@ impl GtkLinuxBackend {
             return true;
         };
         let widget_kind = widget.kind;
-        let Some(handle) = widget.handle else {
+        let Some(handle) = widget.handle.clone() else {
             return true;
         };
         if key == "min-height" && widget_kind == GtkWidgetType::Scroll {
-            gtk.set_scrolled_min_height(handle, px);
+            gtk.set_scrolled_min_height(&handle, px);
             return true;
         }
         if let Some(w) = self.widgets.get_mut(&node) {
@@ -579,10 +579,10 @@ impl GtkLinuxBackend {
             } else {
                 w.size_request.1 = px;
             }
-            gtk.set_size_request(handle, w.size_request.0, w.size_request.1);
+            gtk.set_size_request(&handle, w.size_request.0, w.size_request.1);
             if widget_kind == GtkWidgetType::Canvas {
                 gtk.set_drawing_area_content_size(
-                    handle,
+                    &handle,
                     w.size_request.0.max(0),
                     w.size_request.1.max(0),
                 );
@@ -610,7 +610,9 @@ impl GtkLinuxBackend {
             return;
         };
         let widget_kind = widget.kind;
-        let Some(handle) = widget.handle else { return };
+        let Some(ref handle) = widget.handle else {
+            return;
+        };
         if key == "indeterminate" && widget_kind == GtkWidgetType::ProgressBar {
             let pulsing = value != "false" && value != "0";
             if let Some(w) = self.widgets.get_mut(&node) {
@@ -672,7 +674,7 @@ impl GtkLinuxBackend {
     fn apply_visibility_and_expand(
         gtk: &Gtk4Sys,
         kind: GtkWidgetType,
-        handle: GtkHandle,
+        handle: &GtkHandle,
         key: &str,
         value: &str,
     ) {
@@ -695,7 +697,7 @@ impl GtkLinuxBackend {
     fn apply_interactive_attribute(
         gtk: &Gtk4Sys,
         kind: GtkWidgetType,
-        handle: GtkHandle,
+        handle: &GtkHandle,
         key: &str,
         value: &str,
     ) {
@@ -743,7 +745,7 @@ impl GtkLinuxBackend {
     fn apply_extended_input_attribute(
         gtk: &Gtk4Sys,
         kind: GtkWidgetType,
-        handle: GtkHandle,
+        handle: &GtkHandle,
         key: &str,
         value: &str,
     ) {
@@ -781,7 +783,7 @@ impl GtkLinuxBackend {
     pub(super) fn apply_style_rule_layout(&mut self, node: NodeId, rule: &StyleRule) {
         if (rule.min_width.is_some() || rule.min_height.is_some())
             && let (Some(gtk), Some(w)) = (&self.gtk, self.widgets.get_mut(&node))
-            && let Some(handle) = w.handle
+            && let Some(ref handle) = w.handle
         {
             if let Some(mw) = rule.min_width
                 && w.size_request.0 < 0
@@ -798,7 +800,9 @@ impl GtkLinuxBackend {
         let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&node)) else {
             return;
         };
-        let Some(handle) = widget.handle else { return };
+        let Some(ref handle) = widget.handle else {
+            return;
+        };
         let kind = widget.kind;
         if let Some(orient) = &rule.orientation
             && matches!(
@@ -814,7 +818,7 @@ impl GtkLinuxBackend {
     fn apply_style_rule_spacing_and_align(
         gtk: &Gtk4Sys,
         kind: GtkWidgetType,
-        handle: GtkHandle,
+        handle: &GtkHandle,
         rule: &StyleRule,
     ) {
         if rule.spacing > 0 {
