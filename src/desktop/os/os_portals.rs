@@ -1,5 +1,3 @@
-#![cfg_attr(not(target_os = "linux"), allow(unsafe_code))]
-
 use crate::desktop::DesktopTheme;
 #[cfg(not(target_os = "linux"))]
 use crate::ffi_dl::DynLib;
@@ -46,71 +44,35 @@ pub fn probe_os_portal_driver() -> bool {
         true
     }
     #[cfg(target_os = "macos")]
-    unsafe {
-        DynLib::open(c"/System/Library/Frameworks/AppKit.framework/AppKit").is_some()
+    {
+        DynLib::exists(c"/System/Library/Frameworks/AppKit.framework/AppKit")
     }
     #[cfg(target_os = "windows")]
-    unsafe {
-        type OpenClipboardFn = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
-        type GetOpenFileNameWFn = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
-        let user32_ok = DynLib::open(c"user32.dll")
-            .and_then(|d| d.sym::<OpenClipboardFn>(c"OpenClipboard"))
-            .is_some();
-        let comdlg_ok = DynLib::open(c"comdlg32.dll")
-            .and_then(|d| d.sym::<GetOpenFileNameWFn>(c"GetOpenFileNameW"))
-            .is_some();
+    {
+        let user32_ok =
+            DynLib::probe_symbols(c"user32.dll", &[("OpenClipboard", c"OpenClipboard")])
+                .is_some_and(|v| !v.is_empty());
+        let comdlg_ok = DynLib::probe_symbols(
+            c"comdlg32.dll",
+            &[("GetOpenFileNameW", c"GetOpenFileNameW")],
+        )
+        .is_some_and(|v| !v.is_empty());
         user32_ok && comdlg_ok
     }
 }
 
 #[cfg(target_os = "windows")]
 fn probe_windows_apps_use_light_theme() -> Option<DesktopTheme> {
-    use std::ffi::c_void;
-
-    type RegGetValueWFn = unsafe extern "system" fn(
-        *mut c_void,
-        *const u16,
-        *const u16,
-        u32,
-        *mut u32,
-        *mut c_void,
-        *mut u32,
-    ) -> i32;
-
-    // Sign-extended 32-bit LONG handle per Windows SDK winreg.h: ((HKEY)(ULONG_PTR)((LONG)0x80000001)).
-    const HKEY_CURRENT_USER: isize = -0x7fff_ffff;
-    const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
-
-    fn encode_wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    unsafe {
-        let advapi = DynLib::open(c"advapi32.dll")?;
-        let reg_get_value: RegGetValueWFn = advapi.sym(c"RegGetValueW")?;
-        let subkey = encode_wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        let value_name = encode_wide("AppsUseLightTheme");
-        let mut data: u32 = 0;
-        let mut size: u32 = u32::try_from(size_of::<u32>()).ok()?;
-        let status = reg_get_value(
-            HKEY_CURRENT_USER as *mut c_void,
-            subkey.as_ptr(),
-            value_name.as_ptr(),
-            RRF_RT_REG_DWORD,
-            std::ptr::null_mut(),
-            (&raw mut data).cast::<c_void>(),
-            &raw mut size,
-        );
-        if status == 0 {
-            Some(if data != 0 {
-                DesktopTheme::Light
-            } else {
-                DesktopTheme::Dark
-            })
-        } else {
-            None
-        }
-    }
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .ok()?;
+    let data: u32 = key.get_value("AppsUseLightTheme").ok()?;
+    Some(if data != 0 {
+        DesktopTheme::Light
+    } else {
+        DesktopTheme::Dark
+    })
 }
 
 /// Detects the active desktop color scheme across Linux (`GTK_THEME`), Windows Registry

@@ -1,10 +1,8 @@
-#![cfg_attr(not(target_os = "linux"), allow(unsafe_code))]
+#![cfg_attr(target_os = "windows", allow(unsafe_code))]
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
 use crate::ffi_dl::DynLib;
 use std::env;
-#[cfg(target_os = "macos")]
-use std::ffi::{CStr, c_char, c_void};
 use std::path::{Path, PathBuf};
 
 /// Normalizes a POSIX/GLib locale string (e.g. `es_ES.UTF-8`) into a BCP-47 tag (`es-ES`).
@@ -16,122 +14,13 @@ pub(crate) fn normalize_bcp47_locale(raw: &str) -> Option<String> {
     Some(base.replace('_', "-"))
 }
 
-#[cfg(target_os = "linux")]
 fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
-    let locale = gtk4::glib::language_names()
-        .into_iter()
-        .find_map(|raw| normalize_bcp47_locale(&raw));
-    let tz_id = gtk4::glib::TimeZone::local().identifier();
-    let timezone = (!tz_id.trim().is_empty()).then(|| tz_id.to_string());
+    let locale = sys_locale::get_locale().and_then(|raw| normalize_bcp47_locale(&raw));
+    let timezone = iana_time_zone::get_timezone()
+        .ok()
+        .map(|tz| tz.trim().to_string())
+        .filter(|tz| !tz.is_empty());
     (locale, timezone)
-}
-
-#[cfg(target_os = "macos")]
-fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
-    type CfCopyFn = unsafe extern "C" fn() -> *mut c_void;
-    type CfGetStrFn = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
-    type CfStringGetCStringFn = unsafe extern "C" fn(*mut c_void, *mut c_char, isize, u32) -> u8;
-    type CfReleaseFn = unsafe extern "C" fn(*mut c_void);
-
-    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
-
-    unsafe fn cf_string_to_rust(
-        cf_str: *mut c_void,
-        get_cstr: CfStringGetCStringFn,
-    ) -> Option<String> {
-        if cf_str.is_null() {
-            return None;
-        }
-        let mut buf = [0_i8; 256];
-        let ok = unsafe {
-            get_cstr(
-                cf_str,
-                buf.as_mut_ptr(),
-                isize::try_from(buf.len()).ok()?,
-                K_CF_STRING_ENCODING_UTF8,
-            )
-        };
-        if ok == 0 {
-            return None;
-        }
-        let text = unsafe { CStr::from_ptr(buf.as_ptr()) }
-            .to_string_lossy()
-            .into_owned();
-        if text.trim().is_empty() {
-            None
-        } else {
-            Some(text)
-        }
-    }
-
-    unsafe {
-        let Some(cf) =
-            DynLib::open(c"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
-        else {
-            return (None, None);
-        };
-        let Some(get_cstr) = cf.sym::<CfStringGetCStringFn>(c"CFStringGetCString") else {
-            return (None, None);
-        };
-        let Some(cf_release) = cf.sym::<CfReleaseFn>(c"CFRelease") else {
-            return (None, None);
-        };
-
-        let mut locale = None;
-        if let (Some(copy_locale), Some(get_ident)) = (
-            cf.sym::<CfCopyFn>(c"CFLocaleCopyCurrent"),
-            cf.sym::<CfGetStrFn>(c"CFLocaleGetIdentifier"),
-        ) {
-            let loc = copy_locale();
-            if !loc.is_null() {
-                if let Some(raw) = cf_string_to_rust(get_ident(loc), get_cstr) {
-                    locale = normalize_bcp47_locale(&raw);
-                }
-                cf_release(loc);
-            }
-        }
-
-        let mut timezone = None;
-        if let (Some(copy_tz), Some(get_tz_name)) = (
-            cf.sym::<CfCopyFn>(c"CFTimeZoneCopySystem"),
-            cf.sym::<CfGetStrFn>(c"CFTimeZoneGetName"),
-        ) {
-            let tz = copy_tz();
-            if !tz.is_null() {
-                timezone = cf_string_to_rust(get_tz_name(tz), get_cstr);
-                cf_release(tz);
-            }
-        }
-
-        (locale, timezone)
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
-    type GetUserDefaultLocaleNameFn =
-        unsafe extern "system" fn(*mut u16, std::ffi::c_int) -> std::ffi::c_int;
-
-    let locale = unsafe {
-        DynLib::open(c"kernel32.dll").and_then(|kernel| {
-            let get_locale: GetUserDefaultLocaleNameFn = kernel.sym(c"GetUserDefaultLocaleName")?;
-            let mut buf = [0_u16; 85];
-            let len = get_locale(buf.as_mut_ptr(), std::ffi::c_int::try_from(buf.len()).ok()?);
-            if len > 1 {
-                let slice_len = usize::try_from(len - 1).ok()?;
-                let raw = String::from_utf16_lossy(&buf[..slice_len]);
-                normalize_bcp47_locale(&raw)
-            } else {
-                None
-            }
-        })
-    };
-    (locale, None)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn probe_os_locale_and_timezone() -> (Option<String>, Option<String>) {
-    (None, None)
 }
 
 #[cfg(target_os = "linux")]

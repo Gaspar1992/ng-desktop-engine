@@ -43,10 +43,15 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 wgpu = { version = "30.0.2", optional = true }
 pollster = { version = "1.0.3", optional = true }
 raw-window-handle = { version = "0.6.2", optional = true }
+sys-locale = "0.3"
+iana-time-zone = "0.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk4 = { version = "0.11", features = ["v4_8"] }
 libadwaita = { version = "0.9", features = ["v1_2"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.56"
 
 [lints.rust]
 unsafe_code = "deny"

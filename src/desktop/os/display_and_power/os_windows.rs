@@ -13,8 +13,8 @@ pub(super) fn probe_monitors() -> Vec<MonitorInfo> {
         right: i32,
         bottom: i32,
     }
-    type GetSystemMetricsFn = unsafe extern "C" fn(c_int) -> c_int;
-    type SystemParametersInfoWFn = unsafe extern "C" fn(u32, u32, *mut c_void, u32) -> c_int;
+    type GetSystemMetricsFn = unsafe extern "system" fn(c_int) -> c_int;
+    type SystemParametersInfoWFn = unsafe extern "system" fn(u32, u32, *mut c_void, u32) -> c_int;
 
     unsafe {
         let Some(user32) = DynLib::open(c"user32.dll") else {
@@ -58,7 +58,7 @@ pub(super) fn probe_monitors() -> Vec<MonitorInfo> {
 }
 
 pub(super) fn set_execution_state(active: bool, keep_display: bool) {
-    type SetThreadExecutionStateFn = unsafe extern "C" fn(u32) -> u32;
+    type SetThreadExecutionStateFn = unsafe extern "system" fn(u32) -> u32;
     const ES_CONTINUOUS: u32 = 0x8000_0000;
     const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
     const ES_DISPLAY_REQUIRED: u32 = 0x0000_0002;
