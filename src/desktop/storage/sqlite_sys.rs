@@ -129,7 +129,9 @@ fn value_ref_to_string(value: ValueRef<'_>) -> String {
         ValueRef::Null => String::new(),
         ValueRef::Integer(val) => val.to_string(),
         ValueRef::Real(val) => val.to_string(),
-        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
     }
 }
 
@@ -217,7 +219,8 @@ impl NativeSqliteDatabase {
             Ok(conn) => {
                 let _ = conn.execute_batch("PRAGMA busy_timeout=5000;");
                 if path.trim() != ":memory:" {
-                    let _ = conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
+                    let _ =
+                        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
                 }
                 Self {
                     backend: OsSqliteBackend::current(),
