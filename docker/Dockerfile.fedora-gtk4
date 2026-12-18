@@ -11,8 +11,11 @@ RUN dnf install -y \
     git \
     glibc-devel \
     gtk4 \
+    gtk4-devel \
     libadwaita \
+    libadwaita-devel \
     libsoup3 \
+    pkgconf-pkg-config \
     sqlite-libs \
     webkitgtk6.0 \
     xorg-x11-server-Xvfb \
