@@ -58,7 +58,7 @@ import { SearchDialogComponent } from './layout/search-dialog.component';
       top: 0;
       z-index: 100;
       padding: 0.65rem 1rem;
-      background: var(--accent);
+      background: var(--btn-primary-bg);
       color: #ffffff;
       font-weight: 700;
       border-radius: 0 0 8px 0;

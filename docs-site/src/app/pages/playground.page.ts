@@ -270,21 +270,29 @@ import { PlaygroundPreviewNodeComponent } from './playground-preview-node.compon
     }
 
     .window-preview.preview-light {
-      --bg-elevated: #ffffff;
-      --surface: #f4f5f7;
-      --border: #d8dce6;
-      --text: #151821;
-      background: #f6f7fb;
-      color: #151821;
+      color-scheme: light;
+      --bg-elevated: var(--preview-light-bg-elevated);
+      --surface: var(--preview-light-surface);
+      --surface-muted: var(--preview-light-surface-muted);
+      --border: var(--preview-light-border);
+      --border-strong: var(--preview-light-border-strong);
+      --text: var(--preview-light-text);
+      --text-muted: var(--preview-light-text-muted);
+      background: var(--preview-light-bg);
+      color: var(--text);
     }
 
     .window-preview.preview-dark {
-      --bg-elevated: #171a23;
-      --surface: #202431;
-      --border: #32384b;
-      --text: #eef1f8;
-      background: #11141c;
-      color: #eef1f8;
+      color-scheme: dark;
+      --bg-elevated: var(--preview-dark-bg-elevated);
+      --surface: var(--preview-dark-surface);
+      --surface-muted: var(--preview-dark-surface-muted);
+      --border: var(--preview-dark-border);
+      --border-strong: var(--preview-dark-border-strong);
+      --text: var(--preview-dark-text);
+      --text-muted: var(--preview-dark-text-muted);
+      background: var(--preview-dark-bg);
+      color: var(--text);
     }
 
     .window-chrome {
