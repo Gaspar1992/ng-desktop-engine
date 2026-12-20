@@ -1221,6 +1221,17 @@ impl NativeHttpEngine {
 }
 
 #[cfg(test)]
+pub(crate) fn has_live_outbound_http_transport() -> bool {
+    (OsHttpPlatform::current() == OsHttpPlatform::LinuxLibsoup && LibsoupSys::try_load().is_some())
+        || Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1593,8 +1604,20 @@ mod tests {
         )
     }
 
+    fn curl_is_available() -> bool {
+        Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
     #[test]
     fn follows_allowed_redirects_and_blocks_disallowed_cross_host_and_loops() {
+        if !has_live_outbound_http_transport() {
+            return;
+        }
         let (
             allowed_port,
             _disallowed_port,
@@ -1637,16 +1660,18 @@ mod tests {
         assert_eq!(blocked_loop.status, 400);
 
         // Also explicitly exercise the curl transport path (non-LinuxLibsoup platform).
-        let curl_blocked = perform_outbound_detached(
-            &NativeHttpRequest::new(
-                "GET",
-                format!("http://127.0.0.1:{allowed_port}/redir-to-disallowed"),
-            ),
-            5_000,
-            OsHttpPlatform::MacOsUrlSession,
-            &perms,
-        );
-        assert_eq!(curl_blocked.status, 403);
+        if curl_is_available() {
+            let curl_blocked = perform_outbound_detached(
+                &NativeHttpRequest::new(
+                    "GET",
+                    format!("http://127.0.0.1:{allowed_port}/redir-to-disallowed"),
+                ),
+                5_000,
+                OsHttpPlatform::MacOsUrlSession,
+                &perms,
+            );
+            assert_eq!(curl_blocked.status, 403);
+        }
 
         stop.store(true, Ordering::SeqCst);
         let _ = allowed_thread.join();

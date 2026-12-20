@@ -868,7 +868,14 @@ mod tests {
         assert!(eval_out.contains(r#""v1":403"#), "{eval_out}");
         assert!(eval_out.contains(r#""v2":403"#), "{eval_out}");
         assert!(eval_out.contains(r#""v3Denied":true"#), "{eval_out}");
-        assert!(eval_out.contains(r#""v4":403"#), "{eval_out}");
+        if crate::desktop::net::http_native::has_live_outbound_http_transport() {
+            assert!(eval_out.contains(r#""v4":403"#), "{eval_out}");
+        } else {
+            assert!(
+                eval_out.contains(r#""v4":403"#) || eval_out.contains(r#""v4":500"#),
+                "{eval_out}"
+            );
+        }
 
         stop.store(true, Ordering::SeqCst);
         let _ = allowed_thread.join();
