@@ -1,9 +1,10 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
 
 @Component({
   selector: 'docs-pokedex-showcase-page',
-  imports: [RouterLink],
+  imports: [RouterLink, DocsCodeBlockComponent],
   template: `
     <div class="docs-container showcase-shell">
       <header class="page-head">
@@ -53,7 +54,10 @@ import { RouterLink } from '@angular/router';
 
       <section class="card code-walkthrough">
         <h2>Core Shell &amp; Granular Imports (examples/counter-app)</h2>
-        <pre><code>{{ sampleTemplate }}</code></pre>
+        <docs-code-block
+          [code]="sampleTemplate"
+          ariaLabel="Pokédex shell and granular imports template"
+        />
         <div class="cta-row">
           <a routerLink="/playground" class="btn btn-primary">Try Pokédex Preset in Playground</a>
           <a routerLink="/widgets" class="btn">Inspect Paned &amp; Virtual Grid Primitives</a>

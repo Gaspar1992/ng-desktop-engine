@@ -1,13 +1,15 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DocsLiveAnnouncerService } from '../core/live-announcer.service';
 import { compilePlaygroundToNgb } from '../core/ngb-playground-compiler';
 import { DocsThemeService } from '../core/theme.service';
 import { COMPARISON_ROWS } from '../data/architecture-pillars.data';
 import { PLAYGROUND_PRESETS } from '../data/playground-presets.data';
+import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
 
 @Component({
   selector: 'docs-home-page',
-  imports: [RouterLink],
+  imports: [RouterLink, DocsCodeBlockComponent],
   template: `
     <div class="docs-container home-shell">
       <section class="hero-card">
@@ -21,7 +23,12 @@ import { PLAYGROUND_PRESETS } from '../data/playground-presets.data';
 
         <div class="cli-install-bar" role="region" aria-label="Quick install command">
           <code>ng add &#64;ng-desktop/builders</code>
-          <button type="button" class="btn btn-primary copy-btn" (click)="copyInstallCommand()">
+          <button
+            type="button"
+            class="btn btn-primary copy-btn"
+            aria-label="Copy quick install command"
+            (click)="copyInstallCommand()"
+          >
             {{ copiedInstall() ? 'Copied' : 'Copy Command' }}
           </button>
         </div>
@@ -105,9 +112,11 @@ import { PLAYGROUND_PRESETS } from '../data/playground-presets.data';
           </p>
           <a routerLink="/playground" class="btn btn-primary">Launch Full Playground</a>
         </div>
-        <pre class="mini-output"><code>@for (line of sampleInstructions(); track $index) {
-{{ line.opcode.padEnd(12, ' ') }} {{ line.summary }}
-}</code></pre>
+        <docs-code-block
+          [code]="sampleInstructionsText()"
+          ariaLabel="Sample compiled .ngb instruction stream"
+          maxHeight="240px"
+        />
       </section>
     </div>
   `,
@@ -224,16 +233,15 @@ import { PLAYGROUND_PRESETS } from '../data/playground-presets.data';
     .preview-copy p {
       margin: 0;
     }
-
-    .mini-output {
-      max-height: 240px;
-    }
   `,
 })
 export class HomePage {
   private readonly theme = inject(DocsThemeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly liveAnnouncer = inject(DocsLiveAnnouncerService);
   readonly comparisonRows = COMPARISON_ROWS;
   readonly copiedInstall = signal<boolean>(false);
+  private copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly sampleInstructions = computed(() => {
     const preset = PLAYGROUND_PRESETS[0];
@@ -247,6 +255,20 @@ export class HomePage {
     ).instructions.slice(0, 9);
   });
 
+  readonly sampleInstructionsText = computed(() =>
+    this.sampleInstructions()
+      .map((line) => `${line.opcode.padEnd(12, ' ')} ${line.summary}`)
+      .join('\n'),
+  );
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.copyTimer !== undefined) {
+        clearTimeout(this.copyTimer);
+      }
+    });
+  }
+
   async copyInstallCommand(): Promise<void> {
     if (!globalThis.navigator?.clipboard?.writeText) {
       return;
@@ -254,7 +276,14 @@ export class HomePage {
     try {
       await globalThis.navigator.clipboard.writeText('ng add @ng-desktop/builders');
       this.copiedInstall.set(true);
-      setTimeout(() => this.copiedInstall.set(false), 1800);
+      this.liveAnnouncer.announce('Copied quick install command');
+      if (this.copyTimer !== undefined) {
+        clearTimeout(this.copyTimer);
+      }
+      this.copyTimer = setTimeout(() => {
+        this.copyTimer = undefined;
+        this.copiedInstall.set(false);
+      }, 1800);
     } catch {
       // Do not indicate success when clipboard write fails.
     }

@@ -1,6 +1,9 @@
 import { DOCUMENT } from '@angular/common';
+import { type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { App } from './app';
+import { DocsLiveAnnouncerService } from './core/live-announcer.service';
 import { compilePlaygroundToNgb } from './core/ngb-playground-compiler';
 import { DOCS_THEME_STORAGE_KEY, DocsThemeService } from './core/theme.service';
 import { PIPELINE_STAGES } from './data/architecture-pillars.data';
@@ -270,5 +273,217 @@ describe('ng-desktop-docs portal', () => {
       dialogFixture.componentInstance.selectEntry(firstResult);
     }
     expect(navSpy).toHaveBeenCalledWith(['/playground'], undefined);
+  });
+
+  it('gives every <pre> across all six docs pages tabindex="0" and a descriptive aria-label', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        HomePage,
+        GettingStartedPage,
+        WidgetsPage,
+        PackagesPage,
+        PlaygroundPage,
+        PokedexShowcasePage,
+      ],
+      providers: [provideRouter([])],
+    });
+
+    const pages: readonly { component: Type<unknown>; minPreCount: number }[] = [
+      { component: HomePage, minPreCount: 1 },
+      { component: GettingStartedPage, minPreCount: 5 },
+      { component: WidgetsPage, minPreCount: 1 },
+      { component: PackagesPage, minPreCount: PACKAGES_CATALOG.length },
+      { component: PlaygroundPage, minPreCount: 1 },
+      { component: PokedexShowcasePage, minPreCount: 1 },
+    ];
+
+    for (const { component, minPreCount } of pages) {
+      const fixture = TestBed.createComponent(component);
+      fixture.detectChanges();
+      const preElements = Array.from<HTMLPreElement>(fixture.nativeElement.querySelectorAll('pre'));
+      expect(preElements.length).toBeGreaterThanOrEqual(minPreCount);
+      for (const pre of preElements) {
+        expect(pre.getAttribute('tabindex')).toBe('0');
+        expect(pre.getAttribute('aria-label')?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('provides unique contextual copy labels and announces copy actions in App role="status" without moving focus', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    TestBed.configureTestingModule({
+      imports: [App, GettingStartedPage, HomePage, WidgetsPage],
+      providers: [provideRouter([])],
+    });
+
+    const appFixture = TestBed.createComponent(App);
+    appFixture.detectChanges();
+    const statusRegion = appFixture.nativeElement.querySelector(
+      '.sr-only[role="status"]',
+    ) as HTMLElement | null;
+    expect(statusRegion).not.toBeNull();
+    expect(statusRegion?.getAttribute('aria-live')).toBe('polite');
+    expect(statusRegion?.getAttribute('aria-atomic')).toBe('true');
+
+    // GettingStartedPage: all copy buttons have unique contextual aria-labels
+    const gsFixture = TestBed.createComponent(GettingStartedPage);
+    gsFixture.detectChanges();
+    const gsCopyButtons = Array.from<HTMLButtonElement>(
+      gsFixture.nativeElement.querySelectorAll('docs-code-block button.copy-btn'),
+    );
+    expect(gsCopyButtons.length).toBe(5);
+    const gsLabels = gsCopyButtons.map((btn) => btn.getAttribute('aria-label') ?? '');
+    expect(new Set(gsLabels).size).toBe(5);
+    for (const label of gsLabels) {
+      expect(label.toLowerCase()).toContain('copy');
+      expect(label.trim()).not.toBe('Copy');
+    }
+
+    const firstGsButton = gsCopyButtons[0]!;
+    firstGsButton.focus();
+    firstGsButton.click();
+    await Promise.resolve();
+    appFixture.detectChanges();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(statusRegion?.textContent?.trim()).toMatch(/^Copied /);
+    expect(document.activeElement).toBe(firstGsButton);
+
+    // HomePage: quick install copy button has contextual aria-label and announces
+    const homeFixture = TestBed.createComponent(HomePage);
+    homeFixture.detectChanges();
+    const homeCopyBtn = homeFixture.nativeElement.querySelector(
+      '.cli-install-bar button.copy-btn',
+    ) as HTMLButtonElement | null;
+    expect(homeCopyBtn?.getAttribute('aria-label')).toBe('Copy quick install command');
+    homeCopyBtn?.focus();
+    homeCopyBtn?.click();
+    await Promise.resolve();
+    appFixture.detectChanges();
+    expect(statusRegion?.textContent?.trim()).toBe('Copied quick install command');
+    expect(document.activeElement).toBe(homeCopyBtn);
+
+    // WidgetsPage: inspector snippet copy button has primitive-specific aria-label and announces
+    const widgetsFixture = TestBed.createComponent(WidgetsPage);
+    widgetsFixture.detectChanges();
+    const widgetCopyBtn = widgetsFixture.nativeElement.querySelector(
+      'docs-code-block button.copy-btn',
+    ) as HTMLButtonElement | null;
+    expect(widgetCopyBtn?.getAttribute('aria-label')).toBe('Copy Window snippet');
+    widgetCopyBtn?.focus();
+    widgetCopyBtn?.click();
+    await Promise.resolve();
+    appFixture.detectChanges();
+    expect(statusRegion?.textContent?.trim()).toBe('Copied Window snippet');
+    expect(document.activeElement).toBe(widgetCopyBtn);
+  });
+
+  it('announces debounced filter counts and empty states in SearchDialogComponent, WidgetsPage, and PackagesPage', () => {
+    vi.useFakeTimers();
+    try {
+      TestBed.configureTestingModule({
+        imports: [App, SearchDialogComponent, WidgetsPage, PackagesPage],
+        providers: [provideRouter([])],
+      });
+
+      const appFixture = TestBed.createComponent(App);
+      appFixture.detectChanges();
+      const announcer = TestBed.inject(DocsLiveAnnouncerService);
+      const globalStatus = appFixture.nativeElement.querySelector(
+        '.sr-only[role="status"]',
+      ) as HTMLElement;
+
+      // SearchDialogComponent has a local role="status" inside <dialog>
+      const dialogFixture = TestBed.createComponent(SearchDialogComponent);
+      dialogFixture.detectChanges();
+      const dialogStatus = dialogFixture.nativeElement.querySelector(
+        'dialog .sr-only[role="status"]',
+      ) as HTMLElement | null;
+      expect(dialogStatus).not.toBeNull();
+      expect(dialogStatus?.getAttribute('aria-live')).toBe('polite');
+      expect(dialogStatus?.getAttribute('aria-atomic')).toBe('true');
+
+      dialogFixture.componentInstance.query.set('Play');
+      dialogFixture.detectChanges();
+      vi.advanceTimersByTime(250);
+      dialogFixture.detectChanges();
+      expect(dialogStatus?.textContent?.trim()).toContain('matching documentation');
+
+      dialogFixture.componentInstance.query.set('nonexistent-xyz-query');
+      dialogFixture.detectChanges();
+      vi.advanceTimersByTime(250);
+      dialogFixture.detectChanges();
+      expect(dialogStatus?.textContent?.trim()).toContain(
+        'No matching documentation entries found for "nonexistent-xyz-query".',
+      );
+
+      // WidgetsPage debounced filter status updates
+      const widgetsFixture = TestBed.createComponent(WidgetsPage);
+      widgetsFixture.detectChanges();
+      widgetsFixture.componentInstance.searchQuery.set('AdwDialog');
+      widgetsFixture.detectChanges();
+      vi.advanceTimersByTime(250);
+      appFixture.detectChanges();
+      expect(globalStatus.textContent?.trim()).toBe('Showing 1 of 30 native UI primitives.');
+
+      widgetsFixture.componentInstance.searchQuery.set('does-not-exist');
+      widgetsFixture.detectChanges();
+      vi.advanceTimersByTime(250);
+      appFixture.detectChanges();
+      expect(globalStatus.textContent?.trim()).toBe('No primitives match "does-not-exist".');
+
+      // PackagesPage debounced filter status updates
+      const packagesFixture = TestBed.createComponent(PackagesPage);
+      packagesFixture.detectChanges();
+      packagesFixture.componentInstance.kindFilter.set('binary');
+      packagesFixture.detectChanges();
+      vi.advanceTimersByTime(250);
+      appFixture.detectChanges();
+      expect(globalStatus.textContent?.trim()).toBe(
+        `Showing 5 of ${PACKAGES_CATALOG.length} packages.`,
+      );
+
+      packagesFixture.componentInstance.query.set('no-such-pkg');
+      packagesFixture.detectChanges();
+      vi.advanceTimersByTime(250);
+      appFixture.detectChanges();
+      expect(globalStatus.textContent?.trim()).toBe('No packages match "no-such-pkg".');
+
+      announcer.clear();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('exposes proper heading hierarchy in ArchitecturePage and PlaygroundPage', () => {
+    TestBed.configureTestingModule({
+      imports: [ArchitecturePage, PlaygroundPage],
+      providers: [provideRouter([])],
+    });
+
+    const archFixture = TestBed.createComponent(ArchitecturePage);
+    archFixture.detectChanges();
+    const pillarsSection = archFixture.nativeElement.querySelector(
+      'section.pillars-grid',
+    ) as HTMLElement | null;
+    const pillarsHeading = pillarsSection?.querySelector('h2#pillars-heading');
+    const pillarCardsHeadings = pillarsSection?.querySelectorAll('h3') ?? [];
+    expect(pillarsSection?.getAttribute('aria-labelledby')).toBe('pillars-heading');
+    expect(pillarsHeading).not.toBeNull();
+    expect(pillarCardsHeadings.length).toBe(3);
+
+    const playFixture = TestBed.createComponent(PlaygroundPage);
+    playFixture.detectChanges();
+    const windowPreview = playFixture.nativeElement.querySelector(
+      'article.window-preview',
+    ) as HTMLElement | null;
+    const previewHeading = windowPreview?.querySelector('h2#playground-preview-heading');
+    expect(windowPreview?.getAttribute('aria-labelledby')).toBe('playground-preview-heading');
+    expect(previewHeading?.textContent?.trim()).toContain('Native Widget Tree');
+    expect(windowPreview?.querySelector('.window-chrome strong')).toBeNull();
   });
 });
