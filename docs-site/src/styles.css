@@ -14,7 +14,7 @@
   --surface: light-dark(#f4f4f6, #1b1f2a);
   --surface-muted: light-dark(#ebebef, #232837);
   --border: light-dark(#dcdfe6, #2d3344);
-  --border-strong: light-dark(#bcc2d0, #40485f);
+  --border-strong: light-dark(#767d8e, #6d768f);
   --text: light-dark(#14171f, #edf0f7);
   --text-muted: light-dark(#4c5467, #9aa4b8);
   --accent: light-dark(#c80036, #ff4d79);
@@ -29,6 +29,22 @@
   --warning: light-dark(#b45309, #fbbf24);
   --shadow-sm: light-dark(0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(0, 0, 0, 0.35));
   --shadow-md: light-dark(0 10px 30px rgba(15, 23, 42, 0.08), 0 14px 36px rgba(0, 0, 0, 0.48));
+  --preview-light-bg: #f6f7fb;
+  --preview-light-bg-elevated: #ffffff;
+  --preview-light-surface: #f4f5f7;
+  --preview-light-surface-muted: #ebebef;
+  --preview-light-border: #d8dce6;
+  --preview-light-border-strong: #767d8e;
+  --preview-light-text: #151821;
+  --preview-light-text-muted: #4c5467;
+  --preview-dark-bg: #11141c;
+  --preview-dark-bg-elevated: #171a23;
+  --preview-dark-surface: #202431;
+  --preview-dark-surface-muted: #232837;
+  --preview-dark-border: #32384b;
+  --preview-dark-border-strong: #6d768f;
+  --preview-dark-text: #eef1f8;
+  --preview-dark-text-muted: #9aa4b8;
   --font-sans:
     system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono:
@@ -86,10 +102,37 @@ textarea.code-editor {
 
 code:not(pre code) {
   background: var(--surface-muted);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.12rem 0.42rem;
   font-size: 0.875em;
+}
+
+.preview-light {
+  color-scheme: light;
+  --bg-elevated: var(--preview-light-bg-elevated);
+  --surface: var(--preview-light-surface);
+  --surface-muted: var(--preview-light-surface-muted);
+  --border: var(--preview-light-border);
+  --border-strong: var(--preview-light-border-strong);
+  --text: var(--preview-light-text);
+  --text-muted: var(--preview-light-text-muted);
+  background: var(--preview-light-bg);
+  color: var(--text);
+}
+
+.preview-dark {
+  color-scheme: dark;
+  --bg-elevated: var(--preview-dark-bg-elevated);
+  --surface: var(--preview-dark-surface);
+  --surface-muted: var(--preview-dark-surface-muted);
+  --border: var(--preview-dark-border);
+  --border-strong: var(--preview-dark-border-strong);
+  --text: var(--preview-dark-text);
+  --text-muted: var(--preview-dark-text-muted);
+  background: var(--preview-dark-bg);
+  color: var(--text);
 }
 
 pre {

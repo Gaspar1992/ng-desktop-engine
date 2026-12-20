@@ -232,7 +232,7 @@ const ALL_SEARCH_ENTRIES: readonly SearchEntry[] = [
       padding: 0.16rem 0.5rem;
       border-radius: 999px;
       background: var(--accent-soft);
-      color: var(--accent);
+      color: var(--accent-strong);
     }
 
     .result-copy {
