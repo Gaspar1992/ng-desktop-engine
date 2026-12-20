@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DOCUMENT } from '@angular/common';
 import { type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -485,5 +487,271 @@ describe('ng-desktop-docs portal', () => {
     expect(windowPreview?.getAttribute('aria-labelledby')).toBe('playground-preview-heading');
     expect(previewHeading?.textContent?.trim()).toContain('Native Widget Tree');
     expect(windowPreview?.querySelector('.window-chrome strong')).toBeNull();
+  });
+
+  it('satisfies WCAG 2.2 AA contrast ratios for shared tokens, form boundaries, skip link, search badges, and mismatched preview themes', () => {
+    interface Rgba {
+      r: number;
+      g: number;
+      b: number;
+      a: number;
+    }
+
+    const parseColor = (raw: string): Rgba => {
+      const value = raw.trim();
+      if (value.startsWith('#')) {
+        const hex = value.slice(1);
+        const full =
+          hex.length === 3
+            ? hex
+                .split('')
+                .map((ch) => ch + ch)
+                .join('')
+            : hex;
+        return {
+          r: Number.parseInt(full.slice(0, 2), 16),
+          g: Number.parseInt(full.slice(2, 4), 16),
+          b: Number.parseInt(full.slice(4, 6), 16),
+          a: 1,
+        };
+      }
+      const rgbaMatch =
+        /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(value);
+      if (!rgbaMatch) {
+        throw new Error(`Unsupported color syntax: ${raw}`);
+      }
+      return {
+        r: Number.parseFloat(rgbaMatch[1]!),
+        g: Number.parseFloat(rgbaMatch[2]!),
+        b: Number.parseFloat(rgbaMatch[3]!),
+        a: rgbaMatch[4] === undefined ? 1 : Number.parseFloat(rgbaMatch[4]),
+      };
+    };
+
+    const compositeOver = (fg: Rgba, bg: Rgba): Rgba => ({
+      r: fg.r * fg.a + bg.r * (1 - fg.a),
+      g: fg.g * fg.a + bg.g * (1 - fg.a),
+      b: fg.b * fg.a + bg.b * (1 - fg.a),
+      a: 1,
+    });
+
+    const relativeLuminance = (color: Rgba): number => {
+      const toLinear = (channel: number): number => {
+        const srgb = channel / 255;
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * toLinear(color.r) + 0.7152 * toLinear(color.g) + 0.0722 * toLinear(color.b);
+    };
+
+    const contrastRatio = (fg: Rgba, bg: Rgba): number => {
+      const effectiveFg = fg.a < 1 ? compositeOver(fg, bg) : fg;
+      const l1 = relativeLuminance(effectiveFg);
+      const l2 = relativeLuminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const extractRuleBody = (source: string, selector: string): string => {
+      const idx = source.indexOf(`${selector} {`);
+      expect(idx, `Missing CSS rule for ${selector}`).toBeGreaterThanOrEqual(0);
+      const start = source.indexOf('{', idx) + 1;
+      let depth = 1;
+      let pos = start;
+      while (pos < source.length && depth > 0) {
+        if (source[pos] === '{') depth += 1;
+        else if (source[pos] === '}') depth -= 1;
+        pos += 1;
+      }
+      return source.slice(start, pos - 1);
+    };
+
+    const extractCustomProperties = (block: string): Record<string, string> => {
+      const props: Record<string, string> = {};
+      for (const match of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+        props[match[1]!] = match[2]!.trim();
+      }
+      return props;
+    };
+
+    const splitTopLevelComma = (input: string): [string, string] => {
+      let depth = 0;
+      for (let i = 0; i < input.length; i += 1) {
+        const ch = input[i];
+        if (ch === '(') depth += 1;
+        else if (ch === ')') depth -= 1;
+        else if (ch === ',' && depth === 0) {
+          return [input.slice(0, i).trim(), input.slice(i + 1).trim()];
+        }
+      }
+      throw new Error(`Unable to split light-dark() arguments: ${input}`);
+    };
+
+    const resolveToken = (
+      tokens: Record<string, string>,
+      name: string,
+      theme: 'light' | 'dark',
+    ): string => {
+      const raw = tokens[name];
+      expect(raw, `Missing CSS custom property ${name}`).toBeDefined();
+      const value = raw!.trim();
+      if (value.startsWith('var(') && value.endsWith(')')) {
+        return resolveToken(tokens, value.slice(4, -1).trim(), theme);
+      }
+      if (value.startsWith('light-dark(') && value.endsWith(')')) {
+        const [lightVal, darkVal] = splitTopLevelComma(value.slice('light-dark('.length, -1));
+        return theme === 'light' ? lightVal : darkVal;
+      }
+      return value;
+    };
+
+    const readDocsFile = (relPath: string): string =>
+      readFileSync(resolve(process.cwd(), 'docs-site/src', relPath), 'utf8');
+
+    const stylesCss = readDocsFile('styles.css');
+    const appTs = readDocsFile('app/app.ts');
+    const searchDialogTs = readDocsFile('app/layout/search-dialog.component.ts');
+    const playgroundTs = readDocsFile('app/pages/playground.page.ts');
+    const previewNodeTs = readDocsFile('app/pages/playground-preview-node.component.ts');
+    const packagesTs = readDocsFile('app/pages/packages.page.ts');
+    const widgetsTs = readDocsFile('app/pages/widgets.page.ts');
+
+    const rootTokens = extractCustomProperties(extractRuleBody(stylesCss, ':root'));
+
+    // Guardrail: inline code pairs foreground + background (WCAG F24) and focus outline stays intact (G195 / F78).
+    const inlineCodeRule = extractRuleBody(stylesCss, 'code:not(pre code)');
+    expect(inlineCodeRule).toContain('background: var(--surface-muted)');
+    expect(inlineCodeRule).toContain('color: var(--text)');
+    expect(extractRuleBody(stylesCss, ':focus-visible')).toContain(
+      'outline: 3px solid var(--accent)',
+    );
+
+    // Component bindings for skip link, search badge, preview node tag, and form borders.
+    const skipLinkRule = extractRuleBody(appTs, '.skip-link');
+    expect(skipLinkRule).toContain('background: var(--btn-primary-bg)');
+    expect(skipLinkRule).toContain('color: #ffffff');
+
+    const resultKindRule = extractRuleBody(searchDialogTs, '.result-kind');
+    expect(resultKindRule).toContain('background: var(--accent-soft)');
+    expect(resultKindRule).toContain('color: var(--accent-strong)');
+
+    const nodeTagRule = extractRuleBody(previewNodeTs, '.node-tag');
+    expect(nodeTagRule).toContain('background: var(--surface-muted)');
+    expect(nodeTagRule).toContain('color: var(--text)');
+
+    expect(extractRuleBody(playgroundTs, 'textarea.code-editor')).toContain(
+      'border: 1px solid var(--border-strong)',
+    );
+    expect(extractRuleBody(searchDialogTs, '.search-input')).toContain(
+      'border: 1px solid var(--border-strong)',
+    );
+    expect(extractRuleBody(packagesTs, '.filter-input')).toContain(
+      'border: 1px solid var(--border-strong)',
+    );
+    expect(extractRuleBody(widgetsTs, '.filter-input')).toContain(
+      'border: 1px solid var(--border-strong)',
+    );
+
+    const themes: readonly ('light' | 'dark')[] = ['light', 'dark'];
+    for (const theme of themes) {
+      const bg = parseColor(resolveToken(rootTokens, '--bg', theme));
+      const bgElevated = parseColor(resolveToken(rootTokens, '--bg-elevated', theme));
+      const surface = parseColor(resolveToken(rootTokens, '--surface', theme));
+      const surfaceMuted = parseColor(resolveToken(rootTokens, '--surface-muted', theme));
+      const codeBg = parseColor(resolveToken(rootTokens, '--code-bg', theme));
+      const borderStrong = parseColor(resolveToken(rootTokens, '--border-strong', theme));
+      const text = parseColor(resolveToken(rootTokens, '--text', theme));
+      const textMuted = parseColor(resolveToken(rootTokens, '--text-muted', theme));
+      const btnPrimaryBg = parseColor(resolveToken(rootTokens, '--btn-primary-bg', theme));
+      const accentStrong = parseColor(resolveToken(rootTokens, '--accent-strong', theme));
+      const accentSoft = parseColor(resolveToken(rootTokens, '--accent-soft', theme));
+
+      // Shared text & inline code contrast (SC 1.4.3 >= 4.5:1)
+      expect(contrastRatio(text, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text, bgElevated)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text, surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text, surfaceMuted)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(text, codeBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(textMuted, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(textMuted, bgElevated)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(textMuted, surface)).toBeGreaterThanOrEqual(4.5);
+
+      // Form input & secondary button boundaries (SC 1.4.11 >= 3.0:1)
+      expect(contrastRatio(borderStrong, bgElevated)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(borderStrong, surface)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(borderStrong, codeBg)).toBeGreaterThanOrEqual(3);
+
+      // Skip link (#ffffff on --btn-primary-bg, SC 1.4.3 >= 4.5:1)
+      expect(contrastRatio(parseColor('#ffffff'), btnPrimaryBg)).toBeGreaterThanOrEqual(4.5);
+
+      // Search result badge (--accent-strong on --accent-soft over idle & hovered surfaces)
+      const idleBadgeBg = compositeOver(accentSoft, bgElevated);
+      const hoveredBadgeBg = compositeOver(accentSoft, surface);
+      expect(contrastRatio(accentStrong, idleBadgeBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(accentStrong, hoveredBadgeBg)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Complete scoped preview palettes in styles.css and playground.page.ts
+    const requiredPreviewTokens = [
+      '--bg-elevated',
+      '--surface',
+      '--surface-muted',
+      '--border',
+      '--border-strong',
+      '--text',
+      '--text-muted',
+    ] as const;
+
+    const previewOverrides = {
+      light: extractCustomProperties(
+        extractRuleBody(playgroundTs, '.window-preview.preview-light'),
+      ),
+      dark: extractCustomProperties(extractRuleBody(playgroundTs, '.window-preview.preview-dark')),
+    };
+    const globalPreviewOverrides = {
+      light: extractCustomProperties(extractRuleBody(stylesCss, '.preview-light')),
+      dark: extractCustomProperties(extractRuleBody(stylesCss, '.preview-dark')),
+    };
+
+    for (const previewTheme of themes) {
+      for (const token of requiredPreviewTokens) {
+        expect(previewOverrides[previewTheme][token]).toBeDefined();
+        expect(globalPreviewOverrides[previewTheme][token]).toBeDefined();
+      }
+    }
+
+    // Validate all matched and mismatched portal + preview theme combinations
+    for (const portalTheme of themes) {
+      for (const previewTheme of themes) {
+        const mergedTokens: Record<string, string> = {
+          ...rootTokens,
+          ...previewOverrides[previewTheme],
+        };
+        const previewBg = parseColor(
+          resolveToken(
+            mergedTokens,
+            previewTheme === 'light' ? '--preview-light-bg' : '--preview-dark-bg',
+            portalTheme,
+          ),
+        );
+        const previewElevated = parseColor(
+          resolveToken(mergedTokens, '--bg-elevated', portalTheme),
+        );
+        const previewSurface = parseColor(resolveToken(mergedTokens, '--surface', portalTheme));
+        const previewSurfaceMuted = parseColor(
+          resolveToken(mergedTokens, '--surface-muted', portalTheme),
+        );
+        const previewBorderStrong = parseColor(
+          resolveToken(mergedTokens, '--border-strong', portalTheme),
+        );
+        const previewText = parseColor(resolveToken(mergedTokens, '--text', portalTheme));
+        const previewTextMuted = parseColor(
+          resolveToken(mergedTokens, '--text-muted', portalTheme),
+        );
+
+        expect(contrastRatio(previewText, previewSurfaceMuted)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(previewTextMuted, previewBg)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(previewBorderStrong, previewSurface)).toBeGreaterThanOrEqual(3);
+        expect(contrastRatio(previewBorderStrong, previewElevated)).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 });
