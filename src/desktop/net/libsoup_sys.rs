@@ -7,6 +7,9 @@ use std::ffi::{CStr, CString, c_char, c_uint, c_void};
 
 type HeadersForeachFn = unsafe extern "C" fn(*const c_char, *const c_char, *mut c_void);
 
+/// `SoupMessageFlags::SOUP_MESSAGE_NO_REDIRECT` (`1 << 1`) in `libsoup-3.0`.
+const SOUP_MESSAGE_NO_REDIRECT: c_uint = 1 << 1;
+
 /// Raw HTTP response returned by `libsoup-3.0`.
 pub(super) struct LibsoupRawResponse {
     pub(super) status: u16,
@@ -21,6 +24,7 @@ pub(super) struct LibsoupSys {
     session: *mut c_void,
     soup_session_set_timeout: unsafe extern "C" fn(*mut c_void, c_uint),
     soup_message_new: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_void,
+    soup_message_set_flags: unsafe extern "C" fn(*mut c_void, c_uint),
     soup_message_get_request_headers: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     soup_message_get_response_headers: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     soup_message_headers_append: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char),
@@ -97,6 +101,7 @@ impl LibsoupSys {
                 session,
                 soup_session_set_timeout,
                 soup_message_new: Self::load_fn(soup_lib, c"soup_message_new")?,
+                soup_message_set_flags: Self::load_fn(soup_lib, c"soup_message_set_flags")?,
                 soup_message_get_request_headers: Self::load_fn(
                     soup_lib,
                     c"soup_message_get_request_headers",
@@ -170,6 +175,7 @@ impl LibsoupSys {
             if msg.is_null() {
                 return None;
             }
+            (self.soup_message_set_flags)(msg, SOUP_MESSAGE_NO_REDIRECT);
             self.apply_request_headers(msg, headers);
             if let Some(payload) = body {
                 self.attach_request_body(msg, headers, payload);
