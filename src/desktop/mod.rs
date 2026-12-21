@@ -189,11 +189,10 @@ impl DesktopServices {
 
     /// Creates a `DesktopServices` instance with an explicit application identifier and capability manifest.
     pub fn with_app_config(app_id: &str, permissions: AppPermissions) -> Self {
-        Self::with_app_config_and_http(
-            app_id,
-            permissions,
-            Arc::new(Mutex::new(NativeHttpEngine::new())),
-        )
+        let http_engine = Arc::new(Mutex::new(NativeHttpEngine::with_permissions(
+            permissions.clone(),
+        )));
+        Self::with_app_config_and_http(app_id, permissions, http_engine)
     }
 
     /// Creates a `DesktopServices` instance sharing an existing warm `NativeHttpEngine` pool.
@@ -211,6 +210,9 @@ impl DesktopServices {
         permissions: AppPermissions,
         http_engine: Arc<Mutex<NativeHttpEngine>>,
     ) -> Self {
+        if let Ok(mut guard) = http_engine.lock() {
+            guard.set_permissions(permissions.clone());
+        }
         let detected_theme = detect_os_theme();
         Self {
             app_id: String::from(app_id),
