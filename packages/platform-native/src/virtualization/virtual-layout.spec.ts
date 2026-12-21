@@ -1,5 +1,6 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import {
   computeVariableVirtualSliceRange,
   computeVirtualGridSliceRange,
@@ -11,6 +12,7 @@ import {
   NativeVirtualListComponent,
   provideNativePlatform,
   resolveNativeTag,
+  VirtualHeightStore,
   type VirtualGridSliceRange,
   type VirtualSliceRange,
 } from '../index';
@@ -302,5 +304,276 @@ describe('FenwickOffsetTree & variable-height / 2D grid virtualization', () => {
     expect(emptyCmds).toContain('insert_before ');
 
     fixture.destroy();
+  });
+
+  describe('VirtualHeightStore', () => {
+    it('deduplicates structural sync, updates incrementally via setSize, and supports fixed-to-variable transitions', () => {
+      const resetSpy = vi.spyOn(FenwickOffsetTree.prototype, 'reset');
+      const setSizeSpy = vi.spyOn(FenwickOffsetTree.prototype, 'setSize');
+      try {
+        const store = new VirtualHeightStore<number>({ defaultHeight: 40, lazyTree: true });
+        const items = Array.from({ length: 100 }, (_, i) => i);
+        resetSpy.mockClear();
+        setSizeSpy.mockClear();
+
+        // Initial fixed-height sync stays in O(1) mode with zero Fenwick resets
+        expect(store.sync({ count: items.length, defaultHeight: 40, items, resolver: null })).toBe(
+          true,
+        );
+        expect(store.tree).toBeNull();
+        expect(store.isVariable).toBe(false);
+        expect(store.offsetOf(10)).toBe(400);
+        expect(store.sizeOf(10)).toBe(40);
+        expect(store.totalSize()).toBe(4000);
+        expect(resetSpy).toHaveBeenCalledTimes(0);
+
+        // Identical structural sync is a no-op
+        const revBefore = store.revision;
+        expect(store.sync({ count: items.length, defaultHeight: 40, items, resolver: null })).toBe(
+          false,
+        );
+        expect(store.revision).toBe(revBefore);
+
+        // First active measurement initializes the Fenwick tree once
+        expect(store.measure(2, 90)).toBe(true);
+        expect(store.tree).not.toBeNull();
+        expect(store.isVariable).toBe(true);
+        expect(resetSpy).toHaveBeenCalledTimes(1);
+        expect(store.offsetOf(3)).toBe(170);
+
+        // Subsequent measurements use O(log N) setSize with zero reset calls
+        resetSpy.mockClear();
+        setSizeSpy.mockClear();
+        for (let i = 3; i < 23; i += 1) {
+          expect(store.measure(i, 60 + i)).toBe(true);
+        }
+        expect(resetSpy).toHaveBeenCalledTimes(0);
+        expect(setSizeSpy).toHaveBeenCalledTimes(20);
+
+        // Repeating the same value or invalid inputs returns false without mutating
+        const revAfterMeasures = store.revision;
+        expect(store.measure(2, 90)).toBe(false);
+        expect(store.measure(-1, 50)).toBe(false);
+        expect(store.measure(Number.NaN, 50)).toBe(false);
+        expect(store.measure(5, Number.POSITIVE_INFINITY)).toBe(false);
+        expect(store.revision).toBe(revAfterMeasures);
+
+        // Clamping height < 1 to 1
+        expect(store.measure(0, -10)).toBe(true);
+        expect(store.sizeOf(0)).toBe(1);
+
+        // Resetting measurements without a resolver drops back to O(1) fixed-height mode
+        resetSpy.mockClear();
+        expect(store.resetMeasurements()).toBe(true);
+        expect(store.resetMeasurements()).toBe(false);
+        expect(store.tree).toBeNull();
+        expect(store.isVariable).toBe(false);
+        expect(store.offsetOf(3)).toBe(120);
+        expect(resetSpy).toHaveBeenCalledTimes(0);
+      } finally {
+        resetSpy.mockRestore();
+        setSizeSpy.mockRestore();
+      }
+    });
+
+    it('preserves out-of-bounds overrides until growth and restores resolver heights on reset', () => {
+      const resetSpy = vi.spyOn(FenwickOffsetTree.prototype, 'reset');
+      const setSizeSpy = vi.spyOn(FenwickOffsetTree.prototype, 'setSize');
+      try {
+        const resolver = (idx: number): number => (idx % 2 === 0 ? 50 : 30);
+        const store = new VirtualHeightStore<number>({ defaultHeight: 40, lazyTree: true });
+        store.sync({ count: 10, defaultHeight: 40, resolver });
+        expect(store.offsetOf(2)).toBe(80);
+
+        resetSpy.mockClear();
+        setSizeSpy.mockClear();
+
+        // Recording a new override equal to resolved height still returns true; repeating returns false
+        expect(store.measure(0, 50)).toBe(true);
+        expect(store.measure(0, 50)).toBe(false);
+
+        // Out-of-bounds measurement must not corrupt sums or trigger reset
+        const totalBeforeOob = store.totalSize();
+        expect(store.measure(15, 120)).toBe(true);
+        expect(store.totalSize()).toBe(totalBeforeOob);
+        expect(resetSpy).toHaveBeenCalledTimes(0);
+
+        // In-bounds measurement updates via setSize
+        expect(store.measure(1, 90)).toBe(true);
+        expect(store.offsetOf(2)).toBe(140);
+        expect(resetSpy).toHaveBeenCalledTimes(0);
+        expect(setSizeSpy).toHaveBeenCalled();
+
+        // Growing count rebuilds once and applies previously recorded out-of-bounds override at index 15
+        expect(store.sync({ count: 20, defaultHeight: 40, resolver })).toBe(true);
+        expect(resetSpy).toHaveBeenCalledTimes(1);
+        expect(store.sizeOf(15)).toBe(120);
+        expect(store.sizeOf(1)).toBe(90);
+
+        // Resetting measurements with active resolver restores exact resolver heights via setSize
+        resetSpy.mockClear();
+        setSizeSpy.mockClear();
+        expect(store.resetMeasurements()).toBe(true);
+        expect(resetSpy).toHaveBeenCalledTimes(0);
+        expect(setSizeSpy).toHaveBeenCalled();
+        expect(store.sizeOf(1)).toBe(30);
+        expect(store.sizeOf(15)).toBe(30);
+        expect(store.offsetOf(2)).toBe(80);
+      } finally {
+        resetSpy.mockRestore();
+        setSizeSpy.mockRestore();
+      }
+    });
+  });
+
+  it('updates <ng-virtual-list> incrementally via setSize without calling reset on repeated measureItemHeight', () => {
+    @Component({
+      standalone: true,
+      imports: [NATIVE_UI_DIRECTIVES, NativeVirtualListComponent],
+      template: `
+        <ng-window title="Incremental List">
+          <ng-virtual-list [items]="rows()" [itemHeight]="40" [viewportHeight]="200" [overscan]="1">
+            <ng-template let-item>
+              <ng-label [text]="'' + item"></ng-label>
+            </ng-template>
+          </ng-virtual-list>
+        </ng-window>
+      `,
+    })
+    class IncrementalListHost {
+      readonly vList = viewChild.required(NativeVirtualListComponent);
+      readonly rows = signal<number[]>(Array.from({ length: 1_000 }, (_, i) => i));
+    }
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [IncrementalListHost],
+      providers: [provideNativePlatform()],
+    });
+    const bridge = ensureNgNativeBridge();
+    bridge.__drainQueue();
+
+    const resetSpy = vi.spyOn(FenwickOffsetTree.prototype, 'reset');
+    const setSizeSpy = vi.spyOn(FenwickOffsetTree.prototype, 'setSize');
+    try {
+      const fixture = TestBed.createComponent(IncrementalListHost);
+      fixture.detectChanges();
+      const vList = fixture.componentInstance.vList() as NativeVirtualListComponent<number>;
+
+      // Fixed-height fast path: no reset during initial sync
+      expect(vList.isVariableHeight()).toBe(false);
+      expect(vList.offsetForIndex(10)).toBe(400);
+
+      // First measurement initializes the Fenwick tree once
+      resetSpy.mockClear();
+      setSizeSpy.mockClear();
+      vList.measureItemHeight(0, 80);
+      fixture.detectChanges();
+      expect(vList.isVariableHeight()).toBe(true);
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+      expect(vList.offsetForIndex(1)).toBe(80);
+
+      // Subsequent 20 measurements must use setSize with zero reset calls
+      resetSpy.mockClear();
+      setSizeSpy.mockClear();
+      for (let i = 1; i <= 20; i += 1) {
+        vList.measureItemHeight(i, 50 + i);
+      }
+      fixture.detectChanges();
+      expect(resetSpy).toHaveBeenCalledTimes(0);
+      expect(setSizeSpy).toHaveBeenCalledTimes(20);
+      expect(vList.offsetForIndex(2)).toBe(131);
+
+      // Resetting measured heights drops back to fixed-height mode without calling reset
+      resetSpy.mockClear();
+      vList.resetMeasuredHeights();
+      fixture.detectChanges();
+      expect(vList.isVariableHeight()).toBe(false);
+      expect(vList.offsetForIndex(2)).toBe(80);
+      expect(resetSpy).toHaveBeenCalledTimes(0);
+
+      fixture.destroy();
+    } finally {
+      resetSpy.mockRestore();
+      setSizeSpy.mockRestore();
+    }
+  });
+
+  it('updates <ng-virtual-grid> incrementally via setSize without calling reset on repeated measureRowHeight', () => {
+    @Component({
+      standalone: true,
+      imports: [NATIVE_UI_DIRECTIVES, NativeVirtualGridComponent],
+      template: `
+        <ng-window title="Incremental Grid">
+          <ng-virtual-grid
+            [items]="items()"
+            [rowHeight]="100"
+            [columns]="4"
+            [rowGap]="10"
+            [viewportHeight]="300"
+            [viewportWidth]="800"
+            [overscanRows]="1"
+          >
+            <ng-template let-item>
+              <ng-label [text]="'' + item"></ng-label>
+            </ng-template>
+          </ng-virtual-grid>
+        </ng-window>
+      `,
+    })
+    class IncrementalGridHost {
+      readonly vGrid = viewChild.required(NativeVirtualGridComponent);
+      readonly items = signal<number[]>(Array.from({ length: 4_000 }, (_, i) => i));
+    }
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [IncrementalGridHost],
+      providers: [provideNativePlatform()],
+    });
+    const bridge = ensureNgNativeBridge();
+    bridge.__drainQueue();
+
+    const resetSpy = vi.spyOn(FenwickOffsetTree.prototype, 'reset');
+    const setSizeSpy = vi.spyOn(FenwickOffsetTree.prototype, 'setSize');
+    try {
+      const fixture = TestBed.createComponent(IncrementalGridHost);
+      fixture.detectChanges();
+      const vGrid = fixture.componentInstance.vGrid() as NativeVirtualGridComponent<number>;
+
+      // First measurement materializes the row tree once
+      resetSpy.mockClear();
+      setSizeSpy.mockClear();
+      vGrid.measureRowHeight(0, 180);
+      fixture.detectChanges();
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+
+      // Subsequent 20 row measurements must call setSize and never reset
+      resetSpy.mockClear();
+      setSizeSpy.mockClear();
+      for (let r = 1; r <= 20; r += 1) {
+        vGrid.measureRowHeight(r, 120 + r);
+      }
+      fixture.detectChanges();
+      expect(resetSpy).toHaveBeenCalledTimes(0);
+      expect(setSizeSpy).toHaveBeenCalledTimes(20);
+
+      // scrollToIndex uses the updated Fenwick offsets (row 0 = 180 + gap 10 = 190)
+      vGrid.scrollToIndex(4);
+      expect(vGrid.scrollTop()).toBe(190);
+
+      // Resetting measured rows drops back to fixed-height mode
+      resetSpy.mockClear();
+      vGrid.resetMeasuredRows();
+      fixture.detectChanges();
+      expect(resetSpy).toHaveBeenCalledTimes(0);
+      vGrid.scrollToIndex(4);
+      expect(vGrid.scrollTop()).toBe(110);
+
+      fixture.destroy();
+    } finally {
+      resetSpy.mockRestore();
+      setSizeSpy.mockRestore();
+    }
   });
 });
