@@ -40,6 +40,7 @@ pub struct JsRuntime {
     host_bridge: Arc<HostBridge>,
     variables: HashMap<String, NodeId>,
     node_vars: HashMap<NodeId, String>,
+    node_aliases: HashMap<NodeId, Vec<String>>,
     primary_window: Option<NodeId>,
     signals: HashMap<String, i64>,
     bindings: Vec<TextBinding>,
@@ -79,6 +80,7 @@ impl JsRuntime {
             host_bridge,
             variables: HashMap::new(),
             node_vars: HashMap::new(),
+            node_aliases: HashMap::new(),
             primary_window: None,
             signals: HashMap::new(),
             bindings: Vec::new(),
@@ -330,5 +332,82 @@ mod tests {
                 .unwrap()
                 .contains("Custom Root")
         );
+    }
+
+    #[test]
+    fn destroy_node_cleans_primary_handle_and_aliases_while_preserving_reassigned_keys() {
+        let mut rt = JsRuntime::new();
+        let mut engine = RenderEngine::new(HeadlessBackend::new());
+        rt.eval_tick(
+            &mut engine,
+            "\
+create main_win ng-window
+create old_btn ng-button
+attr old_btn id old-only-id
+attr old_btn id old-only-id
+attr old_btn id shared-id
+attr old_btn data-testid old-only-tid
+attr old_btn data-testid shared-tid
+create new_btn ng-button
+attr new_btn id shared-id
+attr new_btn data-testid shared-tid
+append main_win old_btn
+append main_win new_btn",
+        )
+        .unwrap();
+
+        let old_id = rt.resolve_var("old_btn").unwrap();
+        let new_id = rt.resolve_var("new_btn").unwrap();
+        assert_eq!(
+            rt.node_aliases.get(&old_id).map(Vec::len),
+            Some(4),
+            "duplicate alias should not be stored twice"
+        );
+        assert_eq!(rt.resolve_var("shared-id").unwrap(), new_id);
+        assert_eq!(rt.resolve_var("shared-tid").unwrap(), new_id);
+
+        rt.eval_tick(&mut engine, "destroy old_btn").unwrap();
+
+        assert!(rt.resolve_var("old_btn").is_err());
+        assert!(rt.resolve_var("old-only-id").is_err());
+        assert!(rt.resolve_var("old-only-tid").is_err());
+        assert!(!rt.node_vars.contains_key(&old_id));
+        assert!(!rt.node_aliases.contains_key(&old_id));
+
+        assert_eq!(rt.resolve_var("new_btn").unwrap(), new_id);
+        assert_eq!(rt.resolve_var("shared-id").unwrap(), new_id);
+        assert_eq!(rt.resolve_var("shared-tid").unwrap(), new_id);
+
+        rt.eval_tick(&mut engine, "destroy main_win").unwrap();
+        assert!(rt.primary_window.is_none());
+        assert!(rt.resolve_primary_window().is_err());
+        assert!(rt.resolve_var("new_btn").is_err());
+        assert!(rt.resolve_var("shared-id").is_err());
+        assert!(rt.resolve_var("shared-tid").is_err());
+    }
+
+    #[test]
+    fn destroy_subtree_preserves_reassigned_primary_var_name() {
+        let mut rt = JsRuntime::new();
+        let mut engine = RenderEngine::new(HeadlessBackend::new());
+        rt.eval_tick(
+            &mut engine,
+            "\
+create container ng-box
+create slot ng-label
+attr slot id old-slot-id
+append container slot
+create slot ng-label",
+        )
+        .unwrap();
+
+        let new_slot_id = rt.resolve_var("slot").unwrap();
+        assert!(rt.resolve_var("old-slot-id").is_ok());
+
+        rt.eval_tick(&mut engine, "destroy container").unwrap();
+
+        assert!(rt.resolve_var("container").is_err());
+        assert!(rt.resolve_var("old-slot-id").is_err());
+        assert_eq!(rt.resolve_var("slot").unwrap(), new_slot_id);
     }
 }

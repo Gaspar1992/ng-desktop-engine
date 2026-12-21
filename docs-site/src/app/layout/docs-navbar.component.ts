@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -8,7 +9,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter } from 'rxjs';
 import { DocsThemeService } from '../core/theme.service';
 
 @Component({
@@ -82,24 +84,70 @@ import { DocsThemeService } from '../core/theme.service';
             ariaCurrentWhenActive="page"
             (click)="closePopoverIfNarrow()"
           >
-            Getting Started
+            Get Started
           </a>
-          <a
-            routerLink="/architecture"
-            routerLinkActive="is-active"
-            ariaCurrentWhenActive="page"
-            (click)="closePopoverIfNarrow()"
-          >
-            Architecture
-          </a>
-          <a
-            routerLink="/widgets"
-            routerLinkActive="is-active"
-            ariaCurrentWhenActive="page"
-            (click)="closePopoverIfNarrow()"
-          >
-            Primitives
-          </a>
+
+          @if (isWide()) {
+            <div class="nav-dropdown">
+              <button
+                type="button"
+                class="nav-dropdown-trigger"
+                [class.is-active]="isReferenceActive()"
+                popovertarget="docs-reference-menu"
+                aria-controls="docs-reference-menu"
+                aria-haspopup="true"
+                [attr.aria-expanded]="referenceMenuOpen()"
+              >
+                <span>Reference</span>
+                <span class="chevron" aria-hidden="true">▾</span>
+              </button>
+
+              <div
+                #referenceMenuEl
+                id="docs-reference-menu"
+                popover="auto"
+                class="nav-dropdown-panel"
+                (toggle)="onReferenceMenuToggle($event)"
+              >
+                <a
+                  routerLink="/architecture"
+                  routerLinkActive="is-active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeReferenceMenu()"
+                >
+                  Architecture
+                </a>
+                <a
+                  routerLink="/widgets"
+                  routerLinkActive="is-active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeReferenceMenu()"
+                >
+                  30 Primitives
+                </a>
+                <a
+                  routerLink="/packages"
+                  routerLinkActive="is-active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeReferenceMenu()"
+                >
+                  Packages
+                </a>
+                <a
+                  routerLink="/showcase/pokedex"
+                  routerLinkActive="is-active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeReferenceMenu()"
+                >
+                  Pokédex Showcase
+                </a>
+                <hr class="dropdown-divider" />
+                <a href="api-ts/" (click)="closeReferenceMenu()">TypeScript API</a>
+                <a href="api-rust/" (click)="closeReferenceMenu()">Rust API</a>
+              </div>
+            </div>
+          }
+
           <a
             routerLink="/playground"
             routerLinkActive="is-active"
@@ -109,22 +157,6 @@ import { DocsThemeService } from '../core/theme.service';
             Playground
           </a>
           <a
-            routerLink="/packages"
-            routerLinkActive="is-active"
-            ariaCurrentWhenActive="page"
-            (click)="closePopoverIfNarrow()"
-          >
-            Packages
-          </a>
-          <a
-            routerLink="/showcase/pokedex"
-            routerLinkActive="is-active"
-            ariaCurrentWhenActive="page"
-            (click)="closePopoverIfNarrow()"
-          >
-            Pokédex
-          </a>
-          <a
             routerLink="/blog"
             routerLinkActive="is-active"
             ariaCurrentWhenActive="page"
@@ -132,6 +164,46 @@ import { DocsThemeService } from '../core/theme.service';
           >
             Blog
           </a>
+
+          @if (!isWide()) {
+            <div class="mobile-nav-group" role="group" aria-label="Reference">
+              <span class="mobile-group-label">Reference</span>
+              <a
+                routerLink="/architecture"
+                routerLinkActive="is-active"
+                ariaCurrentWhenActive="page"
+                (click)="closePopoverIfNarrow()"
+              >
+                Architecture
+              </a>
+              <a
+                routerLink="/widgets"
+                routerLinkActive="is-active"
+                ariaCurrentWhenActive="page"
+                (click)="closePopoverIfNarrow()"
+              >
+                30 Primitives
+              </a>
+              <a
+                routerLink="/packages"
+                routerLinkActive="is-active"
+                ariaCurrentWhenActive="page"
+                (click)="closePopoverIfNarrow()"
+              >
+                Packages
+              </a>
+              <a
+                routerLink="/showcase/pokedex"
+                routerLinkActive="is-active"
+                ariaCurrentWhenActive="page"
+                (click)="closePopoverIfNarrow()"
+              >
+                Pokédex Showcase
+              </a>
+              <a href="api-ts/" (click)="closePopoverIfNarrow()">TypeScript API</a>
+              <a href="api-rust/" (click)="closePopoverIfNarrow()">Rust API</a>
+            </div>
+          }
         </nav>
 
         <div class="header-actions">
@@ -302,6 +374,99 @@ import { DocsThemeService } from '../core/theme.service';
       border-bottom-color: var(--accent);
     }
 
+    .nav-dropdown {
+      position: relative;
+      display: inline-flex;
+    }
+
+    .nav-dropdown-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.45rem 0.72rem;
+      border-radius: 8px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      anchor-name: --ref-trigger;
+    }
+
+    .nav-dropdown-trigger:hover {
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .nav-dropdown-trigger.is-active {
+      color: var(--text);
+      background: var(--accent-soft);
+      border-bottom-color: var(--accent);
+    }
+
+    .chevron {
+      font-size: 0.78rem;
+      line-height: 1;
+    }
+
+    .nav-dropdown-panel {
+      display: none;
+    }
+
+    .nav-dropdown-panel:popover-open {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 13.5rem;
+      padding: 0.55rem;
+      margin: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--bg-elevated);
+      box-shadow: var(--shadow-md);
+      position: fixed;
+      top: 4.25rem;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+    }
+
+    @supports (anchor-name: --ref-trigger) {
+      .nav-dropdown-panel:popover-open {
+        top: anchor(--ref-trigger bottom);
+        left: anchor(--ref-trigger left);
+        margin-top: 0.45rem;
+      }
+    }
+
+    .dropdown-divider {
+      width: 100%;
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 0.25rem 0;
+    }
+
+    .mobile-nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      margin-top: 0.35rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .mobile-group-label {
+      padding: 0.2rem 0.72rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
     .header-actions {
       display: flex;
       align-items: center;
@@ -329,15 +494,33 @@ import { DocsThemeService } from '../core/theme.service';
 })
 export class DocsNavbarComponent {
   readonly theme = inject(DocsThemeService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly openSearch = output<void>();
   readonly isWide = signal<boolean>(true);
+  readonly referenceMenuOpen = signal<boolean>(false);
+  private readonly currentUrl = signal<string>(this.router.url);
+
+  readonly isReferenceActive = computed(() => {
+    const path = this.currentUrl().split(/[?#]/)[0] ?? '';
+    return ['/architecture', '/widgets', '/packages', '/showcase'].some((prefix) =>
+      path.startsWith(prefix),
+    );
+  });
 
   private readonly headerRef = viewChild.required<ElementRef<HTMLElement>>('headerEl');
   private readonly navRef = viewChild.required<ElementRef<HTMLElement>>('navEl');
+  private readonly referenceMenuRef = viewChild<ElementRef<HTMLElement>>('referenceMenuEl');
 
   constructor() {
+    const navSub = this.router.events
+      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe((event) => {
+        this.currentUrl.set(event.urlAfterRedirects);
+      });
+    this.destroyRef.onDestroy(() => navSub.unsubscribe());
+
     afterNextRender(() => {
       const headerEl = this.headerRef().nativeElement;
       const updateLayoutMode = (width: number): void => {
@@ -366,6 +549,23 @@ export class DocsNavbarComponent {
         this.destroyRef.onDestroy(() => observer.disconnect());
       }
     });
+  }
+
+  onReferenceMenuToggle(event: Event): void {
+    const newState = (event as Event & { newState?: string }).newState;
+    this.referenceMenuOpen.set(newState === 'open');
+  }
+
+  closeReferenceMenu(): void {
+    const menuEl = this.referenceMenuRef()?.nativeElement as
+      | (HTMLElement & { hidePopover?: () => void })
+      | undefined;
+    try {
+      menuEl?.hidePopover?.();
+    } catch {
+      // Ignore if popover is not open in current browser/jsdom environment.
+    }
+    this.referenceMenuOpen.set(false);
   }
 
   closePopoverIfNarrow(): void {

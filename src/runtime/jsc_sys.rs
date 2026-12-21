@@ -30,22 +30,24 @@ pub(super) fn dispatch_host_bridge_call(
 ) -> String {
     match kind {
         JscCallbackKind::Http => {
-            let allowed = host_slot
-                .lock()
-                .ok()
-                .and_then(|g| g.clone())
-                .is_some_and(|bridge| bridge.allows_network());
-            if !allowed {
+            let Some(bridge) = host_slot.lock().ok().and_then(|g| g.clone()) else {
+                return String::from(
+                    r#"{"status":403,"statusText":"Forbidden","body":"Permission denied: network"}"#,
+                );
+            };
+            if !bridge.allows_network() {
                 return String::from(
                     r#"{"status":403,"statusText":"Forbidden","body":"Permission denied: network"}"#,
                 );
             }
-            let Ok(engine_arc) = http_slot.lock().map(|guard| Arc::clone(&*guard)) else {
-                return String::from(
-                    r#"{"status":500,"statusText":"Engine Lock Error","body":""}"#,
-                );
-            };
-            NativeHttpEngine::execute_bridge_detached(&engine_arc, payload)
+            let engine_arc = http_slot
+                .lock()
+                .map_or_else(|_| bridge.http_engine(), |guard| Arc::clone(&*guard));
+            NativeHttpEngine::execute_bridge_detached_with_permissions(
+                &engine_arc,
+                payload,
+                Some(bridge.permissions()),
+            )
         }
         JscCallbackKind::HttpConfig => {
             let Ok(engine_arc) = http_slot.lock().map(|guard| Arc::clone(&*guard)) else {
@@ -798,5 +800,55 @@ mod tests {
             &allowed_host,
         );
         assert!(ok.contains(r#""status":200"#), "{ok}");
+    }
+
+    #[test]
+    fn jsc_http_callback_enforces_network_allow_hosts_for_single_and_batch() {
+        let desktop = DesktopServices::with_app_config(
+            "capi-allowlist",
+            AppPermissions {
+                network: true,
+                network_allow_hosts: vec![String::from("api.allowed.test")],
+                ..AppPermissions::minimal()
+            },
+        );
+        let engine = desktop.shared_http_engine();
+        {
+            let mut guard = engine.lock().unwrap();
+            guard.register_http_endpoint("GET", "https://api.allowed.test/ok", 200, r#"{"ok":1}"#);
+            guard.register_http_endpoint(
+                "GET",
+                "https://evil.blocked.test/steal",
+                200,
+                r#"{"leaked":1}"#,
+            );
+        }
+        let http_slot: HttpEngineSlot = Arc::new(Mutex::new(engine));
+        let host_slot: HostBridgeSlot =
+            Arc::new(Mutex::new(Some(Arc::new(HostBridge::new(&desktop)))));
+
+        let allowed = dispatch_host_bridge_call(
+            JscCallbackKind::Http,
+            r#"{"method":"GET","url":"https://api.allowed.test/ok"}"#,
+            &http_slot,
+            &host_slot,
+        );
+        assert!(allowed.contains(r#""status":200"#), "{allowed}");
+
+        let denied_single = dispatch_host_bridge_call(
+            JscCallbackKind::Http,
+            r#"{"method":"GET","url":"https://evil.blocked.test/steal"}"#,
+            &http_slot,
+            &host_slot,
+        );
+        assert!(denied_single.contains(r#""status":403"#), "{denied_single}");
+
+        let denied_batch = dispatch_host_bridge_call(
+            JscCallbackKind::Http,
+            r#"{"kind":"batch","url":"https://api.allowed.test/ok","requests":[{"method":"GET","url":"https://evil.blocked.test/steal"}]}"#,
+            &http_slot,
+            &host_slot,
+        );
+        assert!(denied_batch.contains(r#""status":403"#), "{denied_batch}");
     }
 }

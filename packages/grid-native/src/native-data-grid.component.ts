@@ -12,7 +12,6 @@ import {
 } from '@angular/core';
 import {
   computeVariableVirtualSliceRange,
-  FenwickOffsetTree,
   NativeContainerDirective,
   NativeElementDirective,
   NativeElementNode,
@@ -23,6 +22,7 @@ import {
   NgEntry,
   NgLabel,
   NgScroll,
+  VirtualHeightStore,
   type VirtualSliceRange,
 } from '@ng-desktop/platform';
 import {
@@ -193,9 +193,11 @@ export class NativeDataGridComponent<T = unknown> {
   private readonly internalSorting = signal<readonly NativeGridSortState[]>([]);
   private readonly widthOverrides = signal<ReadonlyMap<string, number>>(new Map());
   private readonly pinOverrides = signal<ReadonlyMap<string, NativeGridColumnPin>>(new Map());
-  private readonly measuredRowHeights = new Map<number, number>();
-  private readonly measureRevision = signal(0);
-  private readonly heightTree = new FenwickOffsetTree(0, 36);
+  private readonly heightStore = new VirtualHeightStore<T>({
+    defaultHeight: 36,
+    lazyTree: false,
+  });
+  private readonly heightRevision = signal(0);
 
   readonly effectiveHeight = computed(() => this.measuredHeight() ?? this.viewportHeight());
 
@@ -224,31 +226,25 @@ export class NativeDataGridComponent<T = unknown> {
     return sortGridRows(source, this.columns(), activeSorting);
   });
 
-  private readonly heightTreeState = computed(() => {
+  /** Synchronizes structural grid row inputs without running on point height measurements. */
+  private readonly structuralSync = computed(() => {
     const source = this.displayRows();
     const resolver = this.rowHeightResolver();
-    this.measureRevision();
     const defaultHeight = Math.max(1, this.rowHeight());
-
-    const overrides = new Map<number, number>();
-    if (resolver !== null) {
-      for (let i = 0; i < source.length; i += 1) {
-        overrides.set(i, resolver(i, source[i]!));
-      }
-    }
-    for (const [idx, height] of this.measuredRowHeights) {
-      if (idx >= 0 && idx < source.length) {
-        overrides.set(idx, height);
-      }
-    }
-    this.heightTree.reset(source.length, defaultHeight, overrides);
-    return this.heightTree;
+    this.heightStore.sync({
+      count: source.length,
+      defaultHeight,
+      items: source,
+      resolver,
+    });
+    return this.heightStore.revision;
   });
 
   readonly range = computed<VirtualSliceRange>(() => {
-    const tree = this.heightTreeState();
+    this.structuralSync();
+    this.heightRevision();
     return computeVariableVirtualSliceRange(
-      tree,
+      this.heightStore.tree!,
       this.scrollTop(),
       this.effectiveHeight(),
       this.overscan(),
@@ -256,8 +252,9 @@ export class NativeDataGridComponent<T = unknown> {
   });
 
   readonly visibleRows = computed<readonly NativeDataGridVisibleRow<T>[]>(() => {
+    this.structuralSync();
+    this.heightRevision();
     const source = this.displayRows();
-    const tree = this.heightTreeState();
     const { startIndex, endIndex } = this.range();
     const trackFn = this.trackBy();
     const entries: NativeDataGridVisibleRow<T>[] = [];
@@ -267,7 +264,7 @@ export class NativeDataGridComponent<T = unknown> {
         row,
         index: idx,
         key: trackFn(idx, row),
-        height: tree.sizeOf(idx),
+        height: this.heightStore.sizeOf(idx),
       });
     }
     return entries;
@@ -288,25 +285,19 @@ export class NativeDataGridComponent<T = unknown> {
 
   /** Records a dynamic measured height for `rowIndex` in O(log n) and updates viewport offsets. */
   measureRowHeight(rowIndex: number, height: number): boolean {
-    const idx = Math.floor(rowIndex);
-    if (!Number.isFinite(rowIndex) || idx < 0 || !Number.isFinite(height)) {
+    this.structuralSync();
+    if (!this.heightStore.measure(rowIndex, height)) {
       return false;
     }
-    const clamped = Math.max(1, height);
-    if (this.measuredRowHeights.get(idx) === clamped) {
-      return false;
-    }
-    this.measuredRowHeights.set(idx, clamped);
-    this.measureRevision.update((rev) => rev + 1);
+    this.heightRevision.set(this.heightStore.revision);
     return true;
   }
 
   /** Returns the cumulative Y offset for `rowIndex`. */
   offsetForRow(rowIndex: number): number {
-    const source = this.displayRows();
-    const idx = Math.max(0, Math.min(source.length, Math.floor(rowIndex)));
-    const tree = this.heightTreeState();
-    return Math.round(tree.offsetOf(idx));
+    this.structuralSync();
+    this.heightRevision();
+    return Math.round(this.heightStore.offsetOf(rowIndex));
   }
 
   /** Scrolls the native viewport to bring `rowIndex` into view. */

@@ -808,4 +808,54 @@ describe('ng-desktop-docs portal', () => {
       undefined,
     );
   });
+
+  it('groups reference links in a Reference dropdown on desktop and flattens them on mobile', async () => {
+    TestBed.configureTestingModule({
+      imports: [DocsNavbarComponent],
+      providers: [provideRouter([])],
+    });
+
+    const fixture = TestBed.createComponent(DocsNavbarComponent);
+    fixture.detectChanges();
+
+    const nav = fixture.nativeElement.querySelector('#docs-primary-nav') as HTMLElement;
+    const directChildren = Array.from(nav.children);
+    expect(directChildren.length).toBe(4);
+    expect(fixture.nativeElement.querySelector('.nav-dropdown-trigger')?.textContent).toContain(
+      'Reference',
+    );
+
+    const refMenuLinks = Array.from<HTMLAnchorElement>(
+      fixture.nativeElement.querySelectorAll('#docs-reference-menu a'),
+    );
+    expect(refMenuLinks.map((a) => a.textContent?.trim())).toEqual([
+      'Architecture',
+      '30 Primitives',
+      'Packages',
+      'Pokédex Showcase',
+      'TypeScript API',
+      'Rust API',
+    ]);
+
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'widgets', component: WidgetsPage },
+      { path: 'blog', component: BlogPage },
+    ]);
+    await router.navigateByUrl('/widgets');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isReferenceActive()).toBe(true);
+
+    await router.navigateByUrl('/blog');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isReferenceActive()).toBe(false);
+
+    fixture.componentInstance.isWide.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.nav-dropdown-trigger')).toBeNull();
+    const mobileGroupLinks = Array.from<HTMLAnchorElement>(
+      fixture.nativeElement.querySelectorAll('.mobile-nav-group a'),
+    );
+    expect(mobileGroupLinks.length).toBe(6);
+  });
 });
