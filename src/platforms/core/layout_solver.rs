@@ -271,16 +271,19 @@ fn resolve_props(
     };
 
     let active_theme = state.active_theme();
-    let mut visited_classes: Vec<&str> = Vec::new();
-    for &style_id in &node.style_classes {
+    for (idx, &style_id) in node.style_classes.iter().enumerate() {
         let Some(rule) = state.get_style(style_id) else {
             continue;
         };
-        if visited_classes.contains(&rule.class_name.as_str()) {
+        let already_visited = node.style_classes[..idx].iter().any(|&prev_id| {
+            state
+                .get_style(prev_id)
+                .is_some_and(|prev| prev.class_name == rule.class_name)
+        });
+        if already_visited {
             continue;
         }
-        visited_classes.push(rule.class_name.as_str());
-        for (_, candidate) in state.styles_for_class(&rule.class_name) {
+        for (_, candidate) in state.iter_styles_for_class(&rule.class_name) {
             if candidate.pseudo_class.is_none()
                 && candidate.matches_context(active_theme, viewport_width)
             {
