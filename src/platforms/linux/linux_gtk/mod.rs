@@ -12,6 +12,7 @@ use crate::engine::{
     EventMask, EventPayload, NativeEvent, NodeId, RenderCommand, StyleId, StyleRule,
 };
 use crate::platforms::PlatformBackend;
+use crate::platforms::core::class_style_index::{ClassStyleIndex, ClassStyleOrder};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +174,7 @@ pub struct GtkLinuxBackend {
     pub(super) gtk: Option<Gtk4Sys>,
     pub(super) widgets: HashMap<NodeId, NativeGtkWidget>,
     pub(super) styles: HashMap<StyleId, StyleRule>,
+    pub(super) class_style_index: ClassStyleIndex,
     pub(super) node_classes: HashMap<NodeId, Vec<String>>,
     pub(super) header_titles: HashMap<NodeId, (String, String)>,
     pub(super) dom_id_to_node: HashMap<String, NodeId>,
@@ -245,6 +247,7 @@ impl GtkLinuxBackend {
             gtk: Gtk4Sys::try_load_with_app_id(app_id),
             widgets: HashMap::new(),
             styles: HashMap::new(),
+            class_style_index: ClassStyleIndex::new(ClassStyleOrder::IdOnly),
             node_classes: HashMap::new(),
             header_titles: HashMap::new(),
             dom_id_to_node: HashMap::new(),
@@ -269,6 +272,7 @@ impl GtkLinuxBackend {
             gtk: None,
             widgets: HashMap::new(),
             styles: HashMap::new(),
+            class_style_index: ClassStyleIndex::new(ClassStyleOrder::IdOnly),
             node_classes: HashMap::new(),
             header_titles: HashMap::new(),
             dom_id_to_node: HashMap::new(),
@@ -1230,5 +1234,84 @@ mod tests {
             super::super::gtk4_canvas::get_canvas_command_count(packed),
             0
         );
+    }
+
+    #[test]
+    fn class_style_index_maintains_style_id_order_and_handles_overwrites_on_gtk() {
+        let mut backend = GtkLinuxBackend::new_headless();
+        let node = NodeId {
+            index: 90,
+            generation: 1,
+        };
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: node,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::RegisterStyle {
+                style_id: StyleId(30),
+                rule: StyleRule {
+                    class_name: String::from("panel"),
+                    spacing: 12,
+                    ..StyleRule::default()
+                },
+            },
+            RenderCommand::RegisterStyle {
+                style_id: StyleId(10),
+                rule: StyleRule {
+                    class_name: String::from("panel"),
+                    media_theme: Some(String::from("light")),
+                    spacing: 24,
+                    ..StyleRule::default()
+                },
+            },
+            RenderCommand::RegisterStyle {
+                style_id: StyleId(20),
+                rule: StyleRule {
+                    class_name: String::from("old-cls"),
+                    spacing: 8,
+                    ..StyleRule::default()
+                },
+            },
+            RenderCommand::ApplyStyleClass {
+                node,
+                style_id: StyleId(30),
+            },
+        ]);
+
+        // GtkLinuxBackend sorts buckets strictly by StyleId (10 before 30 even with @media).
+        assert_eq!(
+            backend.class_style_index.ids_for_class("panel"),
+            &[StyleId(10), StyleId(30)]
+        );
+        assert_eq!(
+            backend.class_style_index.ids_for_class("old-cls"),
+            &[StyleId(20)]
+        );
+
+        // Overwrite StyleId(20) to move from "old-cls" to "panel"
+        backend.flush_commands(&[
+            RenderCommand::RegisterStyle {
+                style_id: StyleId(20),
+                rule: StyleRule {
+                    class_name: String::from("panel"),
+                    media_min_width: Some(600),
+                    spacing: 16,
+                    ..StyleRule::default()
+                },
+            },
+            RenderCommand::SetTheme {
+                theme: DesktopTheme::Light,
+            },
+        ]);
+        assert_eq!(backend.class_style_index.ids_for_class("old-cls"), &[]);
+        assert_eq!(
+            backend.class_style_index.ids_for_class("panel"),
+            &[StyleId(10), StyleId(20), StyleId(30)]
+        );
+
+        backend.set_viewport_width(640);
+        assert_eq!(backend.viewport_width, 640);
+        assert_eq!(backend.active_theme(), DesktopTheme::Light);
     }
 }

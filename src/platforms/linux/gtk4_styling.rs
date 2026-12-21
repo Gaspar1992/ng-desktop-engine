@@ -1,13 +1,14 @@
 use super::gtk4_callbacks::{is_window_destroyed, pack_node_id, set_window_prevent_close};
 use super::gtk4_canvas::{set_canvas_commands, set_canvas_gpu_commands, set_canvas_render_mode};
 use super::gtk4_sys::{Gtk4Sys, GtkHandle};
-use super::linux_gtk::{GtkLinuxBackend, GtkWidgetType, WidgetVisibility};
+use super::linux_gtk::{GtkLinuxBackend, GtkWidgetType, NativeGtkWidget, WidgetVisibility};
 use crate::desktop::DesktopTheme;
 use crate::engine::{EventMask, NodeId, StyleRule};
 use crate::platforms::core::canvas_commands::parse_canvas_commands;
 use crate::platforms::core::canvas_gpu::parse_gpu_commands;
 use crate::platforms::core::canvas_surface::CanvasRenderMode;
 use crate::platforms::scene_state::NativeSceneState;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 /// Translates a single engine `StyleRule` into a GTK4 CSS class block (pure, unit-testable).
@@ -779,30 +780,33 @@ impl GtkLinuxBackend {
             _ => {}
         }
     }
-    /// Applies CSS Flexbox/Grid-derived layout properties attached to a registered `StyleRule`.
-    pub(super) fn apply_style_rule_layout(&mut self, node: NodeId, rule: &StyleRule) {
-        if (rule.min_width.is_some() || rule.min_height.is_some())
-            && let (Some(gtk), Some(w)) = (&self.gtk, self.widgets.get_mut(&node))
-            && let Some(ref handle) = w.handle
-        {
-            if let Some(mw) = rule.min_width
-                && w.size_request.0 < 0
-            {
-                w.size_request.0 = i32::from(mw);
-            }
-            if let Some(mh) = rule.min_height
-                && w.size_request.1 < 0
-            {
-                w.size_request.1 = i32::from(mh);
-            }
-            gtk.set_size_request(handle, w.size_request.0, w.size_request.1);
-        }
-        let (Some(gtk), Some(widget)) = (&self.gtk, self.widgets.get(&node)) else {
+    /// Applies CSS Flexbox/Grid-derived layout properties attached to a registered `StyleRule`
+    /// using split-borrowed `gtk` and `widgets` references to avoid cloning rules or class lists.
+    pub(super) fn apply_style_rule_layout_to_widget(
+        gtk: Option<&Gtk4Sys>,
+        widgets: &mut HashMap<NodeId, NativeGtkWidget>,
+        node: NodeId,
+        rule: &StyleRule,
+    ) {
+        let (Some(gtk), Some(widget)) = (gtk, widgets.get_mut(&node)) else {
             return;
         };
         let Some(ref handle) = widget.handle else {
             return;
         };
+        if rule.min_width.is_some() || rule.min_height.is_some() {
+            if let Some(mw) = rule.min_width
+                && widget.size_request.0 < 0
+            {
+                widget.size_request.0 = i32::from(mw);
+            }
+            if let Some(mh) = rule.min_height
+                && widget.size_request.1 < 0
+            {
+                widget.size_request.1 = i32::from(mh);
+            }
+            gtk.set_size_request(handle, widget.size_request.0, widget.size_request.1);
+        }
         let kind = widget.kind;
         if let Some(orient) = &rule.orientation
             && matches!(

@@ -2,12 +2,43 @@ use super::super::gtk4_callbacks::{
     clear_window_destroyed, is_window_destroyed, pack_node_id, set_window_prevent_close,
 };
 use super::super::gtk4_canvas::clear_canvas_buffer;
+use super::super::gtk4_sys::Gtk4Sys;
 use super::{
     DialogConfig, GtkLinuxBackend, GtkWidgetType, LabelTextMode, NativeGtkWidget, PopoverConfig,
     WidgetVisibility,
 };
 use crate::desktop::DesktopTheme;
 use crate::engine::{EventMask, NodeId, RenderCommand, StyleId, StyleRule};
+use crate::platforms::core::class_style_index::ClassStyleIndex;
+use std::collections::HashMap;
+
+struct StyleLayoutContext<'a> {
+    gtk: Option<&'a Gtk4Sys>,
+    styles: &'a HashMap<StyleId, StyleRule>,
+    class_style_index: &'a ClassStyleIndex,
+    active_theme: DesktopTheme,
+    viewport_width: i32,
+}
+
+impl StyleLayoutContext<'_> {
+    fn apply_for_node_class(
+        &self,
+        widgets: &mut HashMap<NodeId, NativeGtkWidget>,
+        node: NodeId,
+        class_name: &str,
+    ) {
+        for &style_id in self.class_style_index.ids_for_class(class_name) {
+            let Some(rule) = self.styles.get(&style_id) else {
+                continue;
+            };
+            if rule.pseudo_class.is_none()
+                && rule.matches_context(self.active_theme, self.viewport_width)
+            {
+                GtkLinuxBackend::apply_style_rule_layout_to_widget(self.gtk, widgets, node, rule);
+            }
+        }
+    }
+}
 
 impl GtkLinuxBackend {
     pub(super) fn apply_gtk_set_text(&mut self, id: NodeId, text: &str) {
@@ -51,7 +82,16 @@ impl GtkLinuxBackend {
         match cmd {
             RenderCommand::RegisterStyle { style_id, rule } => {
                 if self.styles.get(style_id) != Some(rule) {
-                    self.styles.insert(*style_id, rule.clone());
+                    let prev_class = self
+                        .styles
+                        .insert(*style_id, rule.clone())
+                        .map(|prev| prev.class_name);
+                    self.class_style_index.upsert(
+                        *style_id,
+                        prev_class.as_deref(),
+                        &rule.class_name,
+                        &self.styles,
+                    );
                     self.css_dirty = true;
                 }
             }
@@ -208,31 +248,27 @@ impl GtkLinuxBackend {
     }
 
     pub(in super::super) fn reapply_node_class_layouts(&mut self, node: NodeId, class_name: &str) {
-        let mut matching: Vec<(StyleId, StyleRule)> = self
-            .styles
-            .iter()
-            .filter(|(_, r)| {
-                r.class_name == class_name
-                    && r.pseudo_class.is_none()
-                    && r.matches_context(self.active_theme, self.viewport_width)
-            })
-            .map(|(&id, r)| (id, r.clone()))
-            .collect();
-        matching.sort_by_key(|(id, _)| id.0);
-        for (_, rule) in matching {
-            self.apply_style_rule_layout(node, &rule);
-        }
+        let ctx = StyleLayoutContext {
+            gtk: self.gtk.as_ref(),
+            styles: &self.styles,
+            class_style_index: &self.class_style_index,
+            active_theme: self.active_theme,
+            viewport_width: self.viewport_width,
+        };
+        ctx.apply_for_node_class(&mut self.widgets, node, class_name);
     }
 
     pub(super) fn reapply_all_node_style_layouts(&mut self) {
-        let pairs: Vec<(NodeId, Vec<String>)> = self
-            .node_classes
-            .iter()
-            .map(|(&node, classes)| (node, classes.clone()))
-            .collect();
-        for (node, classes) in pairs {
+        let ctx = StyleLayoutContext {
+            gtk: self.gtk.as_ref(),
+            styles: &self.styles,
+            class_style_index: &self.class_style_index,
+            active_theme: self.active_theme,
+            viewport_width: self.viewport_width,
+        };
+        for (&node, classes) in &self.node_classes {
             for class_name in classes {
-                self.reapply_node_class_layouts(node, &class_name);
+                ctx.apply_for_node_class(&mut self.widgets, node, class_name);
             }
         }
     }

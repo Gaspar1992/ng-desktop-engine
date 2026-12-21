@@ -1,6 +1,7 @@
 use super::canvas_commands::parse_canvas_commands;
 use super::canvas_gpu::parse_gpu_commands;
 use super::canvas_surface::{CanvasRenderMode, CanvasSurfaceRegistry};
+use super::class_style_index::{ClassStyleIndex, ClassStyleOrder};
 use super::widget_tag::WidgetTag;
 use crate::desktop::DesktopTheme;
 use crate::engine::{
@@ -33,6 +34,7 @@ pub struct NativeSceneNode {
 pub struct NativeSceneState {
     nodes: HashMap<NodeId, NativeSceneNode>,
     styles: HashMap<StyleId, StyleRule>,
+    class_index: ClassStyleIndex,
     window_icons: HashMap<NodeId, WindowIconAsset>,
     window_sizes: RefCell<HashMap<NodeId, (i32, i32)>>,
     pending_events: RefCell<Vec<NativeEvent>>,
@@ -49,6 +51,7 @@ impl Default for NativeSceneState {
         Self {
             nodes: HashMap::new(),
             styles: HashMap::new(),
+            class_index: ClassStyleIndex::new(ClassStyleOrder::MediaThenId),
             window_icons: HashMap::new(),
             window_sizes: RefCell::new(HashMap::new()),
             pending_events: RefCell::new(Vec::new()),
@@ -89,20 +92,18 @@ impl NativeSceneState {
         self.styles.get(&id)
     }
 
-    pub fn styles_for_class(&self, class_name: &str) -> Vec<(StyleId, &StyleRule)> {
-        let mut matches: Vec<(StyleId, &StyleRule)> = self
-            .styles
+    pub fn iter_styles_for_class<'a>(
+        &'a self,
+        class_name: &str,
+    ) -> impl Iterator<Item = (StyleId, &'a StyleRule)> + 'a {
+        self.class_index
+            .ids_for_class(class_name)
             .iter()
-            .filter(|(_, rule)| rule.class_name == class_name)
-            .map(|(id, rule)| (*id, rule))
-            .collect();
-        matches.sort_by_key(|(id, rule)| {
-            let has_media = rule.media_theme.is_some()
-                || rule.media_min_width.is_some()
-                || rule.media_max_width.is_some();
-            (u8::from(has_media), id.0)
-        });
-        matches
+            .filter_map(|&id| self.styles.get(&id).map(|rule| (id, rule)))
+    }
+
+    pub fn styles_for_class(&self, class_name: &str) -> Vec<(StyleId, &StyleRule)> {
+        self.iter_styles_for_class(class_name).collect()
     }
 
     pub fn get_window_icon(&self, window: NodeId) -> Option<&WindowIconAsset> {
@@ -261,13 +262,26 @@ impl NativeSceneState {
         }
     }
 
+    fn register_style(&mut self, style_id: StyleId, rule: &StyleRule) {
+        let prev_class = self
+            .styles
+            .insert(style_id, rule.clone())
+            .map(|prev| prev.class_name);
+        self.class_index.upsert(
+            style_id,
+            prev_class.as_deref(),
+            &rule.class_name,
+            &self.styles,
+        );
+    }
+
     pub fn apply_command<F>(&mut self, cmd: &RenderCommand, comment_class: &'static str, map_tag: F)
     where
         F: Fn(&str) -> &'static str,
     {
         match cmd {
             RenderCommand::RegisterStyle { style_id, rule } => {
-                self.styles.insert(*style_id, rule.clone());
+                self.register_style(*style_id, rule);
             }
             RenderCommand::CreateWidget { id, tag } => {
                 if WidgetTag::from_tag(tag) == WidgetTag::Canvas {
@@ -481,5 +495,172 @@ mod tests {
             |_| "NativeLabel",
         );
         assert_eq!(state.active_theme(), DesktopTheme::Light);
+    }
+
+    #[test]
+    fn styles_for_class_handles_media_order_duplicates_and_overwrites() {
+        let mut state = NativeSceneState::new();
+        let register = |state: &mut NativeSceneState, id: u32, rule: StyleRule| {
+            state.apply_command(
+                &RenderCommand::RegisterStyle {
+                    style_id: StyleId(id),
+                    rule,
+                },
+                "AnchorComment",
+                |_| "NativeBox",
+            );
+        };
+
+        register(
+            &mut state,
+            10,
+            StyleRule {
+                class_name: String::from("panel"),
+                media_theme: Some(String::from("dark")),
+                padding: 16,
+                ..StyleRule::default()
+            },
+        );
+        register(
+            &mut state,
+            30,
+            StyleRule {
+                class_name: String::from("panel"),
+                padding: 8,
+                ..StyleRule::default()
+            },
+        );
+        register(
+            &mut state,
+            5,
+            StyleRule {
+                class_name: String::from("panel"),
+                media_min_width: Some(800),
+                padding: 20,
+                ..StyleRule::default()
+            },
+        );
+        register(
+            &mut state,
+            20,
+            StyleRule {
+                class_name: String::from("legacy"),
+                padding: 4,
+                ..StyleRule::default()
+            },
+        );
+
+        let ids = |state: &NativeSceneState, cls: &str| -> Vec<StyleId> {
+            state
+                .styles_for_class(cls)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect()
+        };
+        assert_eq!(
+            ids(&state, "panel"),
+            vec![StyleId(30), StyleId(5), StyleId(10)]
+        );
+        assert_eq!(ids(&state, "legacy"), vec![StyleId(20)]);
+
+        // Overwrite StyleId(20) from "legacy" -> "panel" (base rule)
+        register(
+            &mut state,
+            20,
+            StyleRule {
+                class_name: String::from("panel"),
+                padding: 10,
+                ..StyleRule::default()
+            },
+        );
+        assert_eq!(ids(&state, "legacy"), Vec::<StyleId>::new());
+        assert_eq!(
+            ids(&state, "panel"),
+            vec![StyleId(20), StyleId(30), StyleId(5), StyleId(10)]
+        );
+
+        // Overwrite StyleId(20) in-place to add a @media constraint -> re-sorts into media tier
+        register(
+            &mut state,
+            20,
+            StyleRule {
+                class_name: String::from("panel"),
+                media_max_width: Some(600),
+                padding: 6,
+                ..StyleRule::default()
+            },
+        );
+        assert_eq!(
+            ids(&state, "panel"),
+            vec![StyleId(30), StyleId(5), StyleId(10), StyleId(20)]
+        );
+        assert_eq!(
+            state
+                .iter_styles_for_class("panel")
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>(),
+            vec![StyleId(30), StyleId(5), StyleId(10), StyleId(20)]
+        );
+    }
+
+    #[test]
+    fn target_class_lookup_scales_independently_of_unrelated_rules() {
+        let mut small = NativeSceneState::new();
+        let mut large = NativeSceneState::new();
+        for state in [&mut small, &mut large] {
+            for id in 1..=3u32 {
+                state.apply_command(
+                    &RenderCommand::RegisterStyle {
+                        style_id: StyleId(id),
+                        rule: StyleRule {
+                            class_name: String::from("target"),
+                            padding: u16::try_from(id * 4).unwrap_or(0),
+                            media_theme: (id == 3).then(|| String::from("dark")),
+                            ..StyleRule::default()
+                        },
+                    },
+                    "AnchorComment",
+                    |_| "NativeBox",
+                );
+            }
+        }
+        for id in 4..=5_003u32 {
+            large.apply_command(
+                &RenderCommand::RegisterStyle {
+                    style_id: StyleId(id),
+                    rule: StyleRule {
+                        class_name: format!("unrelated-{id}"),
+                        padding: 4,
+                        ..StyleRule::default()
+                    },
+                },
+                "AnchorComment",
+                |_| "NativeBox",
+            );
+        }
+
+        let measure = |state: &NativeSceneState| {
+            let start = std::time::Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..20_000 {
+                for (_, rule) in state.iter_styles_for_class("target") {
+                    acc += usize::from(rule.padding);
+                }
+            }
+            std::hint::black_box(acc);
+            start.elapsed()
+        };
+
+        let small_dur = measure(&small);
+        let large_dur = measure(&large);
+        assert_eq!(
+            small.styles_for_class("target"),
+            large.styles_for_class("target")
+        );
+        // O(1) bucket lookup + O(k) iteration: adding 5,000 unrelated rules must not cause linear slowdown.
+        assert!(
+            large_dur <= small_dur.mul_f64(5.0) + std::time::Duration::from_millis(5),
+            "target lookup degraded with 5,000 unrelated rules: small={small_dur:?}, large={large_dur:?}"
+        );
     }
 }
