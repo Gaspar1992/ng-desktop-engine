@@ -38,7 +38,7 @@ gpu-wgpu = ["dep:wgpu", "dep:pollster", "dep:raw-window-handle"]
 rquickjs = { version = "0.15.0", default-features = false, features = ["std"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 ureq = "3.6"
-notify = "8.2"
+notify = "9.0"
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 wgpu = { version = "31.0.1", optional = true }
 pollster = { version = "1.0.3", optional = true }
