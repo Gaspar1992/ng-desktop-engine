@@ -45,7 +45,12 @@ impl JsRuntime {
             } => {
                 let id = self.resolve_var(&var_name)?;
                 if (key == "id" || key == "data-testid") && !value.trim().is_empty() {
-                    self.variables.insert(value.trim().to_string(), id);
+                    let alias = value.trim().to_string();
+                    self.variables.insert(alias.clone(), id);
+                    let aliases = self.node_aliases.entry(id).or_default();
+                    if !aliases.iter().any(|existing| existing == &alias) {
+                        aliases.push(alias);
+                    }
                 }
                 engine.set_attribute(id, key, value)
             }
@@ -117,16 +122,22 @@ impl JsRuntime {
             return Ok(());
         };
         let destroyed = engine.destroy_subtree(id)?;
-        let destroyed_set: HashSet<NodeId> = destroyed.into_iter().collect();
-        self.variables.retain(|_, nid| !destroyed_set.contains(nid));
-        for nid in &destroyed_set {
-            self.node_vars.remove(nid);
-        }
-        if self
-            .primary_window
-            .is_some_and(|win_id| destroyed_set.contains(&win_id))
-        {
-            self.primary_window = None;
+        for nid in destroyed {
+            if let Some(primary_key) = self.node_vars.remove(&nid)
+                && self.variables.get(&primary_key) == Some(&nid)
+            {
+                self.variables.remove(&primary_key);
+            }
+            if let Some(aliases) = self.node_aliases.remove(&nid) {
+                for alias in aliases {
+                    if self.variables.get(&alias) == Some(&nid) {
+                        self.variables.remove(&alias);
+                    }
+                }
+            }
+            if self.primary_window == Some(nid) {
+                self.primary_window = None;
+            }
         }
         Ok(())
     }

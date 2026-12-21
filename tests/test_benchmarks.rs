@@ -6,12 +6,14 @@ use ng_native_engine::config::permissions::AppPermissions;
 use ng_native_engine::desktop::NativeSqliteDatabase;
 use ng_native_engine::engine::arena::Arena;
 use ng_native_engine::engine::widget::WidgetKind;
-use ng_native_engine::engine::{NodeId, RenderCommand};
+use ng_native_engine::engine::{NodeId, RenderCommand, RenderEngine};
 use ng_native_engine::platforms::core::canvas_commands::parse_canvas_commands;
 use ng_native_engine::platforms::core::canvas_gpu::parse_gpu_commands;
 use ng_native_engine::platforms::{
-    PlatformBackend, WinUiBackend, compute_parent_relative_bounds, solve_scene_layout,
+    GtkLinuxBackend, HeadlessBackend, PlatformBackend, WinUiBackend,
+    compute_parent_relative_bounds, solve_scene_layout,
 };
+use ng_native_engine::runtime::JsRuntime;
 use ng_native_engine::runtime::codec::{BinaryOpCodec, CommandCodec, WireOp};
 
 fn read_linux_vm_rss_kb() -> Option<u64> {
@@ -307,5 +309,89 @@ fn benchmark_full_rust_engine_stack() {
 
     println!(
         "[Bench Rust] arena_10k_ms={arena_ms:.2} codec_10k_ms={codec_ms:.2} codec_bytes={codec_bytes} canvas2d_5k_ms={canvas2d_ms:.2} canvas_gpu_1k_ms={canvas_gpu_ms:.2} sqlite_1k_ms={sqlite_ms:.2} security_100k_ms={security_ms:.2} retained_1k_baseline_ms={retained_baseline_ms:.2} retained_1k_gated_ms={retained_gated_ms:.2} security=PASS vm_rss_kb={rss_kb}"
+    );
+}
+
+fn bench_js_runtime_teardown(total_nodes: usize, destroy_count: usize) -> f64 {
+    let mut rt = JsRuntime::new();
+    let mut engine = RenderEngine::new(HeadlessBackend::new());
+
+    let mut setup_script = String::from("create root ng-box\n");
+    for i in 0..total_nodes {
+        let _ = writeln!(
+            setup_script,
+            "create n{i} ng-label\nattr n{i} id item-{i}\nattr n{i} data-testid tid-{i}\nappend root n{i}"
+        );
+    }
+    rt.eval_tick(&mut engine, &setup_script)
+        .expect("setup teardown scene");
+
+    let mut destroy_script = String::new();
+    for i in 0..destroy_count {
+        let _ = writeln!(destroy_script, "destroy n{i}");
+    }
+
+    let t0 = Instant::now();
+    rt.eval_tick(&mut engine, &destroy_script)
+        .expect("destroy nodes");
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    assert!(rt.resolve_var("n0").is_err());
+    assert!(rt.resolve_var("item-0").is_err());
+    assert!(rt.resolve_var("tid-0").is_err());
+    assert!(
+        rt.resolve_var(&format!("n{}", total_nodes - 1)).is_ok(),
+        "live node should remain resolvable"
+    );
+    assert!(
+        rt.resolve_var(&format!("item-{}", total_nodes - 1)).is_ok(),
+        "live node id alias should remain resolvable"
+    );
+    ms
+}
+
+fn bench_gtk_backend_teardown(total_nodes: usize, destroy_count: usize) -> f64 {
+    let mut backend = GtkLinuxBackend::new_headless();
+    let mut setup_cmds = Vec::with_capacity(total_nodes * 2);
+    for i in 0..total_nodes {
+        let id = NodeId {
+            index: i + 1,
+            generation: 0,
+        };
+        setup_cmds.push(RenderCommand::CreateWidget {
+            id,
+            tag: String::from("ng-label"),
+        });
+        setup_cmds.push(RenderCommand::SetAttribute {
+            node: id,
+            key: String::from("id"),
+            value: format!("dom-item-{i}"),
+        });
+    }
+    backend.flush_commands(&setup_cmds);
+
+    let destroy_cmds: Vec<RenderCommand> = (0..destroy_count)
+        .map(|i| RenderCommand::DestroyWidget {
+            id: NodeId {
+                index: i + 1,
+                generation: 0,
+            },
+        })
+        .collect();
+
+    let t0 = Instant::now();
+    backend.flush_commands(&destroy_cmds);
+    t0.elapsed().as_secs_f64() * 1000.0
+}
+
+#[test]
+fn benchmark_widget_teardown_scaling() {
+    let js_2k_ms = bench_js_runtime_teardown(2_000, 1_000);
+    let js_4k_ms = bench_js_runtime_teardown(4_000, 1_000);
+    let gtk_2k_ms = bench_gtk_backend_teardown(2_000, 1_000);
+    let gtk_4k_ms = bench_gtk_backend_teardown(4_000, 1_000);
+
+    println!(
+        "[Bench Teardown] js_2k_destroy_1k_ms={js_2k_ms:.3} js_4k_destroy_1k_ms={js_4k_ms:.3} gtk_2k_destroy_1k_ms={gtk_2k_ms:.3} gtk_4k_destroy_1k_ms={gtk_4k_ms:.3}"
     );
 }
