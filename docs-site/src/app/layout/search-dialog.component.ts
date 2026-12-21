@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   signal,
@@ -129,6 +130,10 @@ const ALL_SEARCH_ENTRIES: readonly SearchEntry[] = [
         />
       </div>
 
+      <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {{ statusMessage() }}
+      </div>
+
       <ul class="results-list" aria-label="Search results">
         @for (entry of results(); track entry.id) {
           <li>
@@ -232,7 +237,7 @@ const ALL_SEARCH_ENTRIES: readonly SearchEntry[] = [
       padding: 0.16rem 0.5rem;
       border-radius: 999px;
       background: var(--accent-soft);
-      color: var(--accent);
+      color: var(--accent-strong);
     }
 
     .result-copy {
@@ -260,6 +265,9 @@ export class SearchDialogComponent {
   private readonly inputRef = viewChild.required<ElementRef<HTMLInputElement>>('inputEl');
 
   readonly query = signal<string>('');
+  readonly statusMessage = signal<string>('');
+  private statusTimer: ReturnType<typeof setTimeout> | undefined;
+  private suppressNextStatus = false;
 
   readonly results = computed<readonly SearchEntry[]>(() => {
     const q = this.query().trim().toLowerCase();
@@ -275,6 +283,40 @@ export class SearchDialogComponent {
   });
 
   constructor() {
+    let initialized = false;
+    effect(() => {
+      const q = this.query().trim();
+      const count = this.results().length;
+      if (!initialized) {
+        initialized = true;
+        return;
+      }
+      if (this.suppressNextStatus) {
+        this.suppressNextStatus = false;
+        return;
+      }
+      if (this.statusTimer !== undefined) {
+        clearTimeout(this.statusTimer);
+      }
+      this.statusTimer = setTimeout(() => {
+        this.statusTimer = undefined;
+        if (count === 0) {
+          this.statusMessage.set(`No matching documentation entries found for "${q}".`);
+        } else if (q) {
+          const unit = count === 1 ? 'entry' : 'entries';
+          this.statusMessage.set(`${count} matching documentation ${unit} found for "${q}".`);
+        } else {
+          this.statusMessage.set(`Showing ${count} suggested documentation entries.`);
+        }
+      }, 250);
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.statusTimer !== undefined) {
+        clearTimeout(this.statusTimer);
+      }
+    });
+
     afterNextRender(() => {
       const dialogEl = this.dialogRef().nativeElement;
 
@@ -328,7 +370,13 @@ export class SearchDialogComponent {
   }
 
   onClosed(): void {
+    if (this.statusTimer !== undefined) {
+      clearTimeout(this.statusTimer);
+      this.statusTimer = undefined;
+    }
+    this.suppressNextStatus = this.query() !== '';
     this.query.set('');
+    this.statusMessage.set('');
   }
 
   navigateFirst(): void {

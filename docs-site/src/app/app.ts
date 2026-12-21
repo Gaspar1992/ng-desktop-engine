@@ -1,5 +1,6 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, inject, viewChild } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { DocsLiveAnnouncerService } from './core/live-announcer.service';
 import { DocsNavbarComponent } from './layout/docs-navbar.component';
 import { SearchDialogComponent } from './layout/search-dialog.component';
 
@@ -43,6 +44,10 @@ import { SearchDialogComponent } from './layout/search-dialog.component';
       </div>
     </footer>
 
+    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {{ liveAnnouncer.message() }}
+    </div>
+
     <docs-search-dialog #searchDialog />
   `,
   styles: `
@@ -58,7 +63,7 @@ import { SearchDialogComponent } from './layout/search-dialog.component';
       top: 0;
       z-index: 100;
       padding: 0.65rem 1rem;
-      background: var(--accent);
+      background: var(--btn-primary-bg);
       color: #ffffff;
       font-weight: 700;
       border-radius: 0 0 8px 0;
@@ -113,6 +118,7 @@ import { SearchDialogComponent } from './layout/search-dialog.component';
   `,
 })
 export class App {
+  protected readonly liveAnnouncer = inject(DocsLiveAnnouncerService);
   private readonly searchDialog = viewChild.required(SearchDialogComponent);
 
   handleGlobalShortcut(event: KeyboardEvent): void {
