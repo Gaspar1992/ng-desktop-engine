@@ -1,5 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
+import { FenwickOffsetTree } from '@ng-desktop/platform';
 import { createNativeTestHarness, provideNativeTesting } from '@ng-desktop/testing';
+import { vi } from 'vitest';
 import {
   clampColumnWidth,
   computeNextCellCoord,
@@ -328,5 +330,61 @@ describe('@ng-desktop/grid', () => {
     harness.detectChanges();
     grid.selectCell(0, 0);
     expect(grid.activeCell()).toBeNull();
+  });
+
+  it('updates NativeDataGridComponent row heights incrementally via setSize without calling reset', () => {
+    @Component({
+      imports: [NativeDataGridComponent],
+      template: `
+        <ng-data-grid
+          [rows]="rows()"
+          [columns]="columns"
+          [rowHeight]="36"
+          [viewportHeight]="240"
+          [overscan]="2"
+        />
+      `,
+    })
+    class IncrementalDataGridHost {
+      readonly grid =
+        viewChild.required<NativeDataGridComponent<GridSampleRow>>(NativeDataGridComponent);
+      readonly rows = signal<GridSampleRow[]>(
+        Array.from({ length: 2_000 }, (_, i) => ({
+          id: i + 1,
+          name: `Row ${i + 1}`,
+          score: i % 100,
+        })),
+      );
+      readonly columns = baseColumns;
+    }
+
+    const harness = createNativeTestHarness(IncrementalDataGridHost, {
+      providers: [provideNativeTesting()],
+    });
+    harness.detectChanges();
+    const grid = harness.fixture.componentInstance.grid();
+
+    const resetSpy = vi.spyOn(FenwickOffsetTree.prototype, 'reset');
+    const setSizeSpy = vi.spyOn(FenwickOffsetTree.prototype, 'setSize');
+    try {
+      // Measuring 20 visible rows must invoke setSize and never reset
+      for (let i = 0; i < 20; i += 1) {
+        expect(grid.measureRowHeight(i, 48 + i)).toBe(true);
+      }
+      harness.detectChanges();
+      expect(resetSpy).toHaveBeenCalledTimes(0);
+      expect(setSizeSpy).toHaveBeenCalledTimes(20);
+      expect(grid.offsetForRow(1)).toBe(48);
+      expect(grid.offsetForRow(2)).toBe(97);
+      expect(grid.visibleRows()[0]!.height).toBe(48);
+
+      // Sorting changes displayRows reference and triggers a single structural reset
+      grid.toggleSort('name');
+      harness.detectChanges();
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      resetSpy.mockRestore();
+      setSizeSpy.mockRestore();
+    }
   });
 });

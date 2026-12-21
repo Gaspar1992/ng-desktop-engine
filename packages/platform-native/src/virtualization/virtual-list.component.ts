@@ -23,7 +23,7 @@ import { NativeElementNode } from '../renderer/native-element';
 import {
   computeVariableVirtualSliceRange,
   computeVirtualSliceRange,
-  FenwickOffsetTree,
+  VirtualHeightStore,
   type VirtualSliceRange,
 } from './virtual-layout';
 
@@ -128,50 +128,42 @@ export class NativeVirtualListComponent<T = unknown> {
   readonly measuredHeight = signal<number | null>(null);
   readonly scrollToAttr = signal<string | undefined>(undefined);
 
-  private readonly heightTree = new FenwickOffsetTree(0, 48);
-  private readonly measuredOverrides = new Map<number, number>();
-  private readonly measureRevision = signal(0);
+  private readonly heightStore = new VirtualHeightStore<T>({
+    defaultHeight: 48,
+    lazyTree: true,
+  });
+  private readonly heightRevision = signal(0);
 
   readonly resolvedTemplate = computed(
     () => this.itemTemplateInput() ?? this.projectedTemplate() ?? null,
   );
   readonly effectiveHeight = computed(() => this.measuredHeight() ?? this.viewportHeight());
 
-  readonly isVariableHeight = computed(
-    () =>
-      this.itemHeightResolver() !== null ||
-      (this.measureRevision() >= 0 && this.measuredOverrides.size > 0),
-  );
-
-  /** Builds/updates the Fenwick row-offset tree only when item heights or list contents change. */
-  private readonly heightTreeState = computed(() => {
+  /** Synchronizes structural list inputs without running on point height measurements. */
+  private readonly structuralSync = computed(() => {
     const source = this.items();
     const resolver = this.itemHeightResolver();
-    this.measureRevision();
     const defaultHeight = Math.max(1, this.itemHeight());
+    this.heightStore.sync({
+      count: source.length,
+      defaultHeight,
+      items: source,
+      resolver,
+    });
+    return this.heightStore.revision;
+  });
 
-    if (resolver === null && this.measuredOverrides.size === 0) {
-      return { tree: null as FenwickOffsetTree | null, defaultHeight };
-    }
-
-    const overrides = new Map<number, number>();
-    if (resolver !== null) {
-      for (let i = 0; i < source.length; i += 1) {
-        overrides.set(i, resolver(i, source[i]!));
-      }
-    }
-    for (const [idx, h] of this.measuredOverrides) {
-      if (idx >= 0 && idx < source.length) {
-        overrides.set(idx, h);
-      }
-    }
-    this.heightTree.reset(source.length, defaultHeight, overrides);
-    return { tree: this.heightTree, defaultHeight };
+  readonly isVariableHeight = computed(() => {
+    this.structuralSync();
+    this.heightRevision();
+    return this.heightStore.isVariable;
   });
 
   readonly range = computed<VirtualSliceRange>(() => {
+    this.structuralSync();
+    this.heightRevision();
     const source = this.items();
-    const { tree, defaultHeight } = this.heightTreeState();
+    const tree = this.heightStore.tree;
     const effHeight = this.effectiveHeight();
 
     if (tree === null) {
@@ -179,7 +171,7 @@ export class NativeVirtualListComponent<T = unknown> {
         source.length,
         this.scrollTop(),
         effHeight,
-        defaultHeight,
+        this.heightStore.defaultHeight,
         this.overscan(),
       );
     }
@@ -214,35 +206,25 @@ export class NativeVirtualListComponent<T = unknown> {
 
   /** Records a dynamic measured pixel height for row `index` and updates viewport offsets. */
   measureItemHeight(index: number, height: number): void {
-    const idx = Math.floor(index);
-    if (!Number.isFinite(index) || idx < 0 || !Number.isFinite(height)) {
-      return;
-    }
-    const clamped = Math.max(1, height);
-    if (this.measuredOverrides.get(idx) !== clamped) {
-      this.measuredOverrides.set(idx, clamped);
-      this.measureRevision.update((rev) => rev + 1);
+    this.structuralSync();
+    if (this.heightStore.measure(index, height)) {
+      this.heightRevision.set(this.heightStore.revision);
     }
   }
 
   /** Clears all dynamically measured height overrides. */
   resetMeasuredHeights(): void {
-    if (this.measuredOverrides.size === 0) {
-      return;
+    this.structuralSync();
+    if (this.heightStore.resetMeasurements()) {
+      this.heightRevision.set(this.heightStore.revision);
     }
-    this.measuredOverrides.clear();
-    this.measureRevision.update((rev) => rev + 1);
   }
 
   /** Returns the cumulative Y offset for row `index`. */
   offsetForIndex(index: number): number {
-    const source = this.items();
-    const idx = Math.max(0, Math.min(source.length, Math.floor(index)));
-    this.range();
-    if (!this.isVariableHeight()) {
-      return idx * Math.max(1, this.itemHeight());
-    }
-    return Math.round(this.heightTree.offsetOf(idx));
+    this.structuralSync();
+    this.heightRevision();
+    return Math.round(this.heightStore.offsetOf(index));
   }
 
   /** Scrolls the native viewport to bring row `index` into view. */

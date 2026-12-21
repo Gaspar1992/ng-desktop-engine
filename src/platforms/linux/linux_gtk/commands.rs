@@ -278,7 +278,13 @@ impl GtkLinuxBackend {
         self.window_states.borrow_mut().remove(&id);
         self.parent_of.remove(&id);
         self.node_classes.remove(&id);
-        self.dom_id_to_node.retain(|_, node| *node != id);
+        if let Some(dom_ids) = self.node_dom_ids.remove(&id) {
+            for dom_id in dom_ids {
+                if self.dom_id_to_node.get(&dom_id) == Some(&id) {
+                    self.dom_id_to_node.remove(&dom_id);
+                }
+            }
+        }
         let packed = pack_node_id(id);
         set_window_prevent_close(packed, false);
         clear_canvas_buffer(packed);

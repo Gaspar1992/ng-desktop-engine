@@ -178,6 +178,7 @@ pub struct GtkLinuxBackend {
     pub(super) node_classes: HashMap<NodeId, Vec<String>>,
     pub(super) header_titles: HashMap<NodeId, (String, String)>,
     pub(super) dom_id_to_node: HashMap<String, NodeId>,
+    pub(super) node_dom_ids: HashMap<NodeId, Vec<String>>,
     pub(super) parent_of: HashMap<NodeId, NodeId>,
     pub(super) css_dirty: bool,
     last_css_hash: u64,
@@ -251,6 +252,7 @@ impl GtkLinuxBackend {
             node_classes: HashMap::new(),
             header_titles: HashMap::new(),
             dom_id_to_node: HashMap::new(),
+            node_dom_ids: HashMap::new(),
             parent_of: HashMap::new(),
             css_dirty: false,
             last_css_hash: 0,
@@ -276,6 +278,7 @@ impl GtkLinuxBackend {
             node_classes: HashMap::new(),
             header_titles: HashMap::new(),
             dom_id_to_node: HashMap::new(),
+            node_dom_ids: HashMap::new(),
             parent_of: HashMap::new(),
             css_dirty: false,
             last_css_hash: 0,
@@ -1313,5 +1316,81 @@ mod tests {
         backend.set_viewport_width(640);
         assert_eq!(backend.viewport_width, 640);
         assert_eq!(backend.active_theme(), DesktopTheme::Light);
+    }
+
+    #[test]
+    fn destroy_widget_cleans_all_dom_ids_after_name_overwrite_and_preserves_reassigned() {
+        let mut backend = GtkLinuxBackend::new_headless();
+        let old_widget = NodeId {
+            index: 101,
+            generation: 0,
+        };
+        let live_widget = NodeId {
+            index: 102,
+            generation: 0,
+        };
+
+        backend.flush_commands(&[
+            RenderCommand::CreateWidget {
+                id: old_widget,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::SetAttribute {
+                node: old_widget,
+                key: String::from("id"),
+                value: String::from("  first-id  "),
+            },
+            RenderCommand::SetAttribute {
+                node: old_widget,
+                key: String::from("id"),
+                value: String::from("first-id"),
+            },
+            RenderCommand::SetAttribute {
+                node: old_widget,
+                key: String::from("id"),
+                value: String::from("second-id"),
+            },
+            RenderCommand::SetAttribute {
+                node: old_widget,
+                key: String::from("id"),
+                value: String::from("shared-id"),
+            },
+            RenderCommand::SetAttribute {
+                node: old_widget,
+                key: String::from("name"),
+                value: String::from("stack-page-name"),
+            },
+            RenderCommand::CreateWidget {
+                id: live_widget,
+                tag: String::from("ng-box"),
+            },
+            RenderCommand::SetAttribute {
+                node: live_widget,
+                key: String::from("id"),
+                value: String::from("shared-id"),
+            },
+        ]);
+
+        assert_eq!(
+            backend.widgets[&old_widget].dom_id.as_deref(),
+            Some("stack-page-name")
+        );
+        assert_eq!(
+            backend.node_dom_ids.get(&old_widget).map(Vec::len),
+            Some(3),
+            "duplicate DOM id should not be stored twice"
+        );
+        assert_eq!(backend.dom_id_to_node.get("shared-id"), Some(&live_widget));
+
+        backend.flush_commands(&[RenderCommand::DestroyWidget { id: old_widget }]);
+
+        assert!(!backend.dom_id_to_node.contains_key("first-id"));
+        assert!(!backend.dom_id_to_node.contains_key("second-id"));
+        assert_eq!(backend.dom_id_to_node.get("shared-id"), Some(&live_widget));
+        assert!(!backend.node_dom_ids.contains_key(&old_widget));
+
+        backend.flush_commands(&[RenderCommand::DestroyWidget { id: live_widget }]);
+        assert!(!backend.dom_id_to_node.contains_key("shared-id"));
+        assert!(!backend.node_dom_ids.contains_key(&live_widget));
     }
 }

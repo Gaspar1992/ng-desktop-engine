@@ -171,6 +171,251 @@ export class FenwickOffsetTree {
   }
 }
 
+/** Configuration options for {@link VirtualHeightStore}. */
+export interface VirtualHeightStoreOptions {
+  /** Initial fallback height/size in pixels (clamped to `>= 1`). Defaults to `48`. */
+  defaultHeight?: number;
+  /**
+   * When `true` (default), keeps the underlying `FenwickOffsetTree` unmaterialized (`tree === null`)
+   * while no resolver and no measured overrides exist, preserving O(1) fixed-height fast paths.
+   * When `false`, always materializes the Fenwick tree on structural synchronization.
+   */
+  lazyTree?: boolean;
+}
+
+/** Structural inputs passed to {@link VirtualHeightStore.sync}. */
+export interface VirtualHeightSyncParams<T = unknown> {
+  /** Number of items or rows tracked by the store. */
+  count: number;
+  /** Default/fallback height in pixels (clamped to `>= 1`). */
+  defaultHeight: number;
+  /** Optional base-height resolver applied before measured overrides. */
+  resolver?: ((index: number, item: T) => number) | null;
+  /** Optional item/row array backing `resolver(index, item)`. */
+  items?: readonly T[] | null;
+}
+
+/**
+ * Shared incremental height store separating O(N) structural synchronization from O(log N)
+ * in-place `FenwickOffsetTree.setSize` point measurements across virtualized lists and grids.
+ */
+export class VirtualHeightStore<T = unknown> {
+  private readonly fenwickTree: FenwickOffsetTree;
+  private readonly measuredOverrides = new Map<number, number>();
+  private readonly lazyTree: boolean;
+
+  private initialized = false;
+  private treeActive = false;
+  private syncedCount = 0;
+  private syncedDefaultHeight: number;
+  private syncedResolver: ((index: number, item: T) => number) | null = null;
+  private syncedItems: readonly T[] | null = null;
+  private revisionCounter = 0;
+
+  constructor(options: VirtualHeightStoreOptions = {}) {
+    this.syncedDefaultHeight = sanitizePositiveSize(options.defaultHeight ?? 48, 48);
+    this.lazyTree = options.lazyTree ?? true;
+    this.fenwickTree = new FenwickOffsetTree(0, this.syncedDefaultHeight);
+  }
+
+  /** Monotonic revision counter incremented whenever structural state or measurements change. */
+  get revision(): number {
+    return this.revisionCounter;
+  }
+
+  /** Active `FenwickOffsetTree`, or `null` when operating in O(1) fixed-height fast-path mode. */
+  get tree(): FenwickOffsetTree | null {
+    return this.treeActive ? this.fenwickTree : null;
+  }
+
+  /** Whether variable-height mode is active (a resolver is set or measured overrides exist). */
+  get isVariable(): boolean {
+    return this.syncedResolver !== null || this.measuredOverrides.size > 0;
+  }
+
+  /** Whether any dynamically measured height overrides are currently recorded. */
+  get hasMeasurements(): boolean {
+    return this.measuredOverrides.size > 0;
+  }
+
+  /** Current sanitized default height in pixels. */
+  get defaultHeight(): number {
+    return this.syncedDefaultHeight;
+  }
+
+  /** Current item/row count synchronized into the store. */
+  get count(): number {
+    return this.syncedCount;
+  }
+
+  /**
+   * Synchronizes structural inputs (`count`, `defaultHeight`, `resolver`, `items`).
+   * Rebuilds the underlying `FenwickOffsetTree` at most once when structural inputs change;
+   * returns `true` when structural state changed, `false` when unchanged.
+   */
+  sync(params: VirtualHeightSyncParams<T>): boolean {
+    const safeCount = Math.max(0, Math.floor(Number.isFinite(params.count) ? params.count : 0));
+    const safeDefault = sanitizePositiveSize(params.defaultHeight, 48);
+    const resolver = params.resolver ?? null;
+    const items = params.items ?? null;
+
+    if (
+      this.initialized &&
+      safeCount === this.syncedCount &&
+      safeDefault === this.syncedDefaultHeight &&
+      resolver === this.syncedResolver &&
+      items === this.syncedItems
+    ) {
+      return false;
+    }
+
+    this.initialized = true;
+    this.syncedCount = safeCount;
+    this.syncedDefaultHeight = safeDefault;
+    this.syncedResolver = resolver;
+    this.syncedItems = items;
+
+    const shouldMaterialize =
+      !this.lazyTree || resolver !== null || this.measuredOverrides.size > 0;
+    if (shouldMaterialize) {
+      this.rebuildTree();
+    } else {
+      this.treeActive = false;
+    }
+
+    this.revisionCounter += 1;
+    return true;
+  }
+
+  /**
+   * Records a measured height override for `index` in O(log N) via `FenwickOffsetTree.setSize`
+   * when the tree is already initialized, or initializes the tree once on the first measurement
+   * in fixed-height mode. Returns `true` when a new or different measured value was recorded.
+   */
+  measure(index: number, height: number): boolean {
+    const idx = Math.floor(index);
+    if (!Number.isFinite(index) || idx < 0 || !Number.isFinite(height)) {
+      return false;
+    }
+    const clamped = Math.max(1, height);
+    if (this.measuredOverrides.get(idx) === clamped) {
+      return false;
+    }
+
+    this.measuredOverrides.set(idx, clamped);
+
+    if (this.initialized) {
+      if (!this.treeActive) {
+        this.rebuildTree();
+      } else if (idx < this.syncedCount) {
+        this.fenwickTree.setSize(idx, clamped);
+      }
+    }
+
+    this.revisionCounter += 1;
+    return true;
+  }
+
+  /**
+   * Clears all dynamically measured overrides, dropping back to O(1) fixed-height mode when
+   * `lazyTree` is enabled and no resolver is active, or restoring overridden indices via
+   * `setSize` / rebuild otherwise. Returns `true` when any overrides were cleared.
+   */
+  resetMeasurements(): boolean {
+    if (this.measuredOverrides.size === 0) {
+      return false;
+    }
+
+    if (this.lazyTree && this.syncedResolver === null) {
+      this.measuredOverrides.clear();
+      this.treeActive = false;
+      this.revisionCounter += 1;
+      return true;
+    }
+
+    if (this.initialized && this.treeActive) {
+      if (this.measuredOverrides.size > Math.max(1, this.syncedCount >>> 2)) {
+        this.measuredOverrides.clear();
+        this.rebuildTree();
+      } else {
+        for (const idx of this.measuredOverrides.keys()) {
+          if (idx >= 0 && idx < this.syncedCount) {
+            this.fenwickTree.setSize(idx, this.resolveBaseHeight(idx));
+          }
+        }
+        this.measuredOverrides.clear();
+      }
+    } else {
+      this.measuredOverrides.clear();
+    }
+
+    this.revisionCounter += 1;
+    return true;
+  }
+
+  /** Returns the effective height/size recorded for `index` in O(1). */
+  sizeOf(index: number): number {
+    if (this.treeActive) {
+      return this.fenwickTree.sizeOf(index);
+    }
+    return this.syncedDefaultHeight;
+  }
+
+  /** Returns the cumulative Y offset for `index` in O(1) (fixed) or O(log N) (variable). */
+  offsetOf(index: number): number {
+    if (this.syncedCount === 0 || !Number.isFinite(index)) {
+      return 0;
+    }
+    const clamped = Math.max(0, Math.min(this.syncedCount, Math.floor(index)));
+    if (this.treeActive) {
+      return this.fenwickTree.offsetOf(clamped);
+    }
+    return clamped * this.syncedDefaultHeight;
+  }
+
+  /** Returns the total cumulative height across all synchronized items/rows in O(1). */
+  totalSize(): number {
+    if (this.treeActive) {
+      return this.fenwickTree.totalSize();
+    }
+    return this.syncedCount * this.syncedDefaultHeight;
+  }
+
+  private resolveBaseHeight(index: number): number {
+    if (this.syncedResolver !== null) {
+      const item = this.syncedItems ? this.syncedItems[index]! : (undefined as T);
+      return sanitizePositiveSize(this.syncedResolver(index, item), this.syncedDefaultHeight);
+    }
+    return this.syncedDefaultHeight;
+  }
+
+  private rebuildTree(): void {
+    const count = this.syncedCount;
+    const defaultHeight = this.syncedDefaultHeight;
+    const resolver = this.syncedResolver;
+    const items = this.syncedItems;
+
+    let overrides: Map<number, number> | undefined;
+    if (resolver !== null || this.measuredOverrides.size > 0) {
+      overrides = new Map<number, number>();
+      if (resolver !== null) {
+        for (let i = 0; i < count; i += 1) {
+          const item = items ? items[i]! : (undefined as T);
+          overrides.set(i, resolver(i, item));
+        }
+      }
+      for (const [idx, height] of this.measuredOverrides) {
+        if (idx >= 0 && idx < count) {
+          overrides.set(idx, height);
+        }
+      }
+    }
+
+    this.fenwickTree.reset(count, defaultHeight, overrides);
+    this.treeActive = true;
+  }
+}
+
 /**
  * Computes the visible item slice and spacer heights for a fixed-row-height viewport.
  */
