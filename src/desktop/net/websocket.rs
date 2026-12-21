@@ -1146,15 +1146,23 @@ mod tests {
     #[test]
     fn outbound_buffer_while_connecting_is_bounded() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind silent server");
+        listener.set_nonblocking(true).expect("nonblocking");
         let port = listener.local_addr().expect("addr").port();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_clone = Arc::clone(&stop);
         let server = thread::spawn(move || {
-            let (conn, _) = listener.accept().expect("accept");
+            let mut held_conn = None;
             while !stop_clone.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(20));
+                if held_conn.is_none() {
+                    match listener.accept() {
+                        Ok((conn, _)) => held_conn = Some(conn),
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                        Err(_) => break,
+                    }
+                }
+                thread::sleep(Duration::from_millis(10));
             }
-            drop(conn);
+            drop(held_conn);
         });
 
         let mgr = NativeWebSocketManager::with_handshake_timeout(Duration::from_secs(5));
