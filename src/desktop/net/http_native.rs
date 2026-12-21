@@ -8,7 +8,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -452,25 +452,34 @@ impl NativeHttpEngine {
         }
     }
 
-    fn execute_batch_plan_detached(
+    fn run_non_get_worker(
         plan: &BatchExecutionPlan,
+        next_idx: &AtomicUsize,
     ) -> Vec<(usize, Option<String>, NativeHttpResponse)> {
-        let mut completed = Vec::new();
-        for (idx, maybe_cache, req) in &plan.non_get_outbound {
+        let mut local = Vec::new();
+        loop {
+            let item_idx = next_idx.fetch_add(1, Ordering::Relaxed);
+            let Some((idx, maybe_cache, req)) = plan.non_get_outbound.get(item_idx) else {
+                break;
+            };
             let mut res = perform_outbound_detached(req, plan.timeout_ms, plan.platform);
             res.call_kind = NativeHttpCallKind::BatchParallel;
-            completed.push((*idx, maybe_cache.clone(), res));
+            local.push((*idx, maybe_cache.clone(), res));
         }
+        local
+    }
 
+    fn execute_pending_gets_detached(
+        plan: &BatchExecutionPlan,
+    ) -> Vec<(usize, Option<String>, NativeHttpResponse)> {
         if plan.pending_gets.is_empty() {
-            return completed;
+            return Vec::new();
         }
         if plan.pending_gets.len() == 1 {
             let (idx, key, req) = &plan.pending_gets[0];
             let mut res = perform_outbound_detached(req, plan.timeout_ms, plan.platform);
             res.call_kind = NativeHttpCallKind::BatchParallel;
-            completed.push((*idx, Some(key.clone()), res));
-            return completed;
+            return vec![(*idx, Some(key.clone()), res)];
         }
 
         let stamp = std::process::id();
@@ -489,36 +498,71 @@ impl NativeHttpEngine {
             plan.timeout_ms,
             &pairs,
         );
-        for ((idx, key, req), ((_, tmp_path), ok)) in plan
-            .pending_gets
+        plan.pending_gets
             .iter()
             .zip(pairs.into_iter().zip(ok_flags))
-        {
-            let unsafe_url = !is_safe_http_url(&req.url);
-            let body = if ok {
-                fs::read_to_string(&tmp_path).unwrap_or_default()
-            } else {
-                String::new()
-            };
-            let _ = fs::remove_file(&tmp_path);
-            let status = if ok {
-                200
-            } else if unsafe_url {
-                400
-            } else {
-                500
-            };
-            let res = NativeHttpResponse {
-                status,
-                status_text: default_reason_phrase(status),
-                body,
-                headers: HashMap::new(),
-                transport: format!("{}-parallel", plan.platform.as_str()),
-                call_kind: NativeHttpCallKind::BatchParallel,
-                cached: false,
-            };
-            completed.push((*idx, Some(key.clone()), res));
+            .map(|((idx, key, req), ((_, tmp_path), ok))| {
+                let unsafe_url = !is_safe_http_url(&req.url);
+                let body = if ok {
+                    fs::read_to_string(&tmp_path).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let _ = fs::remove_file(&tmp_path);
+                let status = if ok {
+                    200
+                } else if unsafe_url {
+                    400
+                } else {
+                    500
+                };
+                let res = NativeHttpResponse {
+                    status,
+                    status_text: default_reason_phrase(status),
+                    body,
+                    headers: HashMap::new(),
+                    transport: format!("{}-parallel", plan.platform.as_str()),
+                    call_kind: NativeHttpCallKind::BatchParallel,
+                    cached: false,
+                };
+                (*idx, Some(key.clone()), res)
+            })
+            .collect()
+    }
+
+    fn execute_batch_plan_detached(
+        plan: &BatchExecutionPlan,
+    ) -> Vec<(usize, Option<String>, NativeHttpResponse)> {
+        let non_get_count = plan.non_get_outbound.len();
+        let has_pending_gets = !plan.pending_gets.is_empty();
+
+        if non_get_count == 0 {
+            return Self::execute_pending_gets_detached(plan);
         }
+
+        let worker_count = non_get_count.min(usize::from(plan.max_parallel_connections.max(1)));
+        if !has_pending_gets && worker_count <= 1 {
+            let next_idx = AtomicUsize::new(0);
+            return Self::run_non_get_worker(plan, &next_idx);
+        }
+
+        let mut completed = Vec::with_capacity(non_get_count + plan.pending_gets.len());
+        let next_idx = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..worker_count)
+                .map(|_| scope.spawn(|| Self::run_non_get_worker(plan, &next_idx)))
+                .collect();
+
+            if has_pending_gets {
+                completed.extend(Self::execute_pending_gets_detached(plan));
+            }
+
+            for handle in handles {
+                if let Ok(worker_results) = handle.join() {
+                    completed.extend(worker_results);
+                }
+            }
+        });
         completed
     }
 
@@ -1211,5 +1255,267 @@ mod tests {
         let req = NativeHttpRequest::new("DELETE", "http://127.0.0.1:0/missing/99");
         let res = engine.execute_http(&req);
         assert!(res.status >= 400);
+    }
+
+    struct MockServerHandle {
+        base_url: String,
+        max_in_flight: Arc<AtomicUsize>,
+        join_handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl MockServerHandle {
+        fn join(mut self) -> usize {
+            if let Some(handle) = self.join_handle.take() {
+                handle.join().unwrap();
+            }
+            self.max_in_flight.load(Ordering::SeqCst)
+        }
+    }
+
+    fn handle_mock_connection(
+        mut stream: std::net::TcpStream,
+        delay: Duration,
+        in_flight: &AtomicUsize,
+        max_in_flight: &AtomicUsize,
+    ) {
+        use std::io::{BufRead, BufReader, Read};
+
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+            return;
+        }
+        let mut parts = request_line.split_whitespace();
+        let method = parts.next().unwrap_or("GET").to_string();
+        let path = parts.next().unwrap_or("/").to_string();
+
+        let mut auth_header = String::new();
+        let mut content_length = 0usize;
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" || line == "\n" {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':') {
+                let lower = name.trim().to_ascii_lowercase();
+                let val = value.trim();
+                if lower == "authorization" {
+                    auth_header = val.to_string();
+                } else if lower == "content-length" {
+                    content_length = val.parse().unwrap_or(0);
+                }
+            }
+        }
+
+        let mut req_body = vec![0_u8; content_length];
+        if content_length > 0 {
+            let _ = reader.read_exact(&mut req_body);
+        }
+        let body_str = String::from_utf8_lossy(&req_body).into_owned();
+
+        let active = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        max_in_flight.fetch_max(active, Ordering::SeqCst);
+        std::thread::sleep(delay);
+        in_flight.fetch_sub(1, Ordering::SeqCst);
+
+        let (status, reason) = if method == "POST" {
+            (201_u16, "Created")
+        } else {
+            (200_u16, "OK")
+        };
+        let resp_body = format!(
+            r#"{{"method":"{method}","path":"{path}","auth":"{auth_header}","body":"{body_str}"}}"#
+        );
+        let resp = format!(
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+            resp_body.len()
+        );
+        let _ = stream.write_all(resp.as_bytes());
+        let _ = stream.flush();
+    }
+
+    fn spawn_delayed_mock_server(expected_requests: usize, delay: Duration) -> MockServerHandle {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let max_in_flight = Arc::new(AtomicUsize::new(0));
+        let max_clone = Arc::clone(&max_in_flight);
+
+        let join_handle = std::thread::spawn(move || {
+            let mut workers = Vec::with_capacity(expected_requests);
+            for _ in 0..expected_requests {
+                let Ok((stream, _)) = listener.accept() else {
+                    break;
+                };
+                let cur = Arc::clone(&in_flight);
+                let peak = Arc::clone(&max_clone);
+                workers.push(std::thread::spawn(move || {
+                    handle_mock_connection(stream, delay, &cur, &peak);
+                }));
+            }
+            for worker in workers {
+                let _ = worker.join();
+            }
+        });
+
+        MockServerHandle {
+            base_url: format!("http://{addr}"),
+            max_in_flight,
+            join_handle: Some(join_handle),
+        }
+    }
+
+    #[test]
+    fn batch_executes_authenticated_gets_and_posts_in_parallel_preserving_order() {
+        let server = spawn_delayed_mock_server(8, Duration::from_millis(50));
+        let mut engine = NativeHttpEngine::new();
+        let mut requests = Vec::with_capacity(8);
+
+        for idx in 0..6_u32 {
+            let mut req = NativeHttpRequest::new("GET", format!("{}/auth/{idx}", server.base_url));
+            req.headers
+                .insert(String::from("Authorization"), format!("Bearer token-{idx}"));
+            requests.push(req);
+        }
+        for idx in 0..2_u32 {
+            let mut req =
+                NativeHttpRequest::new("POST", format!("{}/mutate/{idx}", server.base_url));
+            req.headers
+                .insert(String::from("Authorization"), format!("Bearer post-{idx}"));
+            req.body = Some(format!("payload-{idx}"));
+            requests.push(req);
+        }
+
+        let started = std::time::Instant::now();
+        let responses = engine.execute_batch(&requests);
+        let elapsed = started.elapsed();
+        let peak_in_flight = server.join();
+
+        assert_eq!(responses.len(), 8);
+        for (idx, res) in responses.iter().enumerate().take(6) {
+            assert_eq!(res.status, 200);
+            assert_eq!(res.call_kind, NativeHttpCallKind::BatchParallel);
+            assert!(res.body.contains(&format!(r#""path":"/auth/{idx}""#)));
+            assert!(
+                res.body
+                    .contains(&format!(r#""auth":"Bearer token-{idx}""#))
+            );
+        }
+        for idx in 0..2_usize {
+            let res = &responses[6 + idx];
+            assert_eq!(res.status, 201);
+            assert_eq!(res.call_kind, NativeHttpCallKind::BatchParallel);
+            assert!(res.body.contains(r#""method":"POST""#));
+            assert!(res.body.contains(&format!(r#""path":"/mutate/{idx}""#)));
+            assert!(res.body.contains(&format!(r#""auth":"Bearer post-{idx}""#)));
+            assert!(res.body.contains(&format!(r#""body":"payload-{idx}""#)));
+        }
+        assert!(
+            elapsed < Duration::from_millis(200),
+            "expected parallel batch of 8x50ms requests to finish in <200ms, got {}ms",
+            elapsed.as_millis()
+        );
+        assert!(peak_in_flight >= 2, "expected concurrent execution");
+    }
+
+    #[test]
+    fn batch_caps_concurrent_non_get_workers_to_max_parallel_connections() {
+        let server = spawn_delayed_mock_server(6, Duration::from_millis(50));
+        let mut engine = NativeHttpEngine::new();
+        let mut cfg = engine.config().clone();
+        cfg.max_parallel_connections = 2;
+        engine.set_config(cfg);
+
+        let requests: Vec<NativeHttpRequest> = (0..6_u32)
+            .map(|idx| {
+                let mut req =
+                    NativeHttpRequest::new("GET", format!("{}/capped/{idx}", server.base_url));
+                req.headers
+                    .insert(String::from("Authorization"), format!("Bearer cap-{idx}"));
+                req
+            })
+            .collect();
+
+        let started = std::time::Instant::now();
+        let responses = engine.execute_batch(&requests);
+        let elapsed = started.elapsed();
+        let peak_in_flight = server.join();
+
+        assert_eq!(responses.len(), 6);
+        for (idx, res) in responses.iter().enumerate() {
+            assert_eq!(res.status, 200);
+            assert_eq!(res.call_kind, NativeHttpCallKind::BatchParallel);
+            assert!(res.body.contains(&format!(r#""path":"/capped/{idx}""#)));
+        }
+        assert!(
+            peak_in_flight <= 2,
+            "peak in-flight {peak_in_flight} exceeded max_parallel_connections=2"
+        );
+        assert!(
+            elapsed < Duration::from_millis(260),
+            "expected capped parallel batch (6x50ms @ 2 workers) to finish in <260ms, got {}ms",
+            elapsed.as_millis()
+        );
+    }
+
+    #[test]
+    fn batch_mixes_mocked_cached_pending_gets_and_authenticated_requests() {
+        let server = spawn_delayed_mock_server(5, Duration::from_millis(50));
+        let mut engine = NativeHttpEngine::new();
+        engine.register_http_endpoint("GET", "https://mock.local/static", 200, r#"{"mock":true}"#);
+
+        let mut auth_get = NativeHttpRequest::new("GET", format!("{}/auth-mix", server.base_url));
+        auth_get
+            .headers
+            .insert(String::from("Authorization"), String::from("Bearer mix-1"));
+        let mut post_req = NativeHttpRequest::new("POST", format!("{}/post-mix", server.base_url));
+        post_req.body = Some(String::from("hello"));
+
+        let batch = vec![
+            NativeHttpRequest::new("GET", "https://mock.local/static"),
+            NativeHttpRequest::new("GET", format!("{}/plain/0", server.base_url)),
+            auth_get.clone(),
+            NativeHttpRequest::new("GET", format!("{}/plain/1", server.base_url)),
+            post_req,
+        ];
+
+        let started = std::time::Instant::now();
+        let responses = engine.execute_batch(&batch);
+        let elapsed = started.elapsed();
+
+        assert_eq!(responses.len(), 5);
+        assert_eq!(responses[0].body, r#"{"mock":true}"#);
+        assert_eq!(responses[1].status, 200);
+        assert!(responses[1].body.contains(r#""path":"/plain/0""#));
+        assert_eq!(responses[2].status, 200);
+        assert!(responses[2].body.contains(r#""auth":"Bearer mix-1""#));
+        assert_eq!(responses[3].status, 200);
+        assert!(responses[3].body.contains(r#""path":"/plain/1""#));
+        assert_eq!(responses[4].status, 201);
+        assert!(responses[4].body.contains(r#""body":"hello""#));
+        assert!(
+            elapsed < Duration::from_millis(190),
+            "expected overlapping pending_gets and non_get_outbound to finish in <190ms, got {}ms",
+            elapsed.as_millis()
+        );
+
+        // Second execution of auth_get should hit the auth-isolated cache without hitting the server.
+        let cached_res = engine.execute_batch(&[auth_get]);
+        assert_eq!(cached_res.len(), 1);
+        assert!(cached_res[0].cached);
+        assert!(cached_res[0].body.contains(r#""auth":"Bearer mix-1""#));
+
+        // Single non_get_outbound item runs inline without spawning scoped workers.
+        let mut single_auth =
+            NativeHttpRequest::new("GET", format!("{}/single-inline", server.base_url));
+        single_auth
+            .headers
+            .insert(String::from("Authorization"), String::from("Bearer solo"));
+        let single_res = engine.execute_batch(&[single_auth]);
+        let _peak = server.join();
+        assert_eq!(single_res.len(), 1);
+        assert_eq!(single_res[0].status, 200);
+        assert_eq!(single_res[0].call_kind, NativeHttpCallKind::BatchParallel);
+        assert!(single_res[0].body.contains(r#""auth":"Bearer solo""#));
     }
 }
