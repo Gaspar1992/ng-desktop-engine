@@ -37,8 +37,19 @@ import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
           <a routerLink="/getting-started" class="btn btn-primary">Get Started</a>
           <a routerLink="/widgets" class="btn">Explore 30 Primitives</a>
           <a routerLink="/playground" class="btn">Open Live .ngb Playground</a>
+          <a routerLink="/blog" class="btn">Read Engineering Blog</a>
         </div>
       </section>
+
+      <aside class="card framing-callout" role="note" aria-label="Project framing">
+        <strong>Open Learning &amp; Engineering Case Study</strong>
+        <p>
+          This project explores how far Angular 22 can go driving real OS widgets through Rust
+          without a WebView. For production desktop apps today, teams usually prefer Tauri,
+          Electron, or custom GPU renderers like Slint and Lynx—read the honest breakdown in the
+          <a routerLink="/blog">Engineering Blog</a>.
+        </p>
+      </aside>
 
       <section class="metrics-grid" aria-label="Platform highlights">
         <article class="card metric-card">
@@ -177,6 +188,24 @@ import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
       display: flex;
       flex-wrap: wrap;
       gap: 0.75rem;
+    }
+
+    .framing-callout {
+      display: grid;
+      gap: 0.35rem;
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .framing-callout p {
+      margin: 0;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .framing-callout a {
+      color: var(--accent);
+      font-weight: 600;
     }
 
     .metrics-grid {

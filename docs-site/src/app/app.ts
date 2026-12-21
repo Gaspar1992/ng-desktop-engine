@@ -31,6 +31,7 @@ import { SearchDialogComponent } from './layout/search-dialog.component';
           <a routerLink="/widgets">30 Primitives</a>
           <a routerLink="/playground">Live Playground</a>
           <a routerLink="/packages">Packages</a>
+          <a routerLink="/blog">Blog</a>
           <a href="api-ts/">TypeScript API</a>
           <a href="api-rust/">Rust API</a>
           <a

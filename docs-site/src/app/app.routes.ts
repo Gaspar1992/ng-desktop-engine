@@ -37,6 +37,16 @@ export const routes: Routes = [
     title: 'Pokédex Showcase — ng-desktop-engine',
   },
   {
+    path: 'blog',
+    loadComponent: () => import('./pages/blog.page').then((m) => m.BlogPage),
+    title: 'Engineering Blog — ng-desktop-engine',
+  },
+  {
+    path: 'blog/:slug',
+    loadComponent: () => import('./pages/blog-post.page').then((m) => m.BlogPostPage),
+    title: 'Engineering Blog — ng-desktop-engine',
+  },
+  {
     path: '**',
     redirectTo: '',
   },
