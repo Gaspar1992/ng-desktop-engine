@@ -1,12 +1,7 @@
-#![allow(unsafe_code)]
-
 use super::http_codec::{
     encode_config_json, encode_response_json, extract_json_bool, extract_json_string,
     extract_json_u64, parse_bridge_batch, parse_bridge_request,
 };
-use super::libsoup_sys::{LibsoupSys, default_reason_phrase};
-use crate::ffi_dl::DynLib;
-use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::fs;
@@ -15,19 +10,25 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const MAX_HTTP_HISTORY: usize = 256;
 const MAX_RESPONSE_CACHE_ENTRIES: usize = 256;
 static BATCH_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-enum ThreadSoupState {
-    Unprobed,
-    Loaded(LibsoupSys),
-    Unavailable,
-}
-
-thread_local! {
-    static THREAD_LIBSOUP: RefCell<ThreadSoupState> = const { RefCell::new(ThreadSoupState::Unprobed) };
+fn default_reason_phrase(status: u16) -> String {
+    match status {
+        200 => String::from("OK"),
+        201 => String::from("Created"),
+        204 => String::from("No Content"),
+        400 => String::from("Bad Request"),
+        401 => String::from("Unauthorized"),
+        403 => String::from("Forbidden"),
+        404 => String::from("Not Found"),
+        500 => String::from("Internal Server Error"),
+        _ if status < 400 => String::from("OK"),
+        _ => String::from("Error"),
+    }
 }
 
 /// Native host HTTP transport stack selected per target operating system.
@@ -250,30 +251,10 @@ impl NativeHttpEngine {
         self.platform
     }
 
-    /// Probes whether the native OS HTTP transport driver can be loaded dynamically.
+    /// Returns whether the native HTTP transport driver is available (`ureq` is always compiled in).
     #[must_use]
-    pub fn is_os_http_driver_available(&self) -> bool {
-        match self.platform {
-            OsHttpPlatform::LinuxLibsoup => unsafe { DynLib::open(c"libsoup-3.0.so.0").is_some() },
-            OsHttpPlatform::MacOsUrlSession => unsafe {
-                DynLib::open(c"/System/Library/Frameworks/CFNetwork.framework/CFNetwork").is_some()
-                    || DynLib::open(c"/System/Library/Frameworks/Foundation.framework/Foundation")
-                        .is_some()
-            },
-            OsHttpPlatform::WindowsWinHttp => unsafe {
-                type WinHttpOpenFn = unsafe extern "system" fn(
-                    *const u16,
-                    u32,
-                    *const u16,
-                    *const u16,
-                    u32,
-                )
-                    -> *mut std::ffi::c_void;
-                DynLib::open(c"winhttp.dll")
-                    .and_then(|d| d.sym::<WinHttpOpenFn>(c"WinHttpOpen"))
-                    .is_some()
-            },
-        }
+    pub const fn is_os_http_driver_available(&self) -> bool {
+        true
     }
 
     pub const fn config(&self) -> &NativeHttpConfig {
@@ -768,37 +749,97 @@ fn perform_outbound_detached(
     }
     let trimmed_url = request.url.trim();
     let method_upper = request.method.trim().to_ascii_uppercase();
-    if platform == OsHttpPlatform::LinuxLibsoup {
-        let libsoup_raw = THREAD_LIBSOUP.with(|cell| {
-            let mut slot = cell.borrow_mut();
-            if matches!(*slot, ThreadSoupState::Unprobed) {
-                *slot = LibsoupSys::try_load()
-                    .map_or(ThreadSoupState::Unavailable, ThreadSoupState::Loaded);
+    let config = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_millis(u64::from(timeout_ms))))
+        .http_status_as_error(false)
+        .max_redirects(10)
+        .build();
+    let agent: ureq::Agent = config.into();
+
+    let ureq_result = match method_upper.as_str() {
+        "GET" => {
+            let mut req = agent.get(trimmed_url);
+            for (k, v) in &request.headers {
+                if let (Some(ck), Some(cv)) = (sanitize_header_part(k), sanitize_header_part(v)) {
+                    req = req.header(ck, cv);
+                }
             }
-            let ThreadSoupState::Loaded(ref soup) = *slot else {
-                return None;
-            };
-            soup.set_timeout_ms(timeout_ms);
-            soup.send_raw(
-                &method_upper,
-                trimmed_url,
-                &request.headers,
-                request.body.as_deref(),
-            )
-        });
-        if let Some(raw) = libsoup_raw {
-            return NativeHttpResponse {
-                status: raw.status,
-                status_text: raw.status_text,
-                body: String::from_utf8_lossy(&raw.body_bytes).into_owned(),
-                headers: raw.headers,
+            req.call()
+        }
+        "HEAD" => {
+            let mut req = agent.head(trimmed_url);
+            for (k, v) in &request.headers {
+                if let (Some(ck), Some(cv)) = (sanitize_header_part(k), sanitize_header_part(v)) {
+                    req = req.header(ck, cv);
+                }
+            }
+            req.call()
+        }
+        "DELETE" => {
+            let mut req = agent.delete(trimmed_url);
+            for (k, v) in &request.headers {
+                if let (Some(ck), Some(cv)) = (sanitize_header_part(k), sanitize_header_part(v)) {
+                    req = req.header(ck, cv);
+                }
+            }
+            req.call()
+        }
+        "POST" => {
+            let mut req = agent.post(trimmed_url);
+            for (k, v) in &request.headers {
+                if let (Some(ck), Some(cv)) = (sanitize_header_part(k), sanitize_header_part(v)) {
+                    req = req.header(ck, cv);
+                }
+            }
+            req.send(request.body.as_deref().unwrap_or(""))
+        }
+        "PUT" => {
+            let mut req = agent.put(trimmed_url);
+            for (k, v) in &request.headers {
+                if let (Some(ck), Some(cv)) = (sanitize_header_part(k), sanitize_header_part(v)) {
+                    req = req.header(ck, cv);
+                }
+            }
+            req.send(request.body.as_deref().unwrap_or(""))
+        }
+        "PATCH" => {
+            let mut req = agent.patch(trimmed_url);
+            for (k, v) in &request.headers {
+                if let (Some(ck), Some(cv)) = (sanitize_header_part(k), sanitize_header_part(v)) {
+                    req = req.header(ck, cv);
+                }
+            }
+            req.send(request.body.as_deref().unwrap_or(""))
+        }
+        _ => return execute_curl_fallback(request, timeout_ms, platform),
+    };
+
+    ureq_result.map_or_else(
+        |_| execute_curl_fallback(request, timeout_ms, platform),
+        |mut resp| {
+            let status = resp.status().as_u16();
+            let status_text = resp
+                .status()
+                .canonical_reason()
+                .map_or_else(|| default_reason_phrase(status), String::from);
+            let mut headers = HashMap::new();
+            for (name, value) in resp.headers() {
+                if let Ok(v) = value.to_str() {
+                    headers.insert(name.as_str().to_string(), v.to_string());
+                }
+            }
+            let body = resp.body_mut().read_to_string().unwrap_or_default();
+            NativeHttpResponse {
+                status,
+                status_text,
+                body,
+                headers,
                 transport: String::from(platform.as_str()),
                 call_kind: request.call_kind,
                 cached: false,
-            };
-        }
-    }
-    execute_curl_fallback(request, timeout_ms, platform)
+            }
+        },
+    )
 }
 
 fn not_found_response(call_kind: NativeHttpCallKind) -> NativeHttpResponse {

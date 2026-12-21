@@ -1,1000 +1,1075 @@
-#![allow(unsafe_code)]
-
+#[cfg(target_os = "linux")]
 use super::gtk4_callbacks::with_suppressed_programmatic_input;
-use super::gtk4_sys::{
-    GTK_ORIENTATION_HORIZONTAL, GTK_ORIENTATION_VERTICAL, Gtk4Sys, GtkDrawFunc, GtkHandle,
-};
-use std::ffi::{CStr, CString, c_int, c_void};
+#[cfg(target_os = "linux")]
+use super::gtk4_canvas::attach_canvas_draw_func;
+use super::gtk4_sys::{Gtk4Sys, GtkHandle};
+#[cfg(target_os = "linux")]
+use gtk4::glib;
+#[cfg(target_os = "linux")]
+use gtk4::prelude::*;
 
+#[cfg(target_os = "linux")]
 impl Gtk4Sys {
     pub fn load_css(&self, css: &str) {
-        if self.css_provider.is_null() {
-            return;
-        }
-        if let Ok(c_css) = CString::new(css) {
-            unsafe {
-                if let Some(load_from_str) = self.gtk_css_provider_load_from_string {
-                    load_from_str(self.css_provider, c_css.as_ptr());
-                } else if let Some(load_from_data) = self.gtk_css_provider_load_from_data {
-                    load_from_data(self.css_provider, c_css.as_ptr(), -1);
-                }
-            }
-        }
+        #[allow(deprecated)]
+        self.css_provider.load_from_data(css);
     }
 
     pub fn set_color_scheme(&self, is_dark: bool) {
-        if let (Some(get_default), Some(set_scheme)) = (
-            self.adw_style_manager_get_default,
-            self.adw_style_manager_set_color_scheme,
-        ) {
-            unsafe {
-                let manager = get_default();
-                if !manager.is_null() {
-                    // ADW_COLOR_SCHEME_FORCE_DARK = 4, ADW_COLOR_SCHEME_FORCE_LIGHT = 1
-                    set_scheme(manager, if is_dark { 4 } else { 1 });
-                }
-            }
+        if self.adw_initialized {
+            let manager = libadwaita::StyleManager::default();
+            let scheme = if is_dark {
+                libadwaita::ColorScheme::ForceDark
+            } else {
+                libadwaita::ColorScheme::ForceLight
+            };
+            manager.set_color_scheme(scheme);
         }
     }
 
-    pub fn configure_window_icon(&self, win: GtkHandle, app_id: &str, search_dir: &str) {
-        if let Ok(c_dir) = CString::new(search_dir)
-            && !self.icon_theme.is_null()
-        {
-            unsafe {
-                (self.gtk_icon_theme_add_search_path)(self.icon_theme, c_dir.as_ptr());
-            }
-        }
-        if let Ok(c_app) = CString::new(app_id) {
-            unsafe {
-                (self.g_set_prgname)(c_app.as_ptr());
-                (self.g_set_application_name)(c_app.as_ptr());
-                (self.gtk_window_set_default_icon_name)(c_app.as_ptr());
-                (self.gtk_window_set_icon_name)(win.0, c_app.as_ptr());
-            }
+    pub fn configure_window_icon(&self, win: &GtkHandle, app_id: &str, search_dir: &str) {
+        self.icon_theme.add_search_path(search_dir);
+        glib::set_prgname(Some(app_id));
+        glib::set_application_name(app_id);
+        gtk4::Window::set_default_icon_name(app_id);
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            w.set_icon_name(Some(app_id));
         }
     }
 
     pub fn create_window(&self) -> GtkHandle {
-        unsafe {
-            let win = (self.gtk_window_new)();
-            (self.gtk_window_set_default_size)(win, 1020, 720);
-            GtkHandle(win)
-        }
+        let win = gtk4::Window::new();
+        win.set_default_size(1020, 720);
+        GtkHandle::from_widget(&win)
     }
 
     pub fn create_dialog(&self) -> GtkHandle {
-        unsafe {
-            let win = (self.gtk_window_new)();
-            (self.gtk_window_set_default_size)(win, 460, 280);
-            (self.gtk_window_set_modal)(win, 1);
-            GtkHandle(win)
+        let win = gtk4::Window::new();
+        win.set_default_size(460, 280);
+        win.set_modal(true);
+        GtkHandle::from_widget(&win)
+    }
+
+    pub fn set_window_modal(&self, win: &GtkHandle, modal: bool) {
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            w.set_modal(modal);
         }
     }
 
-    pub fn set_window_modal(&self, win: GtkHandle, modal: bool) {
-        unsafe {
-            (self.gtk_window_set_modal)(win.0, i32::from(modal));
+    pub fn set_window_transient_for(&self, win: &GtkHandle, parent: Option<&GtkHandle>) {
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            let parent_win = parent.and_then(GtkHandle::downcast_ref::<gtk4::Window>);
+            w.set_transient_for(parent_win);
+            w.set_destroy_with_parent(parent_win.is_some());
         }
     }
 
-    pub fn set_window_transient_for(&self, win: GtkHandle, parent: Option<GtkHandle>) {
-        let parent_ptr = parent.map_or(std::ptr::null_mut(), |h| h.0);
-        unsafe {
-            (self.gtk_window_set_transient_for)(win.0, parent_ptr);
-            (self.gtk_window_set_destroy_with_parent)(win.0, i32::from(parent.is_some()));
-        }
+    #[cfg(test)]
+    #[allow(clippy::unused_self)]
+    pub(super) fn widget_parent(&self, widget: &GtkHandle) -> Option<GtkHandle> {
+        widget.as_widget().parent().map(GtkHandle)
     }
 
-    pub fn present_window(&self, win: GtkHandle) {
-        unsafe {
-            (self.gtk_window_present)(win.0);
+    pub fn present_window(&self, win: &GtkHandle) {
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            w.present();
         }
     }
 
     pub fn create_header_bar(&self) -> GtkHandle {
-        unsafe {
-            let hb = (self.gtk_header_bar_new)();
-            (self.gtk_header_bar_set_show_title_buttons)(hb, 1);
-            GtkHandle(hb)
-        }
+        let hb = gtk4::HeaderBar::new();
+        hb.set_show_title_buttons(true);
+        GtkHandle::from_widget(&hb)
     }
 
     pub fn create_scrolled_window(&self) -> GtkHandle {
-        unsafe {
-            let scroll = (self.gtk_scrolled_window_new)();
-            (self.gtk_widget_set_hexpand)(scroll, 1);
-            (self.gtk_widget_set_vexpand)(scroll, 1);
-            GtkHandle(scroll)
-        }
+        let scroll = gtk4::ScrolledWindow::new();
+        scroll.set_hexpand(true);
+        scroll.set_vexpand(true);
+        GtkHandle::from_widget(&scroll)
     }
 
     pub fn create_box(&self, spacing: i32) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_box_new)(GTK_ORIENTATION_VERTICAL, spacing)) }
+        let bx = gtk4::Box::new(gtk4::Orientation::Vertical, spacing);
+        GtkHandle::from_widget(&bx)
     }
 
     pub fn create_grid(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_grid_new)()) }
+        GtkHandle::from_widget(&gtk4::Grid::new())
     }
 
     pub fn create_separator(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_separator_new)(GTK_ORIENTATION_HORIZONTAL)) }
+        GtkHandle::from_widget(&gtk4::Separator::new(gtk4::Orientation::Horizontal))
     }
 
     pub fn create_label(&self) -> GtkHandle {
-        unsafe {
-            let lbl = (self.gtk_label_new)(c"".as_ptr());
-            (self.gtk_label_set_wrap)(lbl, 1);
-            (self.gtk_label_set_max_width_chars)(lbl, 60);
-            GtkHandle(lbl)
-        }
+        let lbl = gtk4::Label::new(Some(""));
+        lbl.set_wrap(true);
+        lbl.set_max_width_chars(60);
+        GtkHandle::from_widget(&lbl)
     }
 
     pub fn create_button(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_button_new_with_label)(c"".as_ptr())) }
+        GtkHandle::from_widget(&gtk4::Button::with_label(""))
     }
 
     pub fn create_entry(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_entry_new)()) }
+        GtkHandle::from_widget(&gtk4::Entry::new())
     }
 
     pub fn create_switch(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_switch_new)()) }
+        GtkHandle::from_widget(&gtk4::Switch::new())
     }
 
     pub fn create_check_button(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_check_button_new_with_label)(c"".as_ptr())) }
+        GtkHandle::from_widget(&gtk4::CheckButton::with_label(""))
     }
 
     pub fn create_slider(&self) -> GtkHandle {
-        unsafe {
-            GtkHandle((self.gtk_scale_new_with_range)(
-                GTK_ORIENTATION_HORIZONTAL,
-                0.0,
-                100.0,
-                1.0,
-            ))
-        }
+        GtkHandle::from_widget(&gtk4::Scale::with_range(
+            gtk4::Orientation::Horizontal,
+            0.0,
+            100.0,
+            1.0,
+        ))
     }
 
-    pub fn set_slider_range(&self, slider: GtkHandle, min: f64, max: f64) {
-        if let Some(set_range) = self.gtk_range_set_range {
+    pub fn set_slider_range(&self, slider: &GtkHandle, min: f64, max: f64) {
+        if let Some(range) = slider.downcast_ref::<gtk4::Range>() {
             let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-            unsafe {
-                set_range(slider.0, lo, hi);
-            }
+            range.set_range(lo, hi);
         }
     }
 
     pub fn create_drop_down(&self) -> GtkHandle {
-        let null_list: [*const std::ffi::c_char; 1] = [std::ptr::null()];
-        unsafe { GtkHandle((self.gtk_drop_down_new_from_strings)(null_list.as_ptr())) }
+        GtkHandle::from_widget(&gtk4::DropDown::from_strings(&[]))
     }
 
     pub fn create_image(&self) -> GtkHandle {
-        unsafe {
-            let pic = (self.gtk_picture_new)();
-            (self.gtk_picture_set_can_shrink)(pic, 1);
-            (self.gtk_picture_set_keep_aspect_ratio)(pic, 1);
-            (self.gtk_widget_set_size_request)(pic, 120, 120);
-            GtkHandle(pic)
+        let pic = gtk4::Picture::new();
+        pic.set_can_shrink(true);
+        #[allow(deprecated)]
+        pic.set_keep_aspect_ratio(true);
+        pic.set_size_request(120, 120);
+        GtkHandle::from_widget(&pic)
+    }
+
+    pub fn set_image_file(&self, pic: &GtkHandle, path: &str) {
+        if let Some(p) = pic.downcast_ref::<gtk4::Picture>() {
+            p.set_filename(Some(path));
         }
     }
 
-    pub fn set_image_file(&self, pic: GtkHandle, path: &str) {
-        if let Ok(c_path) = CString::new(path) {
-            unsafe {
-                (self.gtk_picture_set_filename)(pic.0, c_path.as_ptr());
-            }
-        }
+    pub fn set_size_request(&self, widget: &GtkHandle, width: i32, height: i32) {
+        widget.as_widget().set_size_request(width, height);
     }
 
-    pub fn set_size_request(&self, widget: GtkHandle, width: i32, height: i32) {
-        unsafe {
-            (self.gtk_widget_set_size_request)(widget.0, width, height);
-        }
-    }
-
-    pub fn set_widget_visible(&self, widget: GtkHandle, visible: bool) {
-        unsafe {
-            (self.gtk_widget_set_visible)(widget.0, i32::from(visible));
-        }
+    pub fn set_widget_visible(&self, widget: &GtkHandle, visible: bool) {
+        widget.as_widget().set_visible(visible);
     }
 
     #[must_use]
-    pub fn widget_is_visible(&self, widget: GtkHandle) -> bool {
-        unsafe { (self.gtk_widget_get_visible)(widget.0) != 0 }
+    pub fn widget_is_visible(&self, widget: &GtkHandle) -> bool {
+        widget.as_widget().is_visible()
     }
 
     pub fn create_level_bar(&self) -> GtkHandle {
-        unsafe {
-            let bar = (self.gtk_level_bar_new)();
-            (self.gtk_level_bar_set_max_value)(bar, 100.0);
-            GtkHandle(bar)
+        let bar = gtk4::LevelBar::new();
+        bar.set_max_value(100.0);
+        GtkHandle::from_widget(&bar)
+    }
+
+    pub fn set_level_bar_value(&self, bar: &GtkHandle, val: f64) {
+        if let Some(b) = bar.downcast_ref::<gtk4::LevelBar>() {
+            b.set_value(val);
         }
     }
 
-    pub fn set_level_bar_value(&self, bar: GtkHandle, val: f64) {
-        unsafe {
-            (self.gtk_level_bar_set_value)(bar.0, val);
+    pub fn set_level_bar_min(&self, bar: &GtkHandle, min: f64) {
+        if let Some(b) = bar.downcast_ref::<gtk4::LevelBar>() {
+            b.set_min_value(min);
         }
     }
 
-    pub fn set_level_bar_min(&self, bar: GtkHandle, min: f64) {
-        if let Some(set_min) = self.gtk_level_bar_set_min_value {
-            unsafe {
-                set_min(bar.0, min);
-            }
-        }
-    }
-
-    pub fn set_level_bar_max(&self, bar: GtkHandle, max: f64) {
-        unsafe {
-            (self.gtk_level_bar_set_max_value)(bar.0, max);
+    pub fn set_level_bar_max(&self, bar: &GtkHandle, max: f64) {
+        if let Some(b) = bar.downcast_ref::<gtk4::LevelBar>() {
+            b.set_max_value(max);
         }
     }
 
     pub fn create_spinner(&self) -> GtkHandle {
-        unsafe {
-            let spinner = (self.gtk_spinner_new)();
-            (self.gtk_spinner_set_spinning)(spinner, 1);
-            GtkHandle(spinner)
-        }
+        let spinner = gtk4::Spinner::new();
+        spinner.set_spinning(true);
+        GtkHandle::from_widget(&spinner)
     }
 
-    pub fn set_spinner_active(&self, spinner: GtkHandle, active: bool) {
-        unsafe {
-            (self.gtk_spinner_set_spinning)(spinner.0, i32::from(active));
+    pub fn set_spinner_active(&self, spinner: &GtkHandle, active: bool) {
+        if let Some(s) = spinner.downcast_ref::<gtk4::Spinner>() {
+            s.set_spinning(active);
         }
     }
 
     pub fn create_progress_bar(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_progress_bar_new)()) }
+        GtkHandle::from_widget(&gtk4::ProgressBar::new())
     }
 
-    pub fn set_progress_fraction(&self, bar: GtkHandle, fraction: f64) {
-        unsafe {
-            (self.gtk_progress_bar_set_fraction)(bar.0, fraction);
+    pub fn set_progress_fraction(&self, bar: &GtkHandle, fraction: f64) {
+        if let Some(b) = bar.downcast_ref::<gtk4::ProgressBar>() {
+            b.set_fraction(fraction);
         }
     }
 
-    pub fn pulse_progress_bar(&self, bar: GtkHandle) {
-        unsafe {
-            (self.gtk_progress_bar_pulse)(bar.0);
+    pub fn pulse_progress_bar(&self, bar: &GtkHandle) {
+        if let Some(b) = bar.downcast_ref::<gtk4::ProgressBar>() {
+            b.pulse();
         }
     }
 
     pub fn create_flow_box(&self) -> GtkHandle {
-        unsafe {
-            let flow = (self.gtk_flow_box_new)();
-            (self.gtk_flow_box_set_selection_mode)(flow, 0); // GTK_SELECTION_NONE
-            (self.gtk_flow_box_set_homogeneous)(flow, 0);
-            (self.gtk_widget_set_hexpand)(flow, 1);
-            GtkHandle(flow)
+        let flow = gtk4::FlowBox::new();
+        flow.set_selection_mode(gtk4::SelectionMode::None);
+        flow.set_homogeneous(false);
+        flow.set_hexpand(true);
+        GtkHandle::from_widget(&flow)
+    }
+
+    pub fn flow_box_append(&self, flow: &GtkHandle, child: &GtkHandle) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.insert(child.as_widget(), -1);
         }
     }
 
-    pub fn flow_box_append(&self, flow: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_flow_box_append)(flow.0, child.0);
+    pub fn flow_box_insert(&self, flow: &GtkHandle, child: &GtkHandle, position: i32) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.insert(child.as_widget(), position);
         }
     }
 
-    pub fn flow_box_insert(&self, flow: GtkHandle, child: GtkHandle, position: i32) {
-        unsafe {
-            (self.gtk_flow_box_insert)(flow.0, child.0, position);
+    pub fn flow_box_remove(&self, flow: &GtkHandle, child: &GtkHandle) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.remove(child.as_widget());
         }
     }
 
-    pub fn flow_box_remove(&self, flow: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_flow_box_remove)(flow.0, child.0);
-        }
-    }
-
-    /// Reorders an existing `GtkFlowBox` child safely by retaining a strong reference across removal.
     pub fn flow_box_reorder(
         &self,
-        flow: GtkHandle,
-        child: GtkHandle,
+        flow: &GtkHandle,
+        child: &GtkHandle,
         position: i32,
         has_ref: bool,
     ) {
-        unsafe {
-            (self.g_object_ref)(child.0);
-            (self.gtk_flow_box_remove)(flow.0, child.0);
-            if has_ref {
-                (self.gtk_flow_box_insert)(flow.0, child.0, position);
-            } else {
-                (self.gtk_flow_box_append)(flow.0, child.0);
-            }
-            (self.g_object_unref)(child.0);
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            let owned = child.as_widget().clone();
+            f.remove(&owned);
+            f.insert(&owned, if has_ref { position } else { -1 });
         }
     }
 
-    pub fn set_flow_box_row_spacing(&self, flow: GtkHandle, spacing: u32) {
-        unsafe {
-            (self.gtk_flow_box_set_row_spacing)(flow.0, spacing);
+    pub fn set_flow_box_row_spacing(&self, flow: &GtkHandle, spacing: u32) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.set_row_spacing(spacing);
         }
     }
 
-    pub fn set_flow_box_column_spacing(&self, flow: GtkHandle, spacing: u32) {
-        unsafe {
-            (self.gtk_flow_box_set_column_spacing)(flow.0, spacing);
+    pub fn set_flow_box_column_spacing(&self, flow: &GtkHandle, spacing: u32) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.set_column_spacing(spacing);
         }
     }
 
-    pub fn set_flow_box_min_children_per_line(&self, flow: GtkHandle, min: u32) {
-        unsafe {
-            (self.gtk_flow_box_set_min_children_per_line)(flow.0, min);
+    pub fn set_flow_box_min_children_per_line(&self, flow: &GtkHandle, min: u32) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.set_min_children_per_line(min);
         }
     }
 
-    pub fn set_flow_box_max_children_per_line(&self, flow: GtkHandle, max: u32) {
-        unsafe {
-            (self.gtk_flow_box_set_max_children_per_line)(flow.0, max);
+    pub fn set_flow_box_max_children_per_line(&self, flow: &GtkHandle, max: u32) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.set_max_children_per_line(max);
         }
     }
 
-    pub fn set_flow_box_homogeneous(&self, flow: GtkHandle, homogeneous: bool) {
-        unsafe {
-            (self.gtk_flow_box_set_homogeneous)(flow.0, i32::from(homogeneous));
+    pub fn set_flow_box_homogeneous(&self, flow: &GtkHandle, homogeneous: bool) {
+        if let Some(f) = flow.downcast_ref::<gtk4::FlowBox>() {
+            f.set_homogeneous(homogeneous);
         }
     }
 
     pub fn create_paned(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_paned_new)(GTK_ORIENTATION_HORIZONTAL)) }
+        GtkHandle::from_widget(&gtk4::Paned::new(gtk4::Orientation::Horizontal))
     }
 
-    pub fn paned_set_start_child(&self, paned: GtkHandle, child: Option<GtkHandle>) {
-        let ptr = child.map_or(std::ptr::null_mut(), |h| h.0);
-        unsafe {
-            (self.gtk_paned_set_start_child)(paned.0, ptr);
+    pub fn paned_set_start_child(&self, paned: &GtkHandle, child: Option<&GtkHandle>) {
+        if let Some(p) = paned.downcast_ref::<gtk4::Paned>() {
+            p.set_start_child(child.map(GtkHandle::as_widget));
         }
     }
 
-    pub fn paned_set_end_child(&self, paned: GtkHandle, child: Option<GtkHandle>) {
-        let ptr = child.map_or(std::ptr::null_mut(), |h| h.0);
-        unsafe {
-            (self.gtk_paned_set_end_child)(paned.0, ptr);
+    pub fn paned_set_end_child(&self, paned: &GtkHandle, child: Option<&GtkHandle>) {
+        if let Some(p) = paned.downcast_ref::<gtk4::Paned>() {
+            p.set_end_child(child.map(GtkHandle::as_widget));
         }
     }
 
-    pub fn set_paned_position(&self, paned: GtkHandle, pos: i32) {
-        unsafe {
-            (self.gtk_paned_set_position)(paned.0, pos);
+    pub fn set_paned_position(&self, paned: &GtkHandle, pos: i32) {
+        if let Some(p) = paned.downcast_ref::<gtk4::Paned>() {
+            p.set_position(pos);
         }
     }
 
     pub fn create_stack(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_stack_new)()) }
+        GtkHandle::from_widget(&gtk4::Stack::new())
     }
 
-    pub fn stack_add_named(&self, stack: GtkHandle, child: GtkHandle, name: &str) {
-        if let Ok(c_name) = CString::new(name) {
-            unsafe {
-                (self.gtk_stack_add_named)(stack.0, child.0, c_name.as_ptr());
-            }
+    pub fn stack_add_named(&self, stack: &GtkHandle, child: &GtkHandle, name: &str) {
+        if let Some(s) = stack.downcast_ref::<gtk4::Stack>() {
+            s.add_named(child.as_widget(), Some(name));
         }
     }
 
-    pub fn stack_remove(&self, stack: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_stack_remove)(stack.0, child.0);
+    pub fn stack_remove(&self, stack: &GtkHandle, child: &GtkHandle) {
+        if let Some(s) = stack.downcast_ref::<gtk4::Stack>() {
+            s.remove(child.as_widget());
         }
     }
 
-    pub fn set_stack_visible_child_name(&self, stack: GtkHandle, name: &str) {
-        if let Ok(c_name) = CString::new(name) {
-            unsafe {
-                (self.gtk_stack_set_visible_child_name)(stack.0, c_name.as_ptr());
-            }
+    pub fn set_stack_visible_child_name(&self, stack: &GtkHandle, name: &str) {
+        if let Some(s) = stack.downcast_ref::<gtk4::Stack>() {
+            s.set_visible_child_name(name);
         }
     }
 
-    pub fn set_stack_transition(&self, stack: GtkHandle, transition: &str) {
-        let code = match transition.trim() {
-            "none" => 0,
-            "slide-right" => 2,
-            "slide-left" => 3,
-            "slide-up" => 4,
-            "slide-down" => 5,
-            "slide-left-right" => 6,
-            "slide-up-down" => 7,
-            _ => 1, // crossfade
+    pub fn set_stack_transition(&self, stack: &GtkHandle, transition: &str) {
+        let ty = match transition.trim() {
+            "none" => gtk4::StackTransitionType::None,
+            "slide-right" => gtk4::StackTransitionType::SlideRight,
+            "slide-left" => gtk4::StackTransitionType::SlideLeft,
+            "slide-up" => gtk4::StackTransitionType::SlideUp,
+            "slide-down" => gtk4::StackTransitionType::SlideDown,
+            "slide-left-right" => gtk4::StackTransitionType::SlideLeftRight,
+            "slide-up-down" => gtk4::StackTransitionType::SlideUpDown,
+            _ => gtk4::StackTransitionType::Crossfade,
         };
-        unsafe {
-            (self.gtk_stack_set_transition_type)(stack.0, code);
+        if let Some(s) = stack.downcast_ref::<gtk4::Stack>() {
+            s.set_transition_type(ty);
         }
     }
 
     pub fn create_expander(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_expander_new)(c"".as_ptr())) }
+        GtkHandle::from_widget(&gtk4::Expander::new(Some("")))
     }
 
-    pub fn set_expander_label(&self, exp: GtkHandle, label: &str) {
-        if let Ok(c_label) = CString::new(label) {
-            unsafe {
-                (self.gtk_expander_set_label)(exp.0, c_label.as_ptr());
-            }
+    pub fn set_expander_label(&self, exp: &GtkHandle, label: &str) {
+        if let Some(e) = exp.downcast_ref::<gtk4::Expander>() {
+            e.set_label(Some(label));
         }
     }
 
-    pub fn set_expander_expanded(&self, exp: GtkHandle, expanded: bool) {
-        unsafe {
-            (self.gtk_expander_set_expanded)(exp.0, i32::from(expanded));
+    pub fn set_expander_expanded(&self, exp: &GtkHandle, expanded: bool) {
+        if let Some(e) = exp.downcast_ref::<gtk4::Expander>() {
+            e.set_expanded(expanded);
         }
     }
 
-    pub fn get_expander_expanded(&self, exp: GtkHandle) -> bool {
-        unsafe { (self.gtk_expander_get_expanded)(exp.0) != 0 }
+    pub fn get_expander_expanded(&self, exp: &GtkHandle) -> bool {
+        exp.downcast_ref::<gtk4::Expander>()
+            .is_some_and(gtk4::Expander::is_expanded)
     }
 
-    pub fn set_expander_child(&self, exp: GtkHandle, child: Option<GtkHandle>) {
-        let ptr = child.map_or(std::ptr::null_mut(), |h| h.0);
-        unsafe {
-            (self.gtk_expander_set_child)(exp.0, ptr);
+    pub fn set_expander_child(&self, exp: &GtkHandle, child: Option<&GtkHandle>) {
+        if let Some(e) = exp.downcast_ref::<gtk4::Expander>() {
+            e.set_child(child.map(GtkHandle::as_widget));
         }
     }
 
-    pub fn set_scroll_position(&self, scroll: GtkHandle, x: i32, y: i32) {
-        with_suppressed_programmatic_input(|| unsafe {
-            let hadj = (self.gtk_scrolled_window_get_hadjustment)(scroll.0);
-            if !hadj.is_null() {
-                (self.gtk_adjustment_set_value)(hadj, f64::from(x.max(0)));
-            }
-            let vadj = (self.gtk_scrolled_window_get_vadjustment)(scroll.0);
-            if !vadj.is_null() {
-                (self.gtk_adjustment_set_value)(vadj, f64::from(y.max(0)));
-            }
-        });
+    pub fn set_scroll_position(&self, scroll: &GtkHandle, x: i32, y: i32) {
+        if let Some(sw) = scroll.downcast_ref::<gtk4::ScrolledWindow>() {
+            with_suppressed_programmatic_input(|| {
+                sw.hadjustment().set_value(f64::from(x.max(0)));
+                sw.vadjustment().set_value(f64::from(y.max(0)));
+            });
+        }
     }
 
     pub fn create_text_view(&self) -> GtkHandle {
-        unsafe {
-            let tv = (self.gtk_text_view_new)();
-            (self.gtk_text_view_set_wrap_mode)(tv, 3); // GTK_WRAP_WORD_CHAR
-            GtkHandle(tv)
-        }
+        let tv = gtk4::TextView::new();
+        tv.set_wrap_mode(gtk4::WrapMode::WordChar);
+        GtkHandle::from_widget(&tv)
     }
 
-    pub fn text_view_buffer(&self, tv: GtkHandle) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_text_view_get_buffer)(tv.0)) }
-    }
-
-    pub fn set_text_view_text(&self, tv: GtkHandle, text: &str) {
+    pub fn set_text_view_text(&self, tv: &GtkHandle, text: &str) {
         if self.get_text_view_text(tv) == text {
             return;
         }
-        if let Ok(c_str) = CString::new(text) {
-            unsafe {
-                let buf = (self.gtk_text_view_get_buffer)(tv.0);
-                if !buf.is_null() {
-                    with_suppressed_programmatic_input(|| {
-                        (self.gtk_text_buffer_set_text)(buf, c_str.as_ptr(), -1);
-                    });
-                    (self.gtk_widget_queue_resize)(tv.0);
-                    (self.gtk_widget_queue_draw)(tv.0);
-                    let parent = (self.gtk_widget_get_parent)(tv.0);
-                    if !parent.is_null() {
-                        (self.gtk_widget_queue_draw)(parent);
-                    }
-                }
+        if let Some(view) = tv.downcast_ref::<gtk4::TextView>() {
+            let buf = view.buffer();
+            with_suppressed_programmatic_input(|| {
+                buf.set_text(text);
+            });
+            view.queue_resize();
+            view.queue_draw();
+            if let Some(parent) = view.parent() {
+                parent.queue_draw();
             }
         }
     }
 
     #[must_use]
-    pub fn get_text_view_text(&self, tv: GtkHandle) -> String {
-        unsafe {
-            let buf = (self.gtk_text_view_get_buffer)(tv.0);
-            if buf.is_null() {
-                return String::new();
-            }
-            // `GtkTextIter` is an 80-byte opaque stack struct in GTK4; 128 bytes
-            // at 8-byte alignment safely covers any GTK4 ABI layout.
-            let mut start_iter = [0_u64; 16];
-            let mut end_iter = [0_u64; 16];
-            (self.gtk_text_buffer_get_bounds)(
-                buf,
-                start_iter.as_mut_ptr().cast::<c_void>(),
-                end_iter.as_mut_ptr().cast::<c_void>(),
-            );
-            let raw = (self.gtk_text_buffer_get_text)(
-                buf,
-                start_iter.as_ptr().cast::<c_void>(),
-                end_iter.as_ptr().cast::<c_void>(),
-                1,
-            );
-            if raw.is_null() {
-                return String::new();
-            }
-            let text = CStr::from_ptr(raw).to_string_lossy().into_owned();
-            (self.g_free)(raw.cast::<c_void>());
-            text
+    pub fn get_text_view_text(&self, tv: &GtkHandle) -> String {
+        tv.downcast_ref::<gtk4::TextView>()
+            .map_or_else(String::new, |view| {
+                let buf = view.buffer();
+                let (start, end) = buf.bounds();
+                buf.text(&start, &end, true).to_string()
+            })
+    }
+
+    pub fn set_text_view_editable(&self, tv: &GtkHandle, editable: bool) {
+        if let Some(view) = tv.downcast_ref::<gtk4::TextView>() {
+            view.set_editable(editable);
         }
     }
 
-    pub fn set_text_view_editable(&self, tv: GtkHandle, editable: bool) {
-        unsafe {
-            (self.gtk_text_view_set_editable)(tv.0, i32::from(editable));
-        }
-    }
-
-    pub fn set_text_view_monospace(&self, tv: GtkHandle, monospace: bool) {
-        unsafe {
-            (self.gtk_text_view_set_monospace)(tv.0, i32::from(monospace));
+    pub fn set_text_view_monospace(&self, tv: &GtkHandle, monospace: bool) {
+        if let Some(view) = tv.downcast_ref::<gtk4::TextView>() {
+            view.set_monospace(monospace);
         }
     }
 
     pub fn create_password_entry(&self) -> GtkHandle {
-        unsafe {
-            let pe = (self.gtk_password_entry_new)();
-            (self.gtk_password_entry_set_show_peek_icon)(pe, 1);
-            GtkHandle(pe)
-        }
+        let pe = gtk4::PasswordEntry::new();
+        pe.set_show_peek_icon(true);
+        GtkHandle::from_widget(&pe)
     }
 
-    pub fn set_password_peek_icon(&self, pe: GtkHandle, show: bool) {
-        unsafe {
-            (self.gtk_password_entry_set_show_peek_icon)(pe.0, i32::from(show));
+    pub fn set_password_peek_icon(&self, pe: &GtkHandle, show: bool) {
+        if let Some(entry) = pe.downcast_ref::<gtk4::PasswordEntry>() {
+            entry.set_show_peek_icon(show);
         }
     }
 
     pub fn create_search_entry(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_search_entry_new)()) }
+        GtkHandle::from_widget(&gtk4::SearchEntry::new())
     }
 
-    pub fn set_search_entry_placeholder(&self, se: GtkHandle, placeholder: &str) {
-        if let Ok(c_str) = CString::new(placeholder) {
-            unsafe {
-                (self.gtk_search_entry_set_placeholder_text)(se.0, c_str.as_ptr());
-            }
+    pub fn set_search_entry_placeholder(&self, se: &GtkHandle, placeholder: &str) {
+        if let Some(entry) = se.downcast_ref::<gtk4::SearchEntry>() {
+            entry.set_placeholder_text(Some(placeholder));
         }
     }
 
     pub fn create_spin_button(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_spin_button_new_with_range)(0.0, 100.0, 1.0)) }
+        GtkHandle::from_widget(&gtk4::SpinButton::with_range(0.0, 100.0, 1.0))
     }
 
-    pub fn set_spin_button_value(&self, sb: GtkHandle, val: f64) {
-        with_suppressed_programmatic_input(|| unsafe {
-            (self.gtk_spin_button_set_value)(sb.0, val);
-        });
-    }
-
-    pub fn get_spin_button_value(&self, sb: GtkHandle) -> i64 {
-        unsafe { i64::from((self.gtk_spin_button_get_value_as_int)(sb.0)) }
-    }
-
-    pub fn set_spin_button_range(&self, sb: GtkHandle, min: f64, max: f64) {
-        unsafe {
-            (self.gtk_spin_button_set_range)(sb.0, min, max);
+    pub fn set_spin_button_value(&self, sb: &GtkHandle, val: f64) {
+        if let Some(spin) = sb.downcast_ref::<gtk4::SpinButton>() {
+            with_suppressed_programmatic_input(|| {
+                spin.set_value(val);
+            });
         }
     }
 
-    pub fn set_spin_button_step(&self, sb: GtkHandle, step: f64) {
-        unsafe {
-            (self.gtk_spin_button_set_increments)(sb.0, step, step * 10.0);
+    pub fn get_spin_button_value(&self, sb: &GtkHandle) -> i64 {
+        sb.downcast_ref::<gtk4::SpinButton>()
+            .map_or(0, |spin| i64::from(spin.value_as_int()))
+    }
+
+    pub fn set_spin_button_range(&self, sb: &GtkHandle, min: f64, max: f64) {
+        if let Some(spin) = sb.downcast_ref::<gtk4::SpinButton>() {
+            spin.set_range(min, max);
+        }
+    }
+
+    pub fn set_spin_button_step(&self, sb: &GtkHandle, step: f64) {
+        if let Some(spin) = sb.downcast_ref::<gtk4::SpinButton>() {
+            spin.set_increments(step, step * 10.0);
         }
     }
 
     pub fn create_clamp(&self) -> GtkHandle {
-        if let Some(adw_clamp_new) = self.adw_clamp_new {
-            unsafe {
-                let clamp = adw_clamp_new();
-                if let Some(set_max) = self.adw_clamp_set_maximum_size {
-                    set_max(clamp, 800);
-                }
-                return GtkHandle(clamp);
-            }
+        if self.adw_initialized {
+            let clamp = libadwaita::Clamp::new();
+            clamp.set_maximum_size(800);
+            return GtkHandle::from_widget(&clamp);
         }
         self.create_box(0)
     }
 
-    pub fn set_clamp_max_size(&self, clamp: GtkHandle, max_size: i32) {
-        if let Some(set_max) = self.adw_clamp_set_maximum_size {
-            unsafe {
-                set_max(clamp.0, max_size);
-            }
+    pub fn set_clamp_max_size(&self, clamp: &GtkHandle, max_size: i32) {
+        if let Some(c) = clamp.downcast_ref::<libadwaita::Clamp>() {
+            c.set_maximum_size(max_size);
         }
     }
 
-    pub fn set_clamp_child(&self, clamp: GtkHandle, child: Option<GtkHandle>) {
-        if let Some(set_child) = self.adw_clamp_set_child {
-            let ptr = child.map_or(std::ptr::null_mut(), |h| h.0);
-            unsafe {
-                set_child(clamp.0, ptr);
-            }
+    pub fn set_clamp_child(&self, clamp: &GtkHandle, child: Option<&GtkHandle>) {
+        if let Some(c) = clamp.downcast_ref::<libadwaita::Clamp>() {
+            c.set_child(child.map(GtkHandle::as_widget));
         } else if let Some(ch) = child {
             self.box_append(clamp, ch);
         }
     }
 
     pub fn create_list_box(&self) -> GtkHandle {
-        unsafe {
-            let lb = (self.gtk_list_box_new)();
-            (self.gtk_list_box_set_selection_mode)(lb, 1);
-            (self.gtk_widget_set_hexpand)(lb, 1);
-            GtkHandle(lb)
+        let lb = gtk4::ListBox::new();
+        lb.set_selection_mode(gtk4::SelectionMode::Single);
+        lb.set_hexpand(true);
+        GtkHandle::from_widget(&lb)
+    }
+
+    pub fn list_box_append(&self, list_box: &GtkHandle, child: &GtkHandle) {
+        if let Some(lb) = list_box.downcast_ref::<gtk4::ListBox>() {
+            lb.append(child.as_widget());
         }
     }
 
-    pub fn list_box_append(&self, list_box: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_list_box_append)(list_box.0, child.0);
+    pub fn list_box_insert(&self, list_box: &GtkHandle, child: &GtkHandle, position: i32) {
+        if let Some(lb) = list_box.downcast_ref::<gtk4::ListBox>() {
+            lb.insert(child.as_widget(), position);
         }
     }
 
-    pub fn list_box_insert(&self, list_box: GtkHandle, child: GtkHandle, position: i32) {
-        unsafe {
-            (self.gtk_list_box_insert)(list_box.0, child.0, position);
-        }
-    }
-
-    pub fn list_box_remove(&self, list_box: GtkHandle, child: GtkHandle) {
-        unsafe {
-            let parent = (self.gtk_widget_get_parent)(child.0);
-            if parent == list_box.0 {
-                (self.gtk_list_box_remove)(list_box.0, child.0);
-            } else if !parent.is_null() && (self.gtk_widget_get_parent)(parent) == list_box.0 {
-                (self.gtk_list_box_row_set_child)(parent, std::ptr::null_mut());
-                (self.gtk_list_box_remove)(list_box.0, parent);
+    pub fn list_box_remove(&self, list_box: &GtkHandle, child: &GtkHandle) {
+        let Some(lb) = list_box.downcast_ref::<gtk4::ListBox>() else {
+            return;
+        };
+        let Some(parent) = child.as_widget().parent() else {
+            return;
+        };
+        if &parent == list_box.as_widget() {
+            lb.remove(child.as_widget());
+        } else if parent.parent().as_ref() == Some(list_box.as_widget()) {
+            if let Some(row) = parent.downcast_ref::<gtk4::ListBoxRow>() {
+                row.set_child(gtk4::Widget::NONE);
             }
+            lb.remove(&parent);
         }
     }
 
-    /// Reorders an existing `GtkListBox` child safely by retaining a strong reference across removal.
     pub fn list_box_reorder(
         &self,
-        list_box: GtkHandle,
-        child: GtkHandle,
+        list_box: &GtkHandle,
+        child: &GtkHandle,
         position: i32,
         has_ref: bool,
     ) {
-        unsafe {
-            let parent = (self.gtk_widget_get_parent)(child.0);
-            let row_or_child = if !parent.is_null()
-                && parent != list_box.0
-                && (self.gtk_widget_get_parent)(parent) == list_box.0
-            {
-                parent
-            } else {
-                child.0
-            };
-            (self.g_object_ref)(row_or_child);
-            (self.gtk_list_box_remove)(list_box.0, row_or_child);
-            if has_ref {
-                (self.gtk_list_box_insert)(list_box.0, row_or_child, position);
-            } else {
-                (self.gtk_list_box_append)(list_box.0, row_or_child);
-            }
-            (self.g_object_unref)(row_or_child);
-        }
-    }
-
-    pub fn set_list_box_selection_mode(&self, list_box: GtkHandle, mode: &str) {
-        let code = match mode.trim() {
-            "none" => 0,
-            "browse" => 2,
-            "multiple" => 3,
-            _ => 1,
+        let Some(lb) = list_box.downcast_ref::<gtk4::ListBox>() else {
+            return;
         };
-        unsafe {
-            (self.gtk_list_box_set_selection_mode)(list_box.0, code);
+        let row_or_child = child
+            .as_widget()
+            .parent()
+            .filter(|parent| {
+                parent != list_box.as_widget()
+                    && parent.parent().as_ref() == Some(list_box.as_widget())
+            })
+            .unwrap_or_else(|| child.as_widget().clone());
+        lb.remove(&row_or_child);
+        if has_ref {
+            lb.insert(&row_or_child, position);
+        } else {
+            lb.append(&row_or_child);
         }
     }
 
-    pub fn set_list_box_show_separators(&self, list_box: GtkHandle, show: bool) {
-        unsafe {
-            (self.gtk_list_box_set_show_separators)(list_box.0, i32::from(show));
+    pub fn set_list_box_selection_mode(&self, list_box: &GtkHandle, mode: &str) {
+        let sel = match mode.trim() {
+            "none" => gtk4::SelectionMode::None,
+            "browse" => gtk4::SelectionMode::Browse,
+            "multiple" => gtk4::SelectionMode::Multiple,
+            _ => gtk4::SelectionMode::Single,
+        };
+        if let Some(lb) = list_box.downcast_ref::<gtk4::ListBox>() {
+            lb.set_selection_mode(sel);
+        }
+    }
+
+    pub fn set_list_box_show_separators(&self, list_box: &GtkHandle, show: bool) {
+        if let Some(lb) = list_box.downcast_ref::<gtk4::ListBox>() {
+            lb.set_show_separators(show);
         }
     }
 
     pub fn create_popover(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_popover_new)()) }
+        GtkHandle::from_widget(&gtk4::Popover::new())
     }
 
-    pub fn set_popover_child(&self, popover: GtkHandle, child: Option<GtkHandle>) {
-        let ptr = child.map_or(std::ptr::null_mut(), |h| h.0);
-        unsafe {
-            (self.gtk_popover_set_child)(popover.0, ptr);
+    pub fn set_popover_child(&self, popover: &GtkHandle, child: Option<&GtkHandle>) {
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>() {
+            p.set_child(child.map(GtkHandle::as_widget));
         }
     }
 
-    pub fn popover_attach(&self, popover: GtkHandle, anchor: GtkHandle) {
-        unsafe {
-            if !(self.gtk_widget_get_parent)(popover.0).is_null() {
-                (self.gtk_widget_unparent)(popover.0);
-            }
-            (self.gtk_widget_set_parent)(popover.0, anchor.0);
+    pub fn popover_attach(&self, popover: &GtkHandle, anchor: &GtkHandle) {
+        let widget = popover.as_widget();
+        if widget.parent().is_some() {
+            widget.unparent();
+        }
+        widget.set_parent(anchor.as_widget());
+    }
+
+    pub fn popover_detach(&self, popover: &GtkHandle) {
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>()
+            && p.parent().is_some()
+        {
+            p.popdown();
+            p.unparent();
         }
     }
 
-    pub fn popover_detach(&self, popover: GtkHandle) {
-        unsafe {
-            if !(self.gtk_widget_get_parent)(popover.0).is_null() {
-                (self.gtk_popover_popdown)(popover.0);
-                (self.gtk_widget_unparent)(popover.0);
-            }
+    pub fn popover_popup(&self, popover: &GtkHandle) {
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>()
+            && p.parent().is_some()
+        {
+            p.popup();
         }
     }
 
-    pub fn popover_popup(&self, popover: GtkHandle) {
-        unsafe {
-            if !(self.gtk_widget_get_parent)(popover.0).is_null() {
-                (self.gtk_popover_popup)(popover.0);
-            }
+    pub fn popover_popdown(&self, popover: &GtkHandle) {
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>() {
+            p.popdown();
         }
     }
 
-    pub fn popover_popdown(&self, popover: GtkHandle) {
-        unsafe {
-            (self.gtk_popover_popdown)(popover.0);
-        }
-    }
-
-    pub fn set_popover_position(&self, popover: GtkHandle, pos: &str) {
-        let code = match pos.trim() {
-            "left" => 0,
-            "right" => 1,
-            "top" => 2,
-            _ => 3,
+    pub fn set_popover_position(&self, popover: &GtkHandle, pos: &str) {
+        let ptype = match pos.trim() {
+            "left" => gtk4::PositionType::Left,
+            "right" => gtk4::PositionType::Right,
+            "top" => gtk4::PositionType::Top,
+            _ => gtk4::PositionType::Bottom,
         };
-        unsafe {
-            (self.gtk_popover_set_position)(popover.0, code);
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>() {
+            p.set_position(ptype);
         }
     }
 
-    pub fn set_popover_autohide(&self, popover: GtkHandle, autohide: bool) {
-        unsafe {
-            (self.gtk_popover_set_autohide)(popover.0, i32::from(autohide));
+    pub fn set_popover_autohide(&self, popover: &GtkHandle, autohide: bool) {
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>() {
+            p.set_autohide(autohide);
         }
     }
 
-    pub fn set_popover_has_arrow(&self, popover: GtkHandle, has_arrow: bool) {
-        unsafe {
-            (self.gtk_popover_set_has_arrow)(popover.0, i32::from(has_arrow));
+    pub fn set_popover_has_arrow(&self, popover: &GtkHandle, has_arrow: bool) {
+        if let Some(p) = popover.downcast_ref::<gtk4::Popover>() {
+            p.set_has_arrow(has_arrow);
         }
     }
 
-    pub fn set_window_title(&self, win: GtkHandle, title: &str) {
-        if let Ok(c_str) = CString::new(title) {
-            unsafe {
-                (self.gtk_window_set_title)(win.0, c_str.as_ptr());
-            }
+    pub fn set_window_title(&self, win: &GtkHandle, title: &str) {
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            w.set_title(Some(title));
         }
     }
 
-    pub fn set_window_titlebar(&self, win: GtkHandle, header_bar: GtkHandle) {
-        unsafe {
-            let handle = (self.gtk_window_handle_new)();
-            (self.gtk_widget_set_hexpand)(handle, 1);
-            (self.gtk_widget_set_hexpand)(header_bar.0, 1);
-            (self.gtk_window_handle_set_child)(handle, header_bar.0);
-            (self.gtk_window_set_titlebar)(win.0, handle);
+    pub fn set_window_titlebar(&self, win: &GtkHandle, header_bar: &GtkHandle) {
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            let handle = gtk4::WindowHandle::new();
+            handle.set_hexpand(true);
+            header_bar.as_widget().set_hexpand(true);
+            handle.set_child(Some(header_bar.as_widget()));
+            w.set_titlebar(Some(&handle));
         }
     }
 
-    pub fn clear_window_titlebar(&self, win: GtkHandle) {
-        unsafe {
-            (self.gtk_window_set_titlebar)(win.0, std::ptr::null_mut());
+    pub fn clear_window_titlebar(&self, win: &GtkHandle) {
+        if let Some(w) = win.downcast_ref::<gtk4::Window>() {
+            w.set_titlebar(gtk4::Widget::NONE);
         }
     }
 
-    pub fn set_header_bar_title(&self, hb: GtkHandle, title: &str, subtitle: &str) {
-        let c_title = CString::new(title).ok();
-        let c_sub = CString::new(subtitle).ok();
-        let title_ptr = c_title.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-        let sub_ptr = c_sub.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-
-        if let Some(adw_title_new) = self.adw_window_title_new {
-            unsafe {
-                let win_title = adw_title_new(title_ptr, sub_ptr);
-                (self.gtk_widget_set_can_target)(win_title, 0);
-                (self.gtk_header_bar_set_title_widget)(hb.0, win_title);
-            }
+    pub fn set_header_bar_title(&self, hb: &GtkHandle, title: &str, subtitle: &str) {
+        let Some(bar) = hb.downcast_ref::<gtk4::HeaderBar>() else {
+            return;
+        };
+        if self.adw_initialized {
+            let win_title = libadwaita::WindowTitle::new(title, subtitle);
+            win_title.set_can_target(false);
+            bar.set_title_widget(Some(&win_title));
         } else {
-            unsafe {
-                let title_box = (self.gtk_box_new)(GTK_ORIENTATION_VERTICAL, 0);
-                self.set_halign(GtkHandle(title_box), "center");
-                self.set_valign(GtkHandle(title_box), "center");
-                let title_lbl = (self.gtk_label_new)(title_ptr);
-                self.add_css_class(GtkHandle(title_lbl), "title");
-                (self.gtk_widget_set_can_target)(title_lbl, 0);
-                (self.gtk_box_append)(title_box, title_lbl);
-                if !subtitle.trim().is_empty() {
-                    let sub_lbl = (self.gtk_label_new)(sub_ptr);
-                    self.add_css_class(GtkHandle(sub_lbl), "subtitle");
-                    (self.gtk_widget_set_can_target)(sub_lbl, 0);
-                    (self.gtk_box_append)(title_box, sub_lbl);
-                }
-                (self.gtk_widget_set_can_target)(title_box, 0);
-                (self.gtk_header_bar_set_title_widget)(hb.0, title_box);
+            let title_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            title_box.set_halign(gtk4::Align::Center);
+            title_box.set_valign(gtk4::Align::Center);
+            let title_lbl = gtk4::Label::new(Some(title));
+            title_lbl.add_css_class("title");
+            title_lbl.set_can_target(false);
+            title_box.append(&title_lbl);
+            if !subtitle.trim().is_empty() {
+                let sub_lbl = gtk4::Label::new(Some(subtitle));
+                sub_lbl.add_css_class("subtitle");
+                sub_lbl.set_can_target(false);
+                title_box.append(&sub_lbl);
             }
+            title_box.set_can_target(false);
+            bar.set_title_widget(Some(&title_box));
         }
     }
 
-    pub fn set_header_bar_show_title_buttons(&self, hb: GtkHandle, show: bool) {
-        unsafe {
-            (self.gtk_header_bar_set_show_title_buttons)(hb.0, i32::from(show));
+    pub fn set_header_bar_show_title_buttons(&self, hb: &GtkHandle, show: bool) {
+        if let Some(bar) = hb.downcast_ref::<gtk4::HeaderBar>() {
+            bar.set_show_title_buttons(show);
         }
     }
 
-    pub fn header_bar_pack_end(&self, hb: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_header_bar_pack_end)(hb.0, child.0);
+    pub fn header_bar_pack_end(&self, hb: &GtkHandle, child: &GtkHandle) {
+        if let Some(bar) = hb.downcast_ref::<gtk4::HeaderBar>() {
+            bar.pack_end(child.as_widget());
         }
     }
 
-    pub fn header_bar_remove(&self, hb: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_header_bar_remove)(hb.0, child.0);
+    pub fn header_bar_remove(&self, hb: &GtkHandle, child: &GtkHandle) {
+        if let Some(bar) = hb.downcast_ref::<gtk4::HeaderBar>() {
+            bar.remove(child.as_widget());
         }
     }
 
-    pub fn set_scrolled_child(&self, scroll: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_scrolled_window_set_child)(scroll.0, child.0);
+    pub fn set_scrolled_child(&self, scroll: &GtkHandle, child: &GtkHandle) {
+        if let Some(sw) = scroll.downcast_ref::<gtk4::ScrolledWindow>() {
+            sw.set_child(Some(child.as_widget()));
         }
     }
 
-    pub fn clear_scrolled_child(&self, scroll: GtkHandle) {
-        unsafe {
-            (self.gtk_scrolled_window_set_child)(scroll.0, std::ptr::null_mut());
+    pub fn clear_scrolled_child(&self, scroll: &GtkHandle) {
+        if let Some(sw) = scroll.downcast_ref::<gtk4::ScrolledWindow>() {
+            sw.set_child(gtk4::Widget::NONE);
         }
     }
 
-    pub fn set_scrolled_min_height(&self, scroll: GtkHandle, min_height: i32) {
-        unsafe {
-            (self.gtk_scrolled_window_set_min_content_height)(scroll.0, min_height);
+    pub fn set_scrolled_min_height(&self, scroll: &GtkHandle, min_height: i32) {
+        if let Some(sw) = scroll.downcast_ref::<gtk4::ScrolledWindow>() {
+            sw.set_min_content_height(min_height);
         }
     }
 
-    pub fn set_orientation(&self, widget: GtkHandle, vertical: bool) {
+    pub fn set_orientation(&self, widget: &GtkHandle, vertical: bool) {
         let orient = if vertical {
-            GTK_ORIENTATION_VERTICAL
+            gtk4::Orientation::Vertical
         } else {
-            GTK_ORIENTATION_HORIZONTAL
+            gtk4::Orientation::Horizontal
         };
-        unsafe {
-            (self.gtk_orientable_set_orientation)(widget.0, orient);
+        if let Some(o) = widget.downcast_ref::<gtk4::Orientable>() {
+            o.set_orientation(orient);
         }
     }
 
-    pub fn set_box_spacing(&self, bx: GtkHandle, spacing: i32) {
-        unsafe {
-            (self.gtk_box_set_spacing)(bx.0, spacing);
+    pub fn set_box_spacing(&self, bx: &GtkHandle, spacing: i32) {
+        if let Some(b) = bx.downcast_ref::<gtk4::Box>() {
+            b.set_spacing(spacing);
         }
     }
 
-    pub fn set_grid_row_spacing(&self, grid: GtkHandle, row_spacing: u32) {
-        unsafe {
-            (self.gtk_grid_set_row_spacing)(grid.0, row_spacing);
+    pub fn set_grid_row_spacing(&self, grid: &GtkHandle, row_spacing: u32) {
+        if let Some(g) = grid.downcast_ref::<gtk4::Grid>() {
+            g.set_row_spacing(row_spacing);
         }
     }
 
-    pub fn set_grid_column_spacing(&self, grid: GtkHandle, col_spacing: u32) {
-        unsafe {
-            (self.gtk_grid_set_column_spacing)(grid.0, col_spacing);
+    pub fn set_grid_column_spacing(&self, grid: &GtkHandle, col_spacing: u32) {
+        if let Some(g) = grid.downcast_ref::<gtk4::Grid>() {
+            g.set_column_spacing(col_spacing);
         }
     }
 
-    pub fn grid_attach(&self, grid: GtkHandle, child: GtkHandle, col: i32, row: i32) {
-        unsafe {
-            (self.gtk_grid_attach)(grid.0, child.0, col, row, 1, 1);
+    pub fn grid_attach(&self, grid: &GtkHandle, child: &GtkHandle, col: i32, row: i32) {
+        if let Some(g) = grid.downcast_ref::<gtk4::Grid>() {
+            g.attach(child.as_widget(), col, row, 1, 1);
         }
     }
 
-    pub fn grid_remove(&self, grid: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.gtk_grid_remove)(grid.0, child.0);
+    pub fn grid_remove(&self, grid: &GtkHandle, child: &GtkHandle) {
+        if let Some(g) = grid.downcast_ref::<gtk4::Grid>() {
+            g.remove(child.as_widget());
         }
     }
 
-    pub fn grid_detach_keeping_ref(&self, grid: GtkHandle, child: GtkHandle) {
-        unsafe {
-            (self.g_object_ref)(child.0);
-            (self.gtk_grid_remove)(grid.0, child.0);
-        }
+    pub fn set_hexpand(&self, widget: &GtkHandle, expand: bool) {
+        widget.as_widget().set_hexpand(expand);
     }
 
-    pub fn grid_attach_releasing_ref(&self, grid: GtkHandle, child: GtkHandle, col: i32, row: i32) {
-        unsafe {
-            (self.gtk_grid_attach)(grid.0, child.0, col, row, 1, 1);
-            (self.g_object_unref)(child.0);
-        }
+    pub fn set_vexpand(&self, widget: &GtkHandle, expand: bool) {
+        widget.as_widget().set_vexpand(expand);
     }
 
-    pub fn set_hexpand(&self, widget: GtkHandle, expand: bool) {
-        unsafe {
-            (self.gtk_widget_set_hexpand)(widget.0, i32::from(expand));
-        }
-    }
-
-    pub fn set_vexpand(&self, widget: GtkHandle, expand: bool) {
-        unsafe {
-            (self.gtk_widget_set_vexpand)(widget.0, i32::from(expand));
-        }
-    }
-
-    fn parse_gtk_align(align: &str) -> c_int {
+    fn parse_gtk_align(align: &str) -> gtk4::Align {
         match align.trim() {
-            "start" => 1,
-            "end" => 2,
-            "center" => 3,
-            "baseline" => 4,
-            _ => 0,
+            "start" => gtk4::Align::Start,
+            "end" => gtk4::Align::End,
+            "center" => gtk4::Align::Center,
+            "baseline" => gtk4::Align::Baseline,
+            _ => gtk4::Align::Fill,
         }
     }
 
-    pub fn set_halign(&self, widget: GtkHandle, align: &str) {
-        unsafe {
-            (self.gtk_widget_set_halign)(widget.0, Self::parse_gtk_align(align));
-        }
+    pub fn set_halign(&self, widget: &GtkHandle, align: &str) {
+        widget.as_widget().set_halign(Self::parse_gtk_align(align));
     }
 
-    pub fn set_valign(&self, widget: GtkHandle, align: &str) {
-        unsafe {
-            (self.gtk_widget_set_valign)(widget.0, Self::parse_gtk_align(align));
-        }
+    pub fn set_valign(&self, widget: &GtkHandle, align: &str) {
+        widget.as_widget().set_valign(Self::parse_gtk_align(align));
     }
 
-    pub fn set_uniform_margin(&self, widget: GtkHandle, margin: i32) {
-        unsafe {
-            (self.gtk_widget_set_margin_top)(widget.0, margin);
-            (self.gtk_widget_set_margin_bottom)(widget.0, margin);
-            (self.gtk_widget_set_margin_start)(widget.0, margin);
-            (self.gtk_widget_set_margin_end)(widget.0, margin);
-        }
+    pub fn set_uniform_margin(&self, widget: &GtkHandle, margin: i32) {
+        let w = widget.as_widget();
+        w.set_margin_top(margin);
+        w.set_margin_bottom(margin);
+        w.set_margin_start(margin);
+        w.set_margin_end(margin);
     }
 
-    pub fn set_margin_side(&self, widget: GtkHandle, side: &str, margin: i32) {
-        unsafe {
-            match side {
-                "margin-top" => (self.gtk_widget_set_margin_top)(widget.0, margin),
-                "margin-bottom" => (self.gtk_widget_set_margin_bottom)(widget.0, margin),
-                "margin-start" => (self.gtk_widget_set_margin_start)(widget.0, margin),
-                "margin-end" => (self.gtk_widget_set_margin_end)(widget.0, margin),
-                _ => {}
-            }
+    pub fn set_margin_side(&self, widget: &GtkHandle, side: &str, margin: i32) {
+        let w = widget.as_widget();
+        match side {
+            "margin-top" => w.set_margin_top(margin),
+            "margin-bottom" => w.set_margin_bottom(margin),
+            "margin-start" => w.set_margin_start(margin),
+            "margin-end" => w.set_margin_end(margin),
+            _ => {}
         }
     }
 
     pub fn create_drawing_area(&self) -> GtkHandle {
-        unsafe { GtkHandle((self.gtk_drawing_area_new)()) }
+        GtkHandle::from_widget(&gtk4::DrawingArea::new())
     }
 
-    pub fn set_drawing_area_content_size(&self, widget: GtkHandle, width: i32, height: i32) {
-        unsafe {
+    pub fn set_drawing_area_content_size(&self, widget: &GtkHandle, width: i32, height: i32) {
+        if let Some(area) = widget.downcast_ref::<gtk4::DrawingArea>() {
             if width > 0 {
-                (self.gtk_drawing_area_set_content_width)(widget.0, width);
+                area.set_content_width(width);
             }
             if height > 0 {
-                (self.gtk_drawing_area_set_content_height)(widget.0, height);
+                area.set_content_height(height);
             }
         }
     }
 
-    pub fn set_drawing_area_draw_func(
-        &self,
-        widget: GtkHandle,
-        cb: GtkDrawFunc,
-        packed_node_id: usize,
-    ) {
-        unsafe {
-            (self.gtk_drawing_area_set_draw_func)(
-                widget.0,
-                cb as *const c_void,
-                packed_node_id as *mut c_void,
-                std::ptr::null_mut(),
-            );
+    pub fn attach_drawing_area_draw_func(&self, widget: &GtkHandle, packed_node_id: usize) {
+        if let Some(area) = widget.downcast_ref::<gtk4::DrawingArea>() {
+            attach_canvas_draw_func(area, packed_node_id);
         }
     }
 
-    pub fn queue_draw(&self, widget: GtkHandle) {
-        unsafe {
-            (self.gtk_widget_queue_draw)(widget.0);
-        }
+    pub fn queue_draw(&self, widget: &GtkHandle) {
+        widget.as_widget().queue_draw();
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+#[allow(clippy::unused_self, dead_code)]
+impl Gtk4Sys {
+    pub const fn load_css(&self, _css: &str) {}
+    pub const fn set_color_scheme(&self, _is_dark: bool) {}
+    pub const fn configure_window_icon(&self, _win: &GtkHandle, _app_id: &str, _search_dir: &str) {}
+    pub const fn create_window(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_dialog(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_window_modal(&self, _win: &GtkHandle, _modal: bool) {}
+    pub const fn set_window_transient_for(&self, _win: &GtkHandle, _parent: Option<&GtkHandle>) {}
+    #[cfg(test)]
+    pub const fn widget_parent(&self, _widget: &GtkHandle) -> Option<GtkHandle> {
+        None
+    }
+    pub const fn present_window(&self, _win: &GtkHandle) {}
+    pub const fn create_header_bar(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_scrolled_window(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_box(&self, _spacing: i32) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_grid(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_separator(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_label(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_button(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_entry(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_switch(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_check_button(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_slider(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_slider_range(&self, _slider: &GtkHandle, _min: f64, _max: f64) {}
+    pub const fn create_drop_down(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn create_image(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_image_file(&self, _pic: &GtkHandle, _path: &str) {}
+    pub const fn set_size_request(&self, _widget: &GtkHandle, _width: i32, _height: i32) {}
+    pub const fn set_widget_visible(&self, _widget: &GtkHandle, _visible: bool) {}
+    #[must_use]
+    pub const fn widget_is_visible(&self, _widget: &GtkHandle) -> bool {
+        false
+    }
+    pub const fn create_level_bar(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_level_bar_value(&self, _bar: &GtkHandle, _val: f64) {}
+    pub const fn set_level_bar_min(&self, _bar: &GtkHandle, _min: f64) {}
+    pub const fn set_level_bar_max(&self, _bar: &GtkHandle, _max: f64) {}
+    pub const fn create_spinner(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_spinner_active(&self, _spinner: &GtkHandle, _active: bool) {}
+    pub const fn create_progress_bar(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_progress_fraction(&self, _bar: &GtkHandle, _fraction: f64) {}
+    pub const fn pulse_progress_bar(&self, _bar: &GtkHandle) {}
+    pub const fn create_flow_box(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn flow_box_append(&self, _flow: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn flow_box_insert(&self, _flow: &GtkHandle, _child: &GtkHandle, _position: i32) {}
+    pub const fn flow_box_remove(&self, _flow: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn flow_box_reorder(
+        &self,
+        _flow: &GtkHandle,
+        _child: &GtkHandle,
+        _position: i32,
+        _has_ref: bool,
+    ) {
+    }
+    pub const fn set_flow_box_row_spacing(&self, _flow: &GtkHandle, _spacing: u32) {}
+    pub const fn set_flow_box_column_spacing(&self, _flow: &GtkHandle, _spacing: u32) {}
+    pub const fn set_flow_box_min_children_per_line(&self, _flow: &GtkHandle, _min: u32) {}
+    pub const fn set_flow_box_max_children_per_line(&self, _flow: &GtkHandle, _max: u32) {}
+    pub const fn set_flow_box_homogeneous(&self, _flow: &GtkHandle, _homogeneous: bool) {}
+    pub const fn create_paned(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn paned_set_start_child(&self, _paned: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn paned_set_end_child(&self, _paned: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn set_paned_position(&self, _paned: &GtkHandle, _pos: i32) {}
+    pub const fn create_stack(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn stack_add_named(&self, _stack: &GtkHandle, _child: &GtkHandle, _name: &str) {}
+    pub const fn stack_remove(&self, _stack: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn set_stack_visible_child_name(&self, _stack: &GtkHandle, _name: &str) {}
+    pub const fn set_stack_transition(&self, _stack: &GtkHandle, _transition: &str) {}
+    pub const fn create_expander(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_expander_label(&self, _exp: &GtkHandle, _label: &str) {}
+    pub const fn set_expander_expanded(&self, _exp: &GtkHandle, _expanded: bool) {}
+    #[must_use]
+    pub const fn get_expander_expanded(&self, _exp: &GtkHandle) -> bool {
+        false
+    }
+    pub const fn set_expander_child(&self, _exp: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn set_scroll_position(&self, _scroll: &GtkHandle, _x: i32, _y: i32) {}
+    pub const fn create_text_view(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_text_view_text(&self, _tv: &GtkHandle, _text: &str) {}
+    #[must_use]
+    pub const fn get_text_view_text(&self, _tv: &GtkHandle) -> String {
+        String::new()
+    }
+    pub const fn set_text_view_editable(&self, _tv: &GtkHandle, _editable: bool) {}
+    pub const fn set_text_view_monospace(&self, _tv: &GtkHandle, _monospace: bool) {}
+    pub const fn create_password_entry(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_password_peek_icon(&self, _pe: &GtkHandle, _show: bool) {}
+    pub const fn create_search_entry(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_search_entry_placeholder(&self, _se: &GtkHandle, _placeholder: &str) {}
+    pub const fn create_spin_button(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_spin_button_value(&self, _sb: &GtkHandle, _val: f64) {}
+    #[must_use]
+    pub const fn get_spin_button_value(&self, _sb: &GtkHandle) -> i64 {
+        0
+    }
+    pub const fn set_spin_button_range(&self, _sb: &GtkHandle, _min: f64, _max: f64) {}
+    pub const fn set_spin_button_step(&self, _sb: &GtkHandle, _step: f64) {}
+    pub const fn create_clamp(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_clamp_max_size(&self, _clamp: &GtkHandle, _max_size: i32) {}
+    pub const fn set_clamp_child(&self, _clamp: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn create_list_box(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn list_box_append(&self, _list_box: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn list_box_insert(&self, _list_box: &GtkHandle, _child: &GtkHandle, _position: i32) {
+    }
+    pub const fn list_box_remove(&self, _list_box: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn list_box_reorder(
+        &self,
+        _list_box: &GtkHandle,
+        _child: &GtkHandle,
+        _position: i32,
+        _has_ref: bool,
+    ) {
+    }
+    pub const fn set_list_box_selection_mode(&self, _list_box: &GtkHandle, _mode: &str) {}
+    pub const fn set_list_box_show_separators(&self, _list_box: &GtkHandle, _show: bool) {}
+    pub const fn create_popover(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_popover_child(&self, _popover: &GtkHandle, _child: Option<&GtkHandle>) {}
+    pub const fn popover_attach(&self, _popover: &GtkHandle, _anchor: &GtkHandle) {}
+    pub const fn popover_detach(&self, _popover: &GtkHandle) {}
+    pub const fn popover_popup(&self, _popover: &GtkHandle) {}
+    pub const fn popover_popdown(&self, _popover: &GtkHandle) {}
+    pub const fn set_popover_position(&self, _popover: &GtkHandle, _pos: &str) {}
+    pub const fn set_popover_autohide(&self, _popover: &GtkHandle, _autohide: bool) {}
+    pub const fn set_popover_has_arrow(&self, _popover: &GtkHandle, _has_arrow: bool) {}
+    pub const fn set_window_title(&self, _win: &GtkHandle, _title: &str) {}
+    pub const fn set_window_titlebar(&self, _win: &GtkHandle, _header_bar: &GtkHandle) {}
+    pub const fn clear_window_titlebar(&self, _win: &GtkHandle) {}
+    pub const fn set_header_bar_title(&self, _hb: &GtkHandle, _title: &str, _subtitle: &str) {}
+    pub const fn set_header_bar_show_title_buttons(&self, _hb: &GtkHandle, _show: bool) {}
+    pub const fn header_bar_pack_end(&self, _hb: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn header_bar_remove(&self, _hb: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn set_scrolled_child(&self, _scroll: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn clear_scrolled_child(&self, _scroll: &GtkHandle) {}
+    pub const fn set_scrolled_min_height(&self, _scroll: &GtkHandle, _min_height: i32) {}
+    pub const fn set_orientation(&self, _widget: &GtkHandle, _vertical: bool) {}
+    pub const fn set_box_spacing(&self, _bx: &GtkHandle, _spacing: i32) {}
+    pub const fn set_grid_row_spacing(&self, _grid: &GtkHandle, _row_spacing: u32) {}
+    pub const fn set_grid_column_spacing(&self, _grid: &GtkHandle, _col_spacing: u32) {}
+    pub const fn grid_attach(&self, _grid: &GtkHandle, _child: &GtkHandle, _col: i32, _row: i32) {}
+    pub const fn grid_remove(&self, _grid: &GtkHandle, _child: &GtkHandle) {}
+    pub const fn set_hexpand(&self, _widget: &GtkHandle, _expand: bool) {}
+    pub const fn set_vexpand(&self, _widget: &GtkHandle, _expand: bool) {}
+    pub const fn set_halign(&self, _widget: &GtkHandle, _align: &str) {}
+    pub const fn set_valign(&self, _widget: &GtkHandle, _align: &str) {}
+    pub const fn set_uniform_margin(&self, _widget: &GtkHandle, _margin: i32) {}
+    pub const fn set_margin_side(&self, _widget: &GtkHandle, _side: &str, _margin: i32) {}
+    pub const fn create_drawing_area(&self) -> GtkHandle {
+        GtkHandle
+    }
+    pub const fn set_drawing_area_content_size(
+        &self,
+        _widget: &GtkHandle,
+        _width: i32,
+        _height: i32,
+    ) {
+    }
+    pub const fn attach_drawing_area_draw_func(&self, _widget: &GtkHandle, _packed_node_id: usize) {
+    }
+    pub const fn queue_draw(&self, _widget: &GtkHandle) {}
 }

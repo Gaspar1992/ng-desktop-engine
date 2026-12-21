@@ -1,13 +1,4 @@
-#![allow(unsafe_code)]
-
-use super::super::gtk4_callbacks::{
-    clear_window_destroyed, on_gtk_button_clicked, on_gtk_check_toggled,
-    on_gtk_drop_down_selected_notify, on_gtk_entry_activate, on_gtk_entry_changed,
-    on_gtk_list_box_row_activated, on_gtk_popover_closed, on_gtk_scale_value_changed,
-    on_gtk_scroll_edge_reached, on_gtk_scroll_value_changed, on_gtk_search_stop,
-    on_gtk_switch_active_notify, on_gtk_window_destroy, pack_node_id,
-};
-use super::super::gtk4_canvas::on_gtk_drawing_area_draw;
+use super::super::gtk4_callbacks::{clear_window_destroyed, pack_node_id};
 use super::super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::{
     DialogConfig, GtkLinuxBackend, GtkWidgetType, LabelTextMode, NativeGtkWidget, PopoverConfig,
@@ -22,11 +13,6 @@ impl GtkLinuxBackend {
         handle: Option<GtkHandle>,
         kind: GtkWidgetType,
     ) {
-        if !kind.is_toplevel()
-            && let (Some(gtk), Some(h)) = (&self.gtk, handle)
-        {
-            gtk.ref_sink_widget(h);
-        }
         let size_request = match kind {
             GtkWidgetType::Image => (120, 120),
             GtkWidgetType::Canvas => (320, 200),
@@ -79,8 +65,8 @@ impl GtkLinuxBackend {
                 let packed = pack_node_id(id);
                 clear_window_destroyed(packed);
                 let win = gtk.create_window();
-                gtk.attach_key_controller(win, packed);
-                gtk.connect_signal(win, c"destroy", on_gtk_window_destroy, packed);
+                gtk.attach_key_controller(&win, packed);
+                gtk.connect_window_destroy(&win, packed);
                 (Some(win), GtkWidgetType::Window)
             }
             "ng-header-bar" | "adw-header-bar" | "gtk-header-bar" => {
@@ -89,8 +75,8 @@ impl GtkLinuxBackend {
             "ng-scroll" | "gtk-scrolled-window" => {
                 let scroll = gtk.create_scrolled_window();
                 let packed = pack_node_id(id);
-                gtk.connect_edge_reached(scroll, on_gtk_scroll_edge_reached, packed);
-                gtk.connect_scroll_adjustment(scroll, on_gtk_scroll_value_changed, packed);
+                gtk.connect_edge_reached(&scroll, packed);
+                gtk.connect_scroll_adjustment(&scroll, packed);
                 (Some(scroll), GtkWidgetType::Scroll)
             }
             "ng-box" | "gtk-box" => (Some(gtk.create_box(12)), GtkWidgetType::Box),
@@ -101,49 +87,34 @@ impl GtkLinuxBackend {
             "ng-label" | "gtk-label" => (Some(gtk.create_label()), GtkWidgetType::Label),
             "ng-button" | "gtk-button" => {
                 let btn = gtk.create_button();
-                gtk.connect_clicked(btn, on_gtk_button_clicked, pack_node_id(id));
+                gtk.connect_clicked(&btn, pack_node_id(id));
                 (Some(btn), GtkWidgetType::Button)
             }
             "ng-entry" | "gtk-entry" => {
                 let entry = gtk.create_entry();
                 let packed = pack_node_id(id);
-                gtk.connect_signal(entry, c"changed", on_gtk_entry_changed, packed);
-                gtk.connect_signal(entry, c"activate", on_gtk_entry_activate, packed);
+                gtk.connect_editable_changed(&entry, packed);
+                gtk.connect_entry_activate(&entry, packed);
                 (Some(entry), GtkWidgetType::Entry)
             }
             "ng-switch" | "gtk-switch" => {
                 let sw = gtk.create_switch();
-                gtk.connect_notify_signal(
-                    sw,
-                    c"notify::active",
-                    on_gtk_switch_active_notify,
-                    pack_node_id(id),
-                );
+                gtk.connect_switch_active_notify(&sw, pack_node_id(id));
                 (Some(sw), GtkWidgetType::Switch)
             }
             "ng-checkbox" | "ng-check" | "gtk-check-button" => {
                 let chk = gtk.create_check_button();
-                gtk.connect_signal(chk, c"toggled", on_gtk_check_toggled, pack_node_id(id));
+                gtk.connect_check_toggled(&chk, pack_node_id(id));
                 (Some(chk), GtkWidgetType::CheckButton)
             }
             "ng-slider" | "ng-scale" | "gtk-scale" => {
                 let scale = gtk.create_slider();
-                gtk.connect_signal(
-                    scale,
-                    c"value-changed",
-                    on_gtk_scale_value_changed,
-                    pack_node_id(id),
-                );
+                gtk.connect_range_value_changed(&scale, pack_node_id(id));
                 (Some(scale), GtkWidgetType::Slider)
             }
             "ng-select" | "ng-dropdown" | "gtk-drop-down" => {
                 let dd = gtk.create_drop_down();
-                gtk.connect_notify_signal(
-                    dd,
-                    c"notify::selected",
-                    on_gtk_drop_down_selected_notify,
-                    pack_node_id(id),
-                );
+                gtk.connect_drop_down_selected_notify(&dd, pack_node_id(id));
                 (Some(dd), GtkWidgetType::DropDown)
             }
             _ => match Self::create_extended_native_widget(gtk, id, tag) {
@@ -179,12 +150,7 @@ impl GtkLinuxBackend {
             }
             "ng-expander" | "gtk-expander" => {
                 let exp = gtk.create_expander();
-                gtk.connect_notify_signal(
-                    exp,
-                    c"notify::expanded",
-                    on_gtk_switch_active_notify,
-                    pack_node_id(id),
-                );
+                gtk.connect_expander_expanded_notify(&exp, pack_node_id(id));
                 (Some(exp), GtkWidgetType::Expander)
             }
             "ng-anchor" | "#comment" => (None, GtkWidgetType::Anchor),
@@ -201,33 +167,24 @@ impl GtkLinuxBackend {
         let pair = match tag {
             "ng-text-view" | "gtk-text-view" => {
                 let tv = gtk.create_text_view();
-                let buf = gtk.text_view_buffer(tv);
-                gtk.connect_signal(buf, c"changed", on_gtk_entry_changed, pack_node_id(id));
+                gtk.connect_text_view_changed(&tv, pack_node_id(id));
                 (Some(tv), GtkWidgetType::TextView)
             }
             "ng-password-entry" | "gtk-password-entry" => {
                 let pe = gtk.create_password_entry();
                 let packed = pack_node_id(id);
-                gtk.connect_signal(pe, c"changed", on_gtk_entry_changed, packed);
-                gtk.connect_signal(pe, c"activate", on_gtk_entry_activate, packed);
+                gtk.connect_editable_changed(&pe, packed);
+                gtk.connect_entry_activate(&pe, packed);
                 (Some(pe), GtkWidgetType::PasswordEntry)
             }
             "ng-search-entry" | "gtk-search-entry" => {
                 let se = gtk.create_search_entry();
-                let packed = pack_node_id(id);
-                gtk.connect_signal(se, c"changed", on_gtk_entry_changed, packed);
-                gtk.connect_signal(se, c"activate", on_gtk_entry_activate, packed);
-                gtk.connect_signal(se, c"stop-search", on_gtk_search_stop, packed);
+                gtk.connect_search_entry_signals(&se, pack_node_id(id));
                 (Some(se), GtkWidgetType::SearchEntry)
             }
             "ng-spin-button" | "gtk-spin-button" => {
                 let sb = gtk.create_spin_button();
-                gtk.connect_signal(
-                    sb,
-                    c"value-changed",
-                    on_gtk_scale_value_changed,
-                    pack_node_id(id),
-                );
+                gtk.connect_spin_value_changed(&sb, pack_node_id(id));
                 (Some(sb), GtkWidgetType::SpinButton)
             }
             "ng-clamp" | "adw-clamp" => (Some(gtk.create_clamp()), GtkWidgetType::Clamp),
@@ -235,27 +192,23 @@ impl GtkLinuxBackend {
                 let packed = pack_node_id(id);
                 clear_window_destroyed(packed);
                 let dlg = gtk.create_dialog();
-                gtk.connect_signal(dlg, c"destroy", on_gtk_window_destroy, packed);
+                gtk.connect_window_destroy(&dlg, packed);
                 (Some(dlg), GtkWidgetType::Dialog)
             }
             "ng-list" | "ng-table" | "gtk-list-box" | "gtk-list-view" => {
                 let list_box = gtk.create_list_box();
-                gtk.connect_list_box_row_activated(
-                    list_box,
-                    on_gtk_list_box_row_activated,
-                    pack_node_id(id),
-                );
+                gtk.connect_list_box_row_activated(&list_box, pack_node_id(id));
                 (Some(list_box), GtkWidgetType::ListView)
             }
             "ng-popover" | "gtk-popover" | "ng-menu" => {
                 let pop = gtk.create_popover();
-                gtk.connect_signal(pop, c"closed", on_gtk_popover_closed, pack_node_id(id));
+                gtk.connect_popover_closed(&pop, pack_node_id(id));
                 (Some(pop), GtkWidgetType::Popover)
             }
             "ng-canvas" | "gtk-drawing-area" | "canvas" => {
                 let da = gtk.create_drawing_area();
-                gtk.set_drawing_area_content_size(da, 320, 200);
-                gtk.set_drawing_area_draw_func(da, on_gtk_drawing_area_draw, pack_node_id(id));
+                gtk.set_drawing_area_content_size(&da, 320, 200);
+                gtk.attach_drawing_area_draw_func(&da, pack_node_id(id));
                 (Some(da), GtkWidgetType::Canvas)
             }
             _ => return None,
@@ -274,7 +227,9 @@ impl GtkLinuxBackend {
         if pop_w.kind != GtkWidgetType::Popover {
             return;
         }
-        let Some(pop_h) = pop_w.handle else { return };
+        let Some(ref pop_h) = pop_w.handle else {
+            return;
+        };
         let anchor_handle = pop_w
             .popover
             .anchor
@@ -282,13 +237,13 @@ impl GtkLinuxBackend {
             .and_then(|dom_id| self.dom_id_to_node.get(dom_id))
             .filter(|&&nid| nid != popover_node)
             .and_then(|nid| self.widgets.get(nid))
-            .and_then(|w| w.handle)
+            .and_then(|w| w.handle.as_ref())
             .or_else(|| {
                 fallback_parent
                     .or_else(|| self.parent_of.get(&popover_node).copied())
                     .filter(|&nid| nid != popover_node)
                     .and_then(|nid| self.widgets.get(&nid))
-                    .and_then(|w| w.handle)
+                    .and_then(|w| w.handle.as_ref())
             });
         if let Some(target_h) = anchor_handle {
             gtk.popover_attach(pop_h, target_h);
@@ -310,7 +265,7 @@ impl GtkLinuxBackend {
             && let Some(w) = self.widgets.get(&target_node)
             && w.kind.is_toplevel()
         {
-            return w.handle;
+            return w.handle.clone();
         }
         let mut cursor = self.parent_of.get(&dialog_node).copied();
         let mut steps = 0;
@@ -322,9 +277,9 @@ impl GtkLinuxBackend {
             if curr != dialog_node
                 && let Some(w) = self.widgets.get(&curr)
                 && w.kind.is_toplevel()
-                && let Some(h) = w.handle
+                && let Some(ref h) = w.handle
             {
-                return Some(h);
+                return Some(h.clone());
             }
             cursor = self.parent_of.get(&curr).copied();
         }
@@ -338,13 +293,13 @@ impl GtkLinuxBackend {
         if dialog_w.kind != GtkWidgetType::Dialog {
             return;
         }
-        let Some(d_h) = dialog_w.handle else {
+        let Some(ref d_h) = dialog_w.handle else {
             return;
         };
         if let Some(parent_h) = self
             .resolve_transient_window_handle(dialog_node, dialog_w.dialog.transient_for.as_deref())
         {
-            gtk.set_window_transient_for(d_h, Some(parent_h));
+            gtk.set_window_transient_for(d_h, Some(&parent_h));
         }
         if dialog_w.visibility.is_visible() {
             gtk.present_window(d_h);

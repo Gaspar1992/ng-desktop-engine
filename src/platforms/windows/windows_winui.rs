@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 #[cfg(target_os = "windows")]
 use super::win32_sys::{
     Win32Handle, Win32Sys, is_headless_env, resolve_dwm_backdrop_type,
@@ -15,8 +13,6 @@ use crate::platforms::layout_solver::compute_parent_relative_bounds;
 use crate::platforms::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
 use crate::platforms::scene_state::{NativeSceneNode, NativeSceneState};
 use std::collections::{HashMap, HashSet};
-#[cfg(target_os = "windows")]
-use std::ffi::c_void;
 
 /// Win32 / WinUI 3 runtime binding metadata recorded per live control node.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +55,24 @@ impl WinUiFfiDriver {
 
     #[cfg(target_os = "windows")]
     fn init_windows_driver(headless: bool) -> Self {
-        let Some(user32) = (unsafe { DynLib::open(c"user32.dll") }) else {
+        let Some(resolved) = DynLib::probe_symbols(
+            c"user32.dll",
+            &[
+                ("CreateWindowExW", c"CreateWindowExW"),
+                ("DestroyWindow", c"DestroyWindow"),
+                ("ShowWindow", c"ShowWindow"),
+                ("SetWindowTextW", c"SetWindowTextW"),
+                ("MoveWindow", c"MoveWindow"),
+                ("IsWindow", c"IsWindow"),
+                ("PeekMessageW", c"PeekMessageW"),
+                ("GetMessageW", c"GetMessageW"),
+                ("TranslateMessage", c"TranslateMessage"),
+                ("DispatchMessageW", c"DispatchMessageW"),
+                ("DefWindowProcW", c"DefWindowProcW"),
+                ("TrackMouseEvent", c"TrackMouseEvent"),
+                ("GetKeyState", c"GetKeyState"),
+            ],
+        ) else {
             return Self {
                 ffi_loaded: false,
                 resolved_symbols: HashSet::new(),
@@ -70,26 +83,7 @@ impl WinUiFfiDriver {
             };
         };
 
-        let mut resolved_symbols = HashSet::new();
-        for (name, c_name) in [
-            ("CreateWindowExW", c"CreateWindowExW"),
-            ("DestroyWindow", c"DestroyWindow"),
-            ("ShowWindow", c"ShowWindow"),
-            ("SetWindowTextW", c"SetWindowTextW"),
-            ("MoveWindow", c"MoveWindow"),
-            ("IsWindow", c"IsWindow"),
-            ("PeekMessageW", c"PeekMessageW"),
-            ("GetMessageW", c"GetMessageW"),
-            ("TranslateMessage", c"TranslateMessage"),
-            ("DispatchMessageW", c"DispatchMessageW"),
-            ("DefWindowProcW", c"DefWindowProcW"),
-            ("TrackMouseEvent", c"TrackMouseEvent"),
-            ("GetKeyState", c"GetKeyState"),
-        ] {
-            if unsafe { user32.sym::<*mut c_void>(c_name) }.is_some() {
-                resolved_symbols.insert(name);
-            }
-        }
+        let resolved_symbols: HashSet<&'static str> = resolved.into_iter().collect();
 
         let ffi_loaded = resolved_symbols.contains("CreateWindowExW")
             && resolved_symbols.contains("DestroyWindow")
