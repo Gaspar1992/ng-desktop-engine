@@ -1361,9 +1361,8 @@ globalThis.__NG_NATIVE__ = (() => {
         this.onmessage = null;
         this.onerror = null;
         this.onclose = null;
+        this._socketId = 0;
         const list = Array.isArray(protocols) ? protocols : protocols ? [protocols] : [];
-        const res = bridge.wsConnect(this.url, list);
-        this._socketId = res.socketId || 0;
         this._unlisten = bridge.listen('__host__', 'ws-event', (raw) => {
           let ev = raw;
           if (ev && typeof ev.value === 'string') {
@@ -1373,7 +1372,7 @@ globalThis.__NG_NATIVE__ = (() => {
               return;
             }
           }
-          if (!ev || ev.socketId !== this._socketId) return;
+          if (!ev || this._socketId === 0 || ev.socketId !== this._socketId) return;
           if (ev.kind === 'open') {
             this.readyState = 1;
             if (typeof this.onopen === 'function') this.onopen(ev);
@@ -1389,13 +1388,17 @@ globalThis.__NG_NATIVE__ = (() => {
             }
           }
         });
-        if (!res.ok) {
+        const res = bridge.wsConnect(this.url, list);
+        if (!res.ok || !res.socketId) {
           this.readyState = 3;
+          this._unlisten?.();
           queueMicrotask(() => {
             if (typeof this.onerror === 'function') this.onerror({ error: res.error });
             if (typeof this.onclose === 'function')
               this.onclose({ code: 1006, reason: res.error || '' });
           });
+        } else {
+          this._socketId = res.socketId;
         }
       }
       send(data) {
