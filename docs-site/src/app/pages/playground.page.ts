@@ -2,11 +2,12 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { compilePlaygroundToNgb } from '../core/ngb-playground-compiler';
 import { DocsThemeService } from '../core/theme.service';
 import { PLAYGROUND_PRESETS, type PlaygroundPreset } from '../data/playground-presets.data';
+import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
 import { PlaygroundPreviewNodeComponent } from './playground-preview-node.component';
 
 @Component({
   selector: 'docs-playground-page',
-  imports: [PlaygroundPreviewNodeComponent],
+  imports: [PlaygroundPreviewNodeComponent, DocsCodeBlockComponent],
   template: `
     <div class="docs-container playground-shell">
       <header class="page-head">
@@ -118,13 +119,15 @@ import { PlaygroundPreviewNodeComponent } from './playground-preview-node.compon
             class="card window-preview"
             [class.preview-dark]="previewTheme() === 'dark'"
             [class.preview-light]="previewTheme() === 'light'"
-            aria-label="Simulated native widget preview"
+            aria-labelledby="playground-preview-heading"
           >
             <div class="window-chrome">
               <span class="chrome-dots" aria-hidden="true">
                 <span></span><span></span><span></span>
               </span>
-              <strong>Native Widget Tree ({{ previewTheme() }})</strong>
+              <h2 id="playground-preview-heading" class="window-chrome-title">
+                Native Widget Tree ({{ previewTheme() }})
+              </h2>
             </div>
 
             <div class="preview-body">
@@ -138,9 +141,11 @@ import { PlaygroundPreviewNodeComponent } from './playground-preview-node.compon
 
           <article class="card opcodes-card">
             <h2>Compiled .ngb Instruction Stream</h2>
-            <pre class="opcodes-pre"><code>@for (line of compilation().instructions; track $index) {
-{{ line.opcode.padEnd(12, ' ') }} {{ line.summary }}
-}</code></pre>
+            <docs-code-block
+              [code]="compiledInstructionsText()"
+              ariaLabel="Compiled .ngb instruction stream"
+              maxHeight="290px"
+            />
           </article>
         </section>
       </div>
@@ -305,6 +310,12 @@ import { PlaygroundPreviewNodeComponent } from './playground-preview-node.compon
       font-size: 0.88rem;
     }
 
+    .window-chrome-title {
+      margin: 0;
+      font-size: inherit;
+      font-weight: 700;
+    }
+
     .chrome-dots {
       display: inline-flex;
       gap: 0.35rem;
@@ -337,10 +348,6 @@ import { PlaygroundPreviewNodeComponent } from './playground-preview-node.compon
       margin: 0;
       font-size: 1.05rem;
     }
-
-    .opcodes-pre {
-      max-height: 290px;
-    }
   `,
 })
 export class PlaygroundPage {
@@ -360,6 +367,12 @@ export class PlaygroundPage {
 
   readonly compilation = computed(() =>
     compilePlaygroundToNgb(this.templateSource(), this.cssSource(), this.previewTheme()),
+  );
+
+  readonly compiledInstructionsText = computed(() =>
+    this.compilation()
+      .instructions.map((line) => `${line.opcode.padEnd(12, ' ')} ${line.summary}`)
+      .join('\n'),
   );
 
   loadPreset(preset: PlaygroundPreset): void {

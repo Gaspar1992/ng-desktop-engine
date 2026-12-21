@@ -1,4 +1,5 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { DocsLiveAnnouncerService } from '../core/live-announcer.service';
 import {
   INTERNAL_ANCHOR_NOTE,
   PRIMITIVE_CATEGORIES,
@@ -6,9 +7,11 @@ import {
   type PrimitiveCategory,
   type PrimitiveSpec,
 } from '../data/primitives-catalog.data';
+import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
 
 @Component({
   selector: 'docs-widgets-page',
+  imports: [DocsCodeBlockComponent],
   template: `
     <div class="docs-container widgets-shell">
       <header class="page-head">
@@ -118,9 +121,6 @@ import {
                 <span class="eyebrow">{{ spec.category }}</span>
                 <h2>{{ spec.name }}</h2>
               </div>
-              <button type="button" class="btn btn-ghost" (click)="copySnippet(spec)">
-                {{ copiedId() === spec.id ? 'Copied' : 'Copy Snippet' }}
-              </button>
             </div>
 
             <p>{{ spec.summary }}</p>
@@ -176,7 +176,13 @@ import {
               </div>
             </dl>
 
-            <pre><code>{{ spec.snippet }}</code></pre>
+            <docs-code-block
+              [code]="spec.snippet"
+              [ariaLabel]="spec.name + ' Angular template snippet'"
+              [copyable]="true"
+              [copyLabel]="'Copy ' + spec.name + ' snippet'"
+              copyButtonText="Copy Snippet"
+            />
           </aside>
         }
       </div>
@@ -333,6 +339,7 @@ import {
   `,
 })
 export class WidgetsPage {
+  private readonly liveAnnouncer = inject(DocsLiveAnnouncerService);
   readonly allPrimitives = PRIMITIVES_CATALOG;
   readonly categories = PRIMITIVE_CATEGORIES;
   readonly anchorNote = INTERNAL_ANCHOR_NOTE;
@@ -341,7 +348,6 @@ export class WidgetsPage {
   readonly searchQuery = signal<string>('');
   readonly activeCategory = signal<PrimitiveCategory | 'All'>('All');
   readonly selectedId = signal<string>(PRIMITIVES_CATALOG[0]?.id ?? 'window');
-  readonly copiedId = signal<string | null>(null);
 
   constructor() {
     effect(() => {
@@ -349,6 +355,28 @@ export class WidgetsPage {
       if (typeof incoming === 'string') {
         this.searchQuery.set(incoming);
       }
+    });
+
+    let initialized = false;
+    effect(() => {
+      const query = this.searchQuery().trim();
+      const category = this.activeCategory();
+      const count = this.filteredPrimitives().length;
+      if (!initialized) {
+        initialized = true;
+        return;
+      }
+      if (count === 0) {
+        const message = query
+          ? `No primitives match "${query}".`
+          : `No primitives match the ${category} category.`;
+        this.liveAnnouncer.announceDebounced(message, 250);
+        return;
+      }
+      this.liveAnnouncer.announceDebounced(
+        `Showing ${count} of ${this.allPrimitives.length} native UI primitives.`,
+        250,
+      );
     });
   }
 
@@ -384,22 +412,5 @@ export class WidgetsPage {
   onSearchInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
     this.searchQuery.set(target?.value ?? '');
-  }
-
-  async copySnippet(spec: PrimitiveSpec): Promise<void> {
-    if (!globalThis.navigator?.clipboard?.writeText) {
-      return;
-    }
-    try {
-      await globalThis.navigator.clipboard.writeText(spec.snippet);
-      this.copiedId.set(spec.id);
-      setTimeout(() => {
-        if (this.copiedId() === spec.id) {
-          this.copiedId.set(null);
-        }
-      }, 1800);
-    } catch {
-      // Do not indicate success when clipboard write fails.
-    }
   }
 }

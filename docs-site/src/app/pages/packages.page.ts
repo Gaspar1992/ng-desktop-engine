@@ -1,8 +1,11 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { DocsLiveAnnouncerService } from '../core/live-announcer.service';
 import { PACKAGES_CATALOG, type PackageSpec } from '../data/packages-catalog.data';
+import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
 
 @Component({
   selector: 'docs-packages-page',
+  imports: [DocsCodeBlockComponent],
   template: `
     <div class="docs-container packages-shell">
       <header class="page-head">
@@ -104,8 +107,10 @@ import { PACKAGES_CATALOG, type PackageSpec } from '../data/packages-catalog.dat
               }
             </div>
 
-            <pre><code>{{ pkg.snippet }}</code></pre>
+            <docs-code-block [code]="pkg.snippet" [ariaLabel]="pkg.name + ' usage snippet'" />
           </article>
+        } @empty {
+          <p class="card empty-packages">No packages match "{{ query() }}".</p>
         }
       </section>
     </div>
@@ -236,9 +241,17 @@ import { PACKAGES_CATALOG, type PackageSpec } from '../data/packages-catalog.dat
       flex-wrap: wrap;
       gap: 0.35rem;
     }
+
+    .empty-packages {
+      grid-column: 1 / -1;
+      margin: 0;
+      text-align: center;
+      color: var(--text-muted);
+    }
   `,
 })
 export class PackagesPage {
+  private readonly liveAnnouncer = inject(DocsLiveAnnouncerService);
   readonly allPackages = PACKAGES_CATALOG;
 
   readonly q = input<string | undefined>(undefined);
@@ -251,6 +264,28 @@ export class PackagesPage {
       if (typeof incoming === 'string') {
         this.query.set(incoming);
       }
+    });
+
+    let initialized = false;
+    effect(() => {
+      const query = this.query().trim();
+      const kind = this.kindFilter();
+      const count = this.filteredPackages().length;
+      if (!initialized) {
+        initialized = true;
+        return;
+      }
+      if (count === 0) {
+        const message = query
+          ? `No packages match "${query}".`
+          : `No packages match the ${kind} filter.`;
+        this.liveAnnouncer.announceDebounced(message, 250);
+        return;
+      }
+      this.liveAnnouncer.announceDebounced(
+        `Showing ${count} of ${this.allPackages.length} packages.`,
+        250,
+      );
     });
   }
 

@@ -49,6 +49,8 @@
     system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono:
     ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --site-header-offset: 5rem;
+  --table-header-offset: 3.25rem;
 }
 
 *,
@@ -63,6 +65,7 @@ html {
   background-color: var(--bg);
   color: var(--text);
   scroll-behavior: smooth;
+  scroll-padding-top: var(--site-header-offset);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -141,7 +144,7 @@ pre {
   background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  overflow-x: auto;
+  overflow: auto;
   font-size: 0.875rem;
   line-height: 1.55;
   color: var(--text);
@@ -238,6 +241,7 @@ pre {
 .table-wrapper {
   container-type: inline-size;
   overflow: auto;
+  scroll-padding-top: var(--table-header-offset);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -294,45 +298,19 @@ pre {
 }
 
 @container (width < 640px) {
-  .docs-table thead {
-    display: none;
+  .docs-table {
+    font-size: 0.85rem;
   }
 
-  .docs-table tbody,
-  .docs-table tr,
-  .docs-table th,
-  .docs-table td {
-    display: block;
-    width: 100%;
+  .docs-table caption {
+    padding: 0.72rem 0.85rem 0.5rem;
+    font-size: 0.88rem;
   }
 
-  .docs-table tbody tr {
-    margin: 0.75rem;
-    width: auto;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--bg-elevated);
-    overflow: hidden;
-  }
-
-  .docs-table tbody th[scope='row'] {
-    background: var(--surface);
-    font-size: 1rem;
-  }
-
+  .docs-table thead th,
+  .docs-table tbody th,
   .docs-table tbody td {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 0.62rem 0.9rem;
-  }
-
-  .docs-table tbody td::before {
-    content: attr(data-label);
-    flex: 0 0 40%;
-    font-weight: 600;
-    color: var(--text-muted);
+    padding: 0.56rem 0.7rem;
   }
 }
 
