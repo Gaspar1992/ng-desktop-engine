@@ -373,6 +373,15 @@ impl GtkLinuxBackend {
         }
     }
 
+    fn register_dom_id(&mut self, node: NodeId, dom_id: &str) {
+        let key = dom_id.to_string();
+        self.dom_id_to_node.insert(key.clone(), node);
+        let ids = self.node_dom_ids.entry(node).or_default();
+        if !ids.iter().any(|existing| existing == &key) {
+            ids.push(key);
+        }
+    }
+
     fn apply_metadata_attribute(&mut self, node: NodeId, key: &str, value: &str) -> bool {
         if self.apply_popover_metadata_attribute(node, key, value)
             || self.apply_grid_metadata_attribute(node, key, value)
@@ -384,7 +393,7 @@ impl GtkLinuxBackend {
             let trimmed = value.trim();
             if !trimmed.is_empty() {
                 if key == "id" {
-                    self.dom_id_to_node.insert(trimmed.to_string(), node);
+                    self.register_dom_id(node, trimmed);
                 }
                 if let Some(widget) = self.widgets.get_mut(&node) {
                     widget.dom_id = Some(trimmed.to_string());
