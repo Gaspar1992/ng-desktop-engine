@@ -21,7 +21,7 @@ import {
 import { NativeElementNode } from '../renderer/native-element';
 import {
   computeVirtualGridSliceRange,
-  FenwickOffsetTree,
+  VirtualHeightStore,
   type VirtualGridSliceRange,
 } from './virtual-layout';
 
@@ -134,9 +134,11 @@ export class NativeVirtualGridComponent<T = unknown> {
   readonly measuredHeight = signal<number | null>(null);
   readonly scrollToAttr = signal<string | undefined>(undefined);
 
-  private readonly rowTree = new FenwickOffsetTree(0, 200);
-  private readonly rowOverrides = new Map<number, number>();
-  private readonly measureRevision = signal(0);
+  private readonly rowHeightStore = new VirtualHeightStore<never>({
+    defaultHeight: 200,
+    lazyTree: true,
+  });
+  private readonly heightRevision = signal(0);
 
   readonly resolvedTemplate = computed(
     () => this.itemTemplateInput() ?? this.projectedTemplate() ?? null,
@@ -145,20 +147,15 @@ export class NativeVirtualGridComponent<T = unknown> {
   readonly effectiveWidth = computed(() => this.measuredWidth() ?? this.viewportWidth());
   readonly effectiveHeight = computed(() => this.measuredHeight() ?? this.viewportHeight());
 
-  /** Builds/updates the Fenwick row-offset tree only when layout geometry or items change, not on scroll. */
-  private readonly rowHeightTreeState = computed(() => {
+  /** Resolves responsive column count and total row count from layout geometry inputs. */
+  private readonly gridGeometry = computed(() => {
     const source = this.items();
-    const resolver = this.rowHeightResolver();
-    this.measureRevision();
     const baseRowHeight = Math.max(1, this.rowHeight());
-    const effWidth = this.effectiveWidth();
-    const effHeight = this.effectiveHeight();
-
     const geometrySlice = computeVirtualGridSliceRange({
       totalItems: source.length,
       scrollTop: 0,
-      viewportHeight: effHeight,
-      viewportWidth: effWidth,
+      viewportHeight: this.effectiveHeight(),
+      viewportWidth: this.effectiveWidth(),
       rowHeight: baseRowHeight,
       minColumnWidth: this.minColumnWidth(),
       columns: this.columns(),
@@ -166,34 +163,31 @@ export class NativeVirtualGridComponent<T = unknown> {
       columnGap: this.columnGap(),
       overscanRows: this.overscanRows(),
     });
+    return {
+      totalRows: geometrySlice.totalRows,
+      columns: geometrySlice.columns,
+      baseRowHeight,
+    };
+  });
 
-    if (resolver === null && this.rowOverrides.size === 0) {
-      return {
-        tree: null as FenwickOffsetTree | null,
-        baseRowHeight,
-        columns: geometrySlice.columns,
-      };
-    }
-
-    const totalRows = geometrySlice.totalRows;
-    const overrides = new Map<number, number>();
-    if (resolver !== null) {
-      for (let r = 0; r < totalRows; r += 1) {
-        overrides.set(r, resolver(r));
-      }
-    }
-    for (const [r, h] of this.rowOverrides) {
-      if (r >= 0 && r < totalRows) {
-        overrides.set(r, h);
-      }
-    }
-    this.rowTree.reset(totalRows, baseRowHeight, overrides);
-    return { tree: this.rowTree, baseRowHeight, columns: geometrySlice.columns };
+  /** Synchronizes structural row-height inputs without running on scroll or point measurements. */
+  private readonly structuralSync = computed(() => {
+    const { totalRows, baseRowHeight } = this.gridGeometry();
+    const resolver = this.rowHeightResolver();
+    this.rowHeightStore.sync({
+      count: totalRows,
+      defaultHeight: baseRowHeight,
+      resolver,
+    });
+    return this.rowHeightStore.revision;
   });
 
   readonly range = computed<VirtualGridSliceRange>(() => {
+    this.structuralSync();
+    this.heightRevision();
     const source = this.items();
-    const { tree, baseRowHeight, columns } = this.rowHeightTreeState();
+    const { baseRowHeight, columns } = this.gridGeometry();
+    const tree = this.rowHeightStore.tree;
 
     return computeVirtualGridSliceRange({
       totalItems: source.length,
@@ -240,24 +234,18 @@ export class NativeVirtualGridComponent<T = unknown> {
 
   /** Overrides the height of grid row `rowIndex` in O(log R). */
   measureRowHeight(rowIndex: number, height: number): void {
-    const row = Math.floor(rowIndex);
-    if (!Number.isFinite(rowIndex) || row < 0 || !Number.isFinite(height)) {
-      return;
-    }
-    const clamped = Math.max(1, height);
-    if (this.rowOverrides.get(row) !== clamped) {
-      this.rowOverrides.set(row, clamped);
-      this.measureRevision.update((rev) => rev + 1);
+    this.structuralSync();
+    if (this.rowHeightStore.measure(rowIndex, height)) {
+      this.heightRevision.set(this.rowHeightStore.revision);
     }
   }
 
   /** Clears all dynamically measured row height overrides. */
   resetMeasuredRows(): void {
-    if (this.rowOverrides.size === 0) {
-      return;
+    this.structuralSync();
+    if (this.rowHeightStore.resetMeasurements()) {
+      this.heightRevision.set(this.rowHeightStore.revision);
     }
-    this.rowOverrides.clear();
-    this.measureRevision.update((rev) => rev + 1);
   }
 
   /** Scrolls the native grid viewport to bring item `index` into view. */
@@ -270,10 +258,7 @@ export class NativeVirtualGridComponent<T = unknown> {
     const slice = this.range();
     const targetRow = Math.floor(clampedIdx / Math.max(1, slice.columns));
     const rowGap = Math.max(0, this.rowGap());
-    const y =
-      this.rowHeightResolver() !== null || this.rowOverrides.size > 0
-        ? Math.round(this.rowTree.offsetOf(targetRow) + targetRow * rowGap)
-        : Math.round(targetRow * (Math.max(1, this.rowHeight()) + rowGap));
+    const y = Math.round(this.rowHeightStore.offsetOf(targetRow) + targetRow * rowGap);
     const coords = `0,${y}`;
     const sameCoords = this.scrollToAttr() === coords;
     this.scrollTop.set(y);

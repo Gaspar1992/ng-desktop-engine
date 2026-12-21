@@ -203,8 +203,11 @@ export {
   computeVirtualGridSliceRange,
   computeVirtualSliceRange,
   FenwickOffsetTree,
+  VirtualHeightStore,
   type VirtualGridSliceOptions,
   type VirtualGridSliceRange,
+  type VirtualHeightStoreOptions,
+  type VirtualHeightSyncParams,
   type VirtualSliceRange,
 } from './virtualization/virtual-layout';
 export {
