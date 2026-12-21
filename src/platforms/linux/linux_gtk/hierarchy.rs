@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 use super::super::gtk4_sys::{Gtk4Sys, GtkHandle};
 use super::{GtkLinuxBackend, GtkWidgetType};
 use crate::engine::NodeId;
@@ -9,12 +7,14 @@ impl GtkLinuxBackend {
         let (Some(gtk), Some(paned_w)) = (&self.gtk, self.widgets.get(&paned_id)) else {
             return;
         };
-        let Some(p_h) = paned_w.handle else { return };
+        let Some(ref p_h) = paned_w.handle else {
+            return;
+        };
         let mut real_handles = paned_w.children.iter().filter_map(|cid| {
             self.widgets
                 .get(cid)
                 .filter(|w| !w.kind.is_toplevel() && w.kind != GtkWidgetType::Popover)
-                .and_then(|w| w.handle)
+                .and_then(|w| w.handle.as_ref())
         });
         let start = real_handles.next();
         let end = real_handles.next();
@@ -59,10 +59,10 @@ impl GtkLinuxBackend {
         if grid_w.kind != GtkWidgetType::Grid {
             return;
         }
-        let Some(p_h) = grid_w.handle else {
+        let Some(ref p_h) = grid_w.handle else {
             return;
         };
-        let mut placements: Vec<(NodeId, GtkHandle, i32, i32, bool)> = Vec::new();
+        let mut placements: Vec<(GtkHandle, i32, i32, bool)> = Vec::new();
         let mut real_idx: i32 = 0;
         for &child_id in &grid_w.children {
             let Some(child_w) = self.widgets.get(&child_id) else {
@@ -71,23 +71,19 @@ impl GtkLinuxBackend {
             if child_w.kind.is_toplevel() || child_w.kind == GtkWidgetType::Popover {
                 continue;
             }
-            if let Some(c_h) = child_w.handle {
+            if let Some(ref c_h) = child_w.handle {
                 let (col, row) = self.resolve_grid_cell(grid_id, child_id, real_idx);
-                placements.push((child_id, c_h, col, row, Some(child_id) == newly_added));
+                placements.push((c_h.clone(), col, row, Some(child_id) == newly_added));
                 real_idx += 1;
             }
         }
-        for &(_, c_h, _, _, is_new) in &placements {
-            if !is_new {
-                gtk.grid_detach_keeping_ref(p_h, c_h);
+        for (c_h, _, _, is_new) in &placements {
+            if !*is_new {
+                gtk.grid_remove(p_h, c_h);
             }
         }
-        for (_, c_h, col, row, is_new) in placements {
-            if is_new {
-                gtk.grid_attach(p_h, c_h, col, row);
-            } else {
-                gtk.grid_attach_releasing_ref(p_h, c_h, col, row);
-            }
+        for (c_h, col, row, _) in &placements {
+            gtk.grid_attach(p_h, c_h, *col, *row);
         }
     }
 
@@ -142,7 +138,7 @@ impl GtkLinuxBackend {
         else {
             return;
         };
-        if let (Some(gtk), Some(p_h), Some(c_h)) = (&self.gtk, parent_w.handle, child_w.handle) {
+        if let (Some(gtk), Some(p_h), Some(c_h)) = (&self.gtk, &parent_w.handle, &child_w.handle) {
             match parent_kind {
                 kind if kind.is_toplevel() => {
                     if child_w.kind == GtkWidgetType::HeaderBar {
@@ -235,10 +231,10 @@ impl GtkLinuxBackend {
             if let Some(sib_w) = self.widgets.get(sibling_id)
                 && !sib_w.kind.is_toplevel()
                 && sib_w.kind != GtkWidgetType::Popover
-                && let Some(h) = sib_w.handle
+                && let Some(ref h) = sib_w.handle
             {
                 if !found_ref {
-                    prev_real_sibling = Some(h);
+                    prev_real_sibling = Some(h.clone());
                     real_insert_idx += 1;
                 }
                 total_real_children += 1;
@@ -260,7 +256,8 @@ impl GtkLinuxBackend {
         let was_existing = parent_w.children.contains(&child);
         if parent_kind != GtkWidgetType::Paned
             && parent_kind != GtkWidgetType::Grid
-            && let (Some(gtk), Some(c_h), Some(p_h)) = (&self.gtk, child_w.handle, parent_w.handle)
+            && let (Some(gtk), Some(c_h), Some(p_h)) =
+                (&self.gtk, &child_w.handle, &parent_w.handle)
         {
             Self::attach_gtk_child_at(
                 gtk,
@@ -269,7 +266,7 @@ impl GtkLinuxBackend {
                 p_h,
                 c_h,
                 ref_child.is_some(),
-                prev_real_sibling,
+                prev_real_sibling.as_ref(),
                 target_idx,
                 None,
                 stack_page_name.as_deref(),
@@ -293,10 +290,10 @@ impl GtkLinuxBackend {
         gtk: &Gtk4Sys,
         parent_kind: GtkWidgetType,
         child_kind: GtkWidgetType,
-        p_h: GtkHandle,
-        c_h: GtkHandle,
+        p_h: &GtkHandle,
+        c_h: &GtkHandle,
         has_ref: bool,
-        prev_real_sibling: Option<GtkHandle>,
+        prev_real_sibling: Option<&GtkHandle>,
         target_idx: i32,
         grid_cell: Option<(i32, i32)>,
         stack_page_name: Option<&str>,
@@ -366,10 +363,10 @@ impl GtkLinuxBackend {
             &self.gtk,
             self.widgets.get(&parent),
             self.widgets.get(&child),
-        ) && let Some(p_h) = parent_w.handle
+        ) && let Some(ref p_h) = parent_w.handle
         {
             if child_w.kind == GtkWidgetType::Popover {
-                if let Some(c_h) = child_w.handle {
+                if let Some(ref c_h) = child_w.handle {
                     gtk.popover_detach(c_h);
                 }
             } else if parent_w.kind == GtkWidgetType::Paned {
@@ -384,34 +381,34 @@ impl GtkLinuxBackend {
                         }
                     }
                     GtkWidgetType::HeaderBar => {
-                        if let Some(c_h) = child_w.handle {
+                        if let Some(ref c_h) = child_w.handle {
                             gtk.header_bar_remove(p_h, c_h);
                         }
                     }
                     GtkWidgetType::Scroll => gtk.clear_scrolled_child(p_h),
                     GtkWidgetType::Box => {
-                        if let Some(c_h) = child_w.handle {
+                        if let Some(ref c_h) = child_w.handle {
                             gtk.box_remove(p_h, c_h);
                         }
                     }
                     GtkWidgetType::Grid => {
-                        if let Some(c_h) = child_w.handle {
+                        if let Some(ref c_h) = child_w.handle {
                             gtk.grid_remove(p_h, c_h);
                         }
                     }
                     GtkWidgetType::FlowBox => {
-                        if let Some(c_h) = child_w.handle {
+                        if let Some(ref c_h) = child_w.handle {
                             gtk.flow_box_remove(p_h, c_h);
                         }
                     }
                     GtkWidgetType::ListView => {
-                        if let Some(c_h) = child_w.handle {
+                        if let Some(ref c_h) = child_w.handle {
                             gtk.list_box_remove(p_h, c_h);
                         }
                     }
                     GtkWidgetType::Popover => gtk.set_popover_child(p_h, None),
                     GtkWidgetType::Stack => {
-                        if let Some(c_h) = child_w.handle {
+                        if let Some(ref c_h) = child_w.handle {
                             gtk.stack_remove(p_h, c_h);
                         }
                     }

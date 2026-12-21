@@ -59,7 +59,8 @@ import { PIPELINE_STAGES, type PipelineStage } from '../data/architecture-pillar
         </section>
       }
 
-      <section class="pillars-grid" aria-label="Core engineering guarantees">
+      <section class="pillars-grid" aria-labelledby="pillars-heading">
+        <h2 id="pillars-heading" class="pillars-heading">Core Engineering Guarantees</h2>
         <article class="card">
           <h3>Generational Arena Safety</h3>
           <p>
@@ -188,6 +189,12 @@ import { PIPELINE_STAGES, type PipelineStage } from '../data/architecture-pillar
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 1rem;
+    }
+
+    .pillars-heading {
+      grid-column: 1 / -1;
+      margin: 0;
+      font-size: 1.35rem;
     }
 
     .pillars-grid h3 {

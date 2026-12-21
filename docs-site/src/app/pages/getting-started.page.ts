@@ -1,9 +1,10 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
 
 @Component({
   selector: 'docs-getting-started-page',
-  imports: [RouterLink],
+  imports: [RouterLink, DocsCodeBlockComponent],
   template: `
     <div class="docs-container guide-shell">
       <header class="page-head">
@@ -35,31 +36,22 @@ import { RouterLink } from '@angular/router';
       </section>
 
       <section class="card step-card">
-        <div class="card-head">
-          <h2>2. Scaffold an Existing Angular Workspace</h2>
-          <button type="button" class="btn btn-ghost" (click)="copyBlock('scaffold', scaffoldCmd)">
-            {{ copiedKey() === 'scaffold' ? 'Copied' : 'Copy' }}
-          </button>
-        </div>
+        <h2>2. Scaffold an Existing Angular Workspace</h2>
         <p>
           Run <code>ng add &#64;ng-desktop/builders</code> inside any Angular CLI workspace. It adds
           the <code>"native"</code> architect target to <code>angular.json</code> without breaking
           existing web builds.
         </p>
-        <pre><code>{{ scaffoldCmd }}</code></pre>
+        <docs-code-block
+          [code]="scaffoldCmd"
+          ariaLabel="Scaffold Angular workspace CLI commands"
+          [copyable]="true"
+          copyLabel="Copy scaffold CLI commands"
+        />
       </section>
 
       <section class="card step-card">
-        <div class="card-head">
-          <h2>3. Configure Native Bootstrap</h2>
-          <button
-            type="button"
-            class="btn btn-ghost"
-            (click)="copyBlock('bootstrap', bootstrapSnippet)"
-          >
-            {{ copiedKey() === 'bootstrap' ? 'Copied' : 'Copy' }}
-          </button>
-        </div>
+        <h2>3. Configure Native Bootstrap</h2>
         <p>
           Swap <code>bootstrapApplication</code> for <code>bootstrapNativeApplication</code> in
           <code>src/main.ts</code> and register <code>provideNativePlatform()</code> along with
@@ -68,27 +60,32 @@ import { RouterLink } from '@angular/router';
           <code>NgWindow</code>, <code>NgBox</code>, <code>NgLabel</code>, and
           <code>NgButton</code>) — or <code>NATIVE_UI_DIRECTIVES</code> as a convenience bundle.
         </p>
-        <pre><code>{{ bootstrapSnippet }}</code></pre>
-        <pre><code>{{ granularComponentSnippet }}</code></pre>
+        <docs-code-block
+          [code]="bootstrapSnippet"
+          ariaLabel="Native bootstrap main.ts snippet"
+          [copyable]="true"
+          copyLabel="Copy native bootstrap main.ts snippet"
+        />
+        <docs-code-block
+          [code]="granularComponentSnippet"
+          ariaLabel="Granular standalone component snippet"
+          [copyable]="true"
+          copyLabel="Copy granular standalone component snippet"
+        />
       </section>
 
       <section class="card step-card">
-        <div class="card-head">
-          <h2>4. Build, Run &amp; Package OS Installers</h2>
-          <button type="button" class="btn btn-ghost" (click)="copyBlock('cli', cliCommands)">
-            {{ copiedKey() === 'cli' ? 'Copied' : 'Copy' }}
-          </button>
-        </div>
-        <pre><code>{{ cliCommands }}</code></pre>
+        <h2>4. Build, Run &amp; Package OS Installers</h2>
+        <docs-code-block
+          [code]="cliCommands"
+          ariaLabel="Build, run, and package CLI commands"
+          [copyable]="true"
+          copyLabel="Copy build, run, and package CLI commands"
+        />
       </section>
 
       <section class="card step-card">
-        <div class="card-head">
-          <h2>5. Enable Native ESLint &amp; Oxlint Rules</h2>
-          <button type="button" class="btn btn-ghost" (click)="copyBlock('lint', lintSnippet)">
-            {{ copiedKey() === 'lint' ? 'Copied' : 'Copy' }}
-          </button>
-        </div>
+        <h2>5. Enable Native ESLint &amp; Oxlint Rules</h2>
         <p>
           Standard HTML ergonomics (<code>&lt;input type="checkbox|range|switch"&gt;</code>,
           <code>display: grid</code>, <code>overflow: auto</code>, and inline
@@ -99,7 +96,12 @@ import { RouterLink } from '@angular/router';
           (<code>[innerHTML]</code>, <code>&lt;input type="file"&gt;</code>), and browser globals
           (<code>localStorage</code>, <code>document.*</code>) with exact native replacements.
         </p>
-        <pre><code>{{ lintSnippet }}</code></pre>
+        <docs-code-block
+          [code]="lintSnippet"
+          ariaLabel="Native ESLint and Oxlint configuration snippet"
+          [copyable]="true"
+          copyLabel="Copy native ESLint and Oxlint configuration"
+        />
         <div class="next-links">
           <a routerLink="/widgets" class="btn btn-primary">Browse 30 Primitives</a>
           <a routerLink="/architecture" class="btn">Read Architecture</a>
@@ -141,13 +143,6 @@ import { RouterLink } from '@angular/router';
       margin: 0;
     }
 
-    .card-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-
     .req-list {
       margin: 0;
       padding-left: 1.25rem;
@@ -164,10 +159,6 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class GettingStartedPage {
-  private readonly destroyRef = inject(DestroyRef);
-  readonly copiedKey = signal<string | null>(null);
-  private copyTimer: ReturnType<typeof setTimeout> | undefined;
-
   readonly scaffoldCmd = `ng new my-desktop-app --minimal
 cd my-desktop-app
 ng add @ng-desktop/builders`;
@@ -238,32 +229,4 @@ export default [
     "ng-desktop/no-unsupported-html-attr": "error"
   }
 }`;
-
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      if (this.copyTimer !== undefined) {
-        clearTimeout(this.copyTimer);
-      }
-    });
-  }
-
-  async copyBlock(key: string, text: string): Promise<void> {
-    if (!globalThis.navigator?.clipboard?.writeText) {
-      return;
-    }
-    try {
-      await globalThis.navigator.clipboard.writeText(text);
-      this.copiedKey.set(key);
-      if (this.copyTimer !== undefined) {
-        clearTimeout(this.copyTimer);
-      }
-      this.copyTimer = setTimeout(() => {
-        if (this.copiedKey() === key) {
-          this.copiedKey.set(null);
-        }
-      }, 1800);
-    } catch {
-      // Do not indicate success when clipboard write fails.
-    }
-  }
 }

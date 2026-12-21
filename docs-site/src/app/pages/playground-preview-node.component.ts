@@ -59,6 +59,8 @@ import type { PlaygroundPreviewNode } from '../core/ngb-playground-compiler';
     }
 
     .node-tag {
+      background: var(--surface-muted);
+      color: var(--text);
       font-size: 0.76rem;
       font-weight: 700;
     }

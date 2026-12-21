@@ -46,6 +46,26 @@ impl DynLib {
         self.0
     }
 
+    pub(super) fn exists(name: &CStr) -> bool {
+        unsafe { Self::open(name).is_some() }
+    }
+
+    pub(super) fn probe_symbols(
+        name: &CStr,
+        symbols: &[(&'static str, &CStr)],
+    ) -> Option<Vec<&'static str>> {
+        let lib = unsafe { Self::open(name)? };
+        let resolved = symbols
+            .iter()
+            .filter_map(|(label, c_name)| {
+                unsafe { lib.sym::<*mut c_void>(c_name) }
+                    .is_some()
+                    .then_some(*label)
+            })
+            .collect();
+        Some(resolved)
+    }
+
     pub(super) unsafe fn sym<F: Copy>(self, symbol: &CStr) -> Option<F> {
         #[cfg(unix)]
         let ptr = unsafe { dlsym(self.0, symbol.as_ptr()) };
