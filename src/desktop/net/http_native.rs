@@ -11,7 +11,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const MAX_HTTP_HISTORY: usize = 256;
@@ -627,12 +627,11 @@ impl NativeHttpEngine {
         let max_conn = max_parallel_connections.max(1).to_string();
         let timeout_secs = timeout_ms.div_ceil(1000).max(1).to_string();
         let mut cmd = Command::new("curl");
+        cmd.args(["-s", "-f", "--proto", "=http,https"]);
+        if curl_supports_http2() {
+            cmd.arg("--http2");
+        }
         cmd.args([
-            "-s",
-            "-f",
-            "--proto",
-            "=http,https",
-            "--http2",
             "-Z",
             "--parallel-immediate",
             "--parallel-max",
@@ -1091,6 +1090,26 @@ fn not_found_response(call_kind: NativeHttpCallKind) -> NativeHttpResponse {
     }
 }
 
+fn curl_supports_http2() -> bool {
+    static SUPPORTS_HTTP2: OnceLock<bool> = OnceLock::new();
+    *SUPPORTS_HTTP2.get_or_init(|| {
+        Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .is_some_and(|o| {
+                let text = String::from_utf8_lossy(&o.stdout);
+                text.lines().any(|line| {
+                    line.starts_with("Features:")
+                        && line.split_whitespace().any(|feat| feat == "HTTP2")
+                })
+            })
+    })
+}
+
 fn execute_curl_fallback(
     request: &NativeHttpRequest,
     timeout_ms: u32,
@@ -1106,13 +1125,13 @@ fn execute_curl_fallback(
     let clean_method = request.method.trim().to_ascii_uppercase();
     let timeout_secs = timeout_ms.div_ceil(1000).max(1).to_string();
     #[allow(clippy::literal_string_with_formatting_args)]
-    let write_out = "\n__NG_STATUS__:%{http_code}\n__NG_REDIRECT__:%{redirect_url}";
+    let write_out = r"\n__NG_STATUS__:%{http_code}\n__NG_REDIRECT__:%{redirect_url}";
     let mut cmd = Command::new("curl");
+    cmd.args(["-s", "--proto", "=http,https"]);
+    if curl_supports_http2() {
+        cmd.arg("--http2");
+    }
     cmd.args([
-        "-s",
-        "--proto",
-        "=http,https",
-        "--http2",
         "--max-time",
         &timeout_secs,
         "-w",
@@ -1154,11 +1173,14 @@ fn execute_curl_fallback(
     {
         let full = String::from_utf8_lossy(&output.stdout);
         let (before_redir, redirect_url) = match full.rsplit_once("\n__NG_REDIRECT__:") {
-            Some((prefix, redir)) => (prefix, redir.trim()),
+            Some((prefix, redir)) => (prefix.strip_suffix('\r').unwrap_or(prefix), redir.trim()),
             None => (full.as_ref(), ""),
         };
         let (body, status) = match before_redir.rsplit_once("\n__NG_STATUS__:") {
-            Some((b, code)) => (b.to_string(), code.trim().parse::<u16>().unwrap_or(200)),
+            Some((b, code)) => (
+                b.strip_suffix('\r').unwrap_or(b).to_string(),
+                code.trim().parse::<u16>().unwrap_or(200),
+            ),
             None => (before_redir.to_string(), 200),
         };
         let mut headers = HashMap::new();
@@ -1585,6 +1607,7 @@ mod tests {
                         b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nLEAKED",
                     );
                     let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
                 } else {
                     std::thread::sleep(Duration::from_millis(5));
                 }
@@ -1630,6 +1653,7 @@ mod tests {
                     };
                     let _ = stream.write_all(resp.as_bytes());
                     let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
                 } else {
                     std::thread::sleep(Duration::from_millis(5));
                 }
@@ -1712,12 +1736,16 @@ mod tests {
                 5_000,
                 OsHttpPlatform::MacOsUrlSession,
             );
-            assert_eq!(curl_single_hop.status, 302);
+            assert_eq!(
+                curl_single_hop.status, 302,
+                "expected 302 from curl fallback, got {curl_single_hop:?}"
+            );
             assert!(
                 curl_single_hop
                     .headers
                     .get("location")
-                    .is_some_and(|v| !v.is_empty())
+                    .is_some_and(|v| !v.is_empty()),
+                "expected non-empty location header from curl fallback, got {curl_single_hop:?}"
             );
         }
 

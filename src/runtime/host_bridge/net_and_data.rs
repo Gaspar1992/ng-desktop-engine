@@ -717,6 +717,7 @@ mod tests {
                         b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nLEAKED",
                     );
                     let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
                 } else {
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
@@ -751,6 +752,7 @@ mod tests {
                     };
                     let _ = stream.write_all(resp.as_bytes());
                     let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
                 } else {
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
