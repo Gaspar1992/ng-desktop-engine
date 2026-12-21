@@ -10,12 +10,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { BLOG_POSTS } from '../data/blog-posts.data';
 import { PACKAGES_CATALOG } from '../data/packages-catalog.data';
 import { PRIMITIVES_CATALOG } from '../data/primitives-catalog.data';
 
 export interface SearchEntry {
   readonly id: string;
-  readonly kind: 'Page' | 'Primitive' | 'Package';
+  readonly kind: 'Page' | 'Primitive' | 'Package' | 'Blog';
   readonly title: string;
   readonly subtitle: string;
   readonly route: string;
@@ -72,10 +73,24 @@ const PAGE_ENTRIES: readonly SearchEntry[] = [
     subtitle: '1,025-item VirtualGrid, Signal Forms, and local SQLite routes',
     route: '/showcase/pokedex',
   },
+  {
+    id: 'page-blog',
+    kind: 'Page',
+    title: 'Engineering Blog & Learning Journal',
+    subtitle: 'Series on Rust arenas, AST compilation, and multi-OS native widgets',
+    route: '/blog',
+  },
 ];
 
 const ALL_SEARCH_ENTRIES: readonly SearchEntry[] = [
   ...PAGE_ENTRIES,
+  ...BLOG_POSTS.map((post): SearchEntry => ({
+    id: `blog-${post.slug}`,
+    kind: 'Blog',
+    title: `Part ${post.seriesOrder}: ${post.title}`,
+    subtitle: `${post.category} · ${post.readingTime} — ${post.summary}`,
+    route: `/blog/${post.slug}`,
+  })),
   ...PRIMITIVES_CATALOG.map((primitive): SearchEntry => ({
     id: `prim-${primitive.id}`,
     kind: 'Primitive',

@@ -124,6 +124,14 @@ import { DocsThemeService } from '../core/theme.service';
           >
             Pokédex
           </a>
+          <a
+            routerLink="/blog"
+            routerLinkActive="is-active"
+            ariaCurrentWhenActive="page"
+            (click)="closePopoverIfNarrow()"
+          >
+            Blog
+          </a>
         </nav>
 
         <div class="header-actions">
