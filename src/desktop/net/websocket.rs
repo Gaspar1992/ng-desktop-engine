@@ -3,14 +3,17 @@ use super::url::ParsedUrl;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const READ_TIMEOUT_MS: u64 = 100;
+const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_PENDING_OUTBOUND_FRAMES: usize = 256;
+const MAX_PENDING_OUTBOUND_BYTES: usize = 4 * 1024 * 1024;
 
 /// RFC 3174 SHA-1 digest used for the RFC 6455 `Sec-WebSocket-Accept` handshake.
 #[must_use]
@@ -256,16 +259,309 @@ fn parse_ws_url(url: &str) -> Result<ParsedUrl, String> {
     Ok(parsed)
 }
 
+enum HandshakeError {
+    Cancelled,
+    Failed(String),
+}
+
+enum SocketState {
+    Connecting {
+        pending_frames: Vec<Vec<u8>>,
+        pending_bytes: usize,
+        handshake_stream: Option<TcpStream>,
+    },
+    Open {
+        writer: Arc<Mutex<TcpStream>>,
+    },
+    Closed,
+}
+
 struct ActiveSocket {
-    writer: Arc<Mutex<TcpStream>>,
+    state: Mutex<SocketState>,
     closed: Arc<AtomicBool>,
-    reader_handle: Option<JoinHandle<()>>,
+    reader_handle: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl ActiveSocket {
+    fn new_connecting() -> Self {
+        Self {
+            state: Mutex::new(SocketState::Connecting {
+                pending_frames: Vec::new(),
+                pending_bytes: 0,
+                handshake_stream: None,
+            }),
+            closed: Arc::new(AtomicBool::new(false)),
+            reader_handle: Mutex::new(None),
+        }
+    }
+}
+
+struct HandshakeTask {
+    socket_id: u64,
+    parsed: ParsedUrl,
+    url: String,
+    protocols: Vec<String>,
+    handshake_timeout: Duration,
+    entry: Arc<ActiveSocket>,
+    sockets: Arc<Mutex<HashMap<u64, Arc<ActiveSocket>>>>,
+    on_event: Arc<dyn Fn(String) + Send + Sync>,
+}
+
+fn connect_tcp_with_deadline(
+    connect_addr: &str,
+    deadline: Instant,
+    closed: &AtomicBool,
+) -> Result<TcpStream, HandshakeError> {
+    if closed.load(Ordering::SeqCst) {
+        return Err(HandshakeError::Cancelled);
+    }
+    let addrs: Vec<_> = connect_addr
+        .to_socket_addrs()
+        .map_err(|e| HandshakeError::Failed(format!("Failed resolving {connect_addr}: {e}")))?
+        .collect();
+    if addrs.is_empty() {
+        return Err(HandshakeError::Failed(format!(
+            "No addresses resolved for {connect_addr}"
+        )));
+    }
+    let mut last_err = None;
+    for addr in addrs {
+        if closed.load(Ordering::SeqCst) {
+            return Err(HandshakeError::Cancelled);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(HandshakeError::Failed(String::from(
+                "WebSocket handshake timed out",
+            )));
+        }
+        match TcpStream::connect_timeout(&addr, remaining) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    let detail = last_err.map_or_else(|| String::from("connection failed"), |e| e.to_string());
+    Err(HandshakeError::Failed(format!(
+        "Failed connecting to {connect_addr}: {detail}"
+    )))
+}
+
+fn build_upgrade_request(
+    parsed: &ParsedUrl,
+    protocols: &[String],
+    socket_id: u64,
+) -> (String, String) {
+    let key_bytes = next_mask_bytes(socket_id ^ 0x1357_2468);
+    let mut key_seed = [0_u8; 16];
+    for (i, b) in key_seed.iter_mut().enumerate() {
+        *b = key_bytes[i % 4] ^ u8::try_from(i * 17).unwrap_or(0);
+    }
+    let sec_key = base64_encode(&key_seed);
+    let expected_accept = compute_ws_accept(&sec_key);
+
+    let mut req = format!(
+        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {sec_key}\r\nSec-WebSocket-Version: 13\r\n",
+        parsed.path_and_query, parsed.host_header
+    );
+    if !protocols.is_empty() {
+        let _ = write!(req, "Sec-WebSocket-Protocol: {}\r\n", protocols.join(", "));
+    }
+    req.push_str("\r\n");
+    (req, expected_accept)
+}
+
+fn read_handshake_headers(
+    stream: &mut TcpStream,
+    deadline: Instant,
+    closed: &AtomicBool,
+) -> Result<Vec<u8>, HandshakeError> {
+    let mut resp_buf = Vec::with_capacity(1024);
+    let mut tmp = [0_u8; 512];
+    loop {
+        if closed.load(Ordering::SeqCst) {
+            return Err(HandshakeError::Cancelled);
+        }
+        if Instant::now() >= deadline {
+            return Err(HandshakeError::Failed(String::from(
+                "WebSocket handshake timed out",
+            )));
+        }
+        match stream.read(&mut tmp) {
+            Ok(0) if closed.load(Ordering::SeqCst) => return Err(HandshakeError::Cancelled),
+            Ok(0) => {
+                return Err(HandshakeError::Failed(String::from(
+                    "WebSocket server closed during handshake",
+                )));
+            }
+            Ok(n) => {
+                resp_buf.extend_from_slice(&tmp[..n]);
+                if let Some(pos) = resp_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    resp_buf.truncate(pos);
+                    return Ok(resp_buf);
+                }
+                if resp_buf.len() > 16_384 {
+                    return Err(HandshakeError::Failed(String::from(
+                        "WebSocket handshake headers too large",
+                    )));
+                }
+            }
+            Err(e) if is_timeout(&e) => {}
+            Err(e) => {
+                if closed.load(Ordering::SeqCst) {
+                    return Err(HandshakeError::Cancelled);
+                }
+                return Err(HandshakeError::Failed(format!(
+                    "WebSocket handshake read error: {e}"
+                )));
+            }
+        }
+    }
+}
+
+fn validate_handshake_response(header_bytes: &[u8], expected_accept: &str) -> Result<(), String> {
+    let header_text = String::from_utf8_lossy(header_bytes);
+    let mut lines = header_text.split("\r\n");
+    let status_line = lines.next().unwrap_or("");
+    if !status_line.contains(" 101 ") {
+        return Err(format!("WebSocket handshake rejected: {status_line}"));
+    }
+    let accept_ok = lines.any(|line| {
+        line.split_once(':').is_some_and(|(name, val)| {
+            name.trim().eq_ignore_ascii_case("sec-websocket-accept")
+                && val.trim() == expected_accept
+        })
+    });
+    if !accept_ok {
+        return Err(String::from("Invalid Sec-WebSocket-Accept header"));
+    }
+    Ok(())
+}
+
+fn register_handshake_stream(
+    entry: &ActiveSocket,
+    stream: &TcpStream,
+) -> Result<(), HandshakeError> {
+    let cloned = stream.try_clone().ok();
+    let Ok(mut state) = entry.state.lock() else {
+        return Err(HandshakeError::Failed(String::from(
+            "WebSocket state mutex poisoned",
+        )));
+    };
+    match &mut *state {
+        SocketState::Connecting {
+            handshake_stream, ..
+        } if !entry.closed.load(Ordering::SeqCst) => {
+            *handshake_stream = cloned;
+            Ok(())
+        }
+        _ => {
+            let _ = stream.shutdown(Shutdown::Both);
+            Err(HandshakeError::Cancelled)
+        }
+    }
+}
+
+fn perform_handshake(task: &HandshakeTask, deadline: Instant) -> Result<TcpStream, HandshakeError> {
+    let mut stream =
+        connect_tcp_with_deadline(&task.parsed.connect_addr, deadline, &task.entry.closed)?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(READ_TIMEOUT_MS)));
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(HandshakeError::Failed(String::from(
+            "WebSocket handshake timed out",
+        )));
+    }
+    let _ = stream.set_write_timeout(Some(remaining));
+    register_handshake_stream(&task.entry, &stream)?;
+
+    let (req, expected_accept) =
+        build_upgrade_request(&task.parsed, &task.protocols, task.socket_id);
+    if let Err(e) = stream.write_all(req.as_bytes()) {
+        if task.entry.closed.load(Ordering::SeqCst) {
+            return Err(HandshakeError::Cancelled);
+        }
+        return Err(HandshakeError::Failed(format!(
+            "Failed sending WebSocket handshake: {e}"
+        )));
+    }
+
+    let header_bytes = read_handshake_headers(&mut stream, deadline, &task.entry.closed)?;
+    validate_handshake_response(&header_bytes, &expected_accept).map_err(HandshakeError::Failed)?;
+    let _ = stream.set_write_timeout(Some(DEFAULT_HANDSHAKE_TIMEOUT));
+    Ok(stream)
+}
+
+fn transition_socket_to_open(
+    task: &HandshakeTask,
+    stream: TcpStream,
+) -> Result<(TcpStream, Arc<Mutex<TcpStream>>), HandshakeError> {
+    let reader_stream = stream
+        .try_clone()
+        .map_err(|e| HandshakeError::Failed(format!("Failed cloning WebSocket stream: {e}")))?;
+    let writer = Arc::new(Mutex::new(stream));
+    let mut writer_guard = writer
+        .lock()
+        .map_err(|_| HandshakeError::Failed(String::from("WebSocket writer mutex poisoned")))?;
+
+    let pending_frames = {
+        let Ok(mut state) = task.entry.state.lock() else {
+            return Err(HandshakeError::Failed(String::from(
+                "WebSocket state mutex poisoned",
+            )));
+        };
+        if task.entry.closed.load(Ordering::SeqCst) {
+            *state = SocketState::Closed;
+            let _ = reader_stream.shutdown(Shutdown::Both);
+            return Err(HandshakeError::Cancelled);
+        }
+        let prev = std::mem::replace(
+            &mut *state,
+            SocketState::Open {
+                writer: Arc::clone(&writer),
+            },
+        );
+        match prev {
+            SocketState::Connecting { pending_frames, .. } => pending_frames,
+            SocketState::Open { .. } | SocketState::Closed => {
+                *state = SocketState::Closed;
+                let _ = reader_stream.shutdown(Shutdown::Both);
+                return Err(HandshakeError::Cancelled);
+            }
+        }
+    };
+
+    for frame in pending_frames {
+        if let Err(e) = writer_guard.write_all(&frame) {
+            if task.entry.closed.load(Ordering::SeqCst) {
+                return Err(HandshakeError::Cancelled);
+            }
+            return Err(HandshakeError::Failed(format!(
+                "WebSocket send failed: {e}"
+            )));
+        }
+    }
+    drop(writer_guard);
+    Ok((reader_stream, writer))
+}
+
+fn retire_socket_entry(
+    socket_id: u64,
+    entry: &ActiveSocket,
+    sockets: &Mutex<HashMap<u64, Arc<ActiveSocket>>>,
+) {
+    if let Ok(mut state) = entry.state.lock() {
+        *state = SocketState::Closed;
+    }
+    if let Ok(mut map) = sockets.lock() {
+        map.remove(&socket_id);
+    }
 }
 
 /// Manages live RFC 6455 WebSocket connections and background reader threads.
 pub struct NativeWebSocketManager {
     next_id: AtomicU64,
-    sockets: HashMap<u64, ActiveSocket>,
+    sockets: Arc<Mutex<HashMap<u64, Arc<ActiveSocket>>>>,
+    handshake_timeout: Duration,
 }
 
 impl Default for NativeWebSocketManager {
@@ -275,120 +571,136 @@ impl Default for NativeWebSocketManager {
 }
 
 impl NativeWebSocketManager {
-    /// Creates an empty WebSocket manager.
+    /// Creates an empty WebSocket manager with the default 10-second handshake timeout.
     #[must_use]
     pub fn new() -> Self {
+        Self::with_handshake_timeout(DEFAULT_HANDSHAKE_TIMEOUT)
+    }
+
+    /// Creates an empty WebSocket manager with a custom handshake deadline.
+    #[must_use]
+    pub fn with_handshake_timeout(handshake_timeout: Duration) -> Self {
         Self {
             next_id: AtomicU64::new(1),
-            sockets: HashMap::new(),
+            sockets: Arc::new(Mutex::new(HashMap::new())),
+            handshake_timeout,
         }
     }
 
-    /// Connects to a `ws://` endpoint, validates the RFC 6455 handshake, and spawns a reader thread.
+    /// Validates `url`, registers a connecting socket entry, and runs the RFC 6455 handshake
+    /// and frame reader loop on the dedicated `ng-ws-reader-{socket_id}` thread.
     pub fn connect(
-        &mut self,
+        &self,
         url: &str,
         protocols: &[String],
         on_event: Arc<dyn Fn(String) + Send + Sync>,
     ) -> Result<u64, String> {
         let parsed = parse_ws_url(url)?;
-        let mut stream = TcpStream::connect(&parsed.connect_addr)
-            .map_err(|e| format!("Failed connecting to {}: {e}", parsed.connect_addr))?;
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(READ_TIMEOUT_MS)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-
         let socket_id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let key_bytes = next_mask_bytes(socket_id ^ 0x1357_2468);
-        let mut key_seed = [0_u8; 16];
-        for (i, b) in key_seed.iter_mut().enumerate() {
-            *b = key_bytes[i % 4] ^ u8::try_from(i * 17).unwrap_or(0);
+        let entry = Arc::new(ActiveSocket::new_connecting());
+
+        {
+            let mut map = self
+                .sockets
+                .lock()
+                .map_err(|_| String::from("WebSocket sockets mutex poisoned"))?;
+            map.insert(socket_id, Arc::clone(&entry));
         }
-        let sec_key = base64_encode(&key_seed);
-        let expected_accept = compute_ws_accept(&sec_key);
 
-        let mut req = format!(
-            "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {sec_key}\r\nSec-WebSocket-Version: 13\r\n",
-            parsed.path_and_query, parsed.host_header
-        );
-        if !protocols.is_empty() {
-            let _ = write!(req, "Sec-WebSocket-Protocol: {}\r\n", protocols.join(", "));
-        }
-        req.push_str("\r\n");
+        let task = HandshakeTask {
+            socket_id,
+            parsed,
+            url: url.to_string(),
+            protocols: protocols.to_vec(),
+            handshake_timeout: self.handshake_timeout,
+            entry: Arc::clone(&entry),
+            sockets: Arc::clone(&self.sockets),
+            on_event,
+        };
 
-        stream
-            .write_all(req.as_bytes())
-            .map_err(|e| format!("Failed sending WebSocket handshake: {e}"))?;
-
-        let mut resp_buf = Vec::with_capacity(1024);
-        let mut tmp = [0_u8; 512];
-        let header_end = loop {
-            match stream.read(&mut tmp) {
-                Ok(0) => return Err(String::from("WebSocket server closed during handshake")),
-                Ok(n) => {
-                    resp_buf.extend_from_slice(&tmp[..n]);
-                    if let Some(pos) = resp_buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                        break pos;
-                    }
-                    if resp_buf.len() > 16_384 {
-                        return Err(String::from("WebSocket handshake headers too large"));
-                    }
-                }
-                Err(e) if is_timeout(&e) => {}
-                Err(e) => return Err(format!("WebSocket handshake read error: {e}")),
+        let handle = match thread::Builder::new()
+            .name(format!("ng-ws-reader-{socket_id}"))
+            .spawn(move || Self::run_socket_thread(&task))
+        {
+            Ok(h) => h,
+            Err(e) => {
+                retire_socket_entry(socket_id, &entry, &self.sockets);
+                return Err(format!("Failed spawning WebSocket reader thread: {e}"));
             }
         };
 
-        let header_text = String::from_utf8_lossy(&resp_buf[..header_end]);
-        let mut lines = header_text.split("\r\n");
-        let status_line = lines.next().unwrap_or("");
-        if !status_line.contains(" 101 ") {
-            return Err(format!("WebSocket handshake rejected: {status_line}"));
+        if let Ok(mut slot) = entry.reader_handle.lock() {
+            *slot = Some(handle);
         }
-        let accept_ok = lines.any(|line| {
-            line.split_once(':').is_some_and(|(name, val)| {
-                name.trim().eq_ignore_ascii_case("sec-websocket-accept")
-                    && val.trim() == expected_accept
-            })
-        });
-        if !accept_ok {
-            return Err(String::from("Invalid Sec-WebSocket-Accept header"));
-        }
+        Ok(socket_id)
+    }
 
-        let reader_stream = stream
-            .try_clone()
-            .map_err(|e| format!("Failed cloning WebSocket stream: {e}"))?;
-        let writer = Arc::new(Mutex::new(stream));
-        let closed = Arc::new(AtomicBool::new(false));
+    fn run_socket_thread(task: &HandshakeTask) {
+        let deadline = Instant::now() + task.handshake_timeout;
+        let stream = match perform_handshake(task, deadline) {
+            Ok(s) => s,
+            Err(HandshakeError::Cancelled) => {
+                retire_socket_entry(task.socket_id, &task.entry, &task.sockets);
+                return;
+            }
+            Err(HandshakeError::Failed(err)) => {
+                let already_closed = task.entry.closed.swap(true, Ordering::SeqCst);
+                retire_socket_entry(task.socket_id, &task.entry, &task.sockets);
+                if !already_closed {
+                    (task.on_event)(format!(
+                        r#"{{"socketId":{},"kind":"error","error":"{}"}}"#,
+                        task.socket_id,
+                        escape_json(&err)
+                    ));
+                    (task.on_event)(format!(
+                        r#"{{"socketId":{},"kind":"close","code":1006,"reason":"{}"}}"#,
+                        task.socket_id,
+                        escape_json(&err)
+                    ));
+                }
+                return;
+            }
+        };
 
-        on_event(format!(
-            r#"{{"socketId":{socket_id},"kind":"open","url":"{}"}}"#,
-            escape_json(url)
+        let (reader_stream, writer) = match transition_socket_to_open(task, stream) {
+            Ok(pair) => pair,
+            Err(HandshakeError::Cancelled) => {
+                retire_socket_entry(task.socket_id, &task.entry, &task.sockets);
+                return;
+            }
+            Err(HandshakeError::Failed(err)) => {
+                let already_closed = task.entry.closed.swap(true, Ordering::SeqCst);
+                retire_socket_entry(task.socket_id, &task.entry, &task.sockets);
+                if !already_closed {
+                    (task.on_event)(format!(
+                        r#"{{"socketId":{},"kind":"error","error":"{}"}}"#,
+                        task.socket_id,
+                        escape_json(&err)
+                    ));
+                    (task.on_event)(format!(
+                        r#"{{"socketId":{},"kind":"close","code":1006,"reason":"{}"}}"#,
+                        task.socket_id,
+                        escape_json(&err)
+                    ));
+                }
+                return;
+            }
+        };
+
+        (task.on_event)(format!(
+            r#"{{"socketId":{},"kind":"open","url":"{}"}}"#,
+            task.socket_id,
+            escape_json(&task.url)
         ));
 
-        let writer_for_reader = Arc::clone(&writer);
-        let closed_for_reader = Arc::clone(&closed);
-        let handle = thread::Builder::new()
-            .name(format!("ng-ws-reader-{socket_id}"))
-            .spawn(move || {
-                Self::reader_loop(
-                    socket_id,
-                    reader_stream,
-                    &writer_for_reader,
-                    &closed_for_reader,
-                    &on_event,
-                );
-            })
-            .map_err(|e| format!("Failed spawning WebSocket reader thread: {e}"))?;
-
-        self.sockets.insert(
-            socket_id,
-            ActiveSocket {
-                writer,
-                closed,
-                reader_handle: Some(handle),
-            },
+        Self::reader_loop(
+            task.socket_id,
+            reader_stream,
+            &writer,
+            &task.entry.closed,
+            &task.on_event,
         );
-        Ok(socket_id)
+        retire_socket_entry(task.socket_id, &task.entry, &task.sockets);
     }
 
     fn reader_loop(
@@ -462,50 +774,117 @@ impl NativeWebSocketManager {
         }
     }
 
-    /// Sends a UTF-8 text frame on an active WebSocket connection.
+    /// Sends a UTF-8 text frame on an active WebSocket connection, buffering frames while connecting.
     pub fn send(&self, socket_id: u64, data: &str) -> Result<(), String> {
-        let Some(socket) = self.sockets.get(&socket_id) else {
+        let entry = {
+            let map = self
+                .sockets
+                .lock()
+                .map_err(|_| String::from("WebSocket sockets mutex poisoned"))?;
+            map.get(&socket_id).cloned()
+        };
+        let Some(socket) = entry else {
             return Err(String::from("WebSocket connection not found"));
         };
         if socket.closed.load(Ordering::SeqCst) {
             return Err(String::from("WebSocket connection is closed"));
         }
         let frame = encode_client_frame(0x1, data.as_bytes(), next_mask_bytes(socket_id));
-        let mut writer = socket
-            .writer
+        let writer = {
+            let mut state = socket
+                .state
+                .lock()
+                .map_err(|_| String::from("WebSocket state mutex poisoned"))?;
+            match &mut *state {
+                SocketState::Connecting {
+                    pending_frames,
+                    pending_bytes,
+                    ..
+                } => {
+                    if pending_frames.len() >= MAX_PENDING_OUTBOUND_FRAMES
+                        || pending_bytes.saturating_add(frame.len()) > MAX_PENDING_OUTBOUND_BYTES
+                    {
+                        return Err(String::from(
+                            "WebSocket outbound buffer full while connecting",
+                        ));
+                    }
+                    *pending_bytes += frame.len();
+                    pending_frames.push(frame);
+                    return Ok(());
+                }
+                SocketState::Open { writer } => Arc::clone(writer),
+                SocketState::Closed => {
+                    return Err(String::from("WebSocket connection is closed"));
+                }
+            }
+        };
+        let mut guard = writer
             .lock()
             .map_err(|_| String::from("WebSocket writer mutex poisoned"))?;
-        writer
+        guard
             .write_all(&frame)
             .map_err(|e| format!("WebSocket send failed: {e}"))
     }
 
-    /// Sends an RFC 6455 close frame, shuts down the socket, and joins the reader thread.
-    pub fn close(&mut self, socket_id: u64, code: u16, reason: &str) -> bool {
-        let Some(mut socket) = self.sockets.remove(&socket_id) else {
+    fn close_entry(socket_id: u64, socket: &ActiveSocket, code: u16, reason: &str) {
+        socket.closed.store(true, Ordering::SeqCst);
+        let prev = socket.state.lock().map_or(SocketState::Closed, |mut s| {
+            std::mem::replace(&mut *s, SocketState::Closed)
+        });
+
+        match prev {
+            SocketState::Open { writer } => {
+                let mut payload = Vec::with_capacity(2 + reason.len());
+                payload.extend_from_slice(&code.to_be_bytes());
+                payload.extend_from_slice(reason.as_bytes());
+                let frame = encode_client_frame(0x8, &payload, next_mask_bytes(socket_id));
+                if let Ok(mut w) = writer.lock() {
+                    let _ = w.write_all(&frame);
+                    let _ = w.shutdown(Shutdown::Both);
+                }
+                if let Ok(mut handle_slot) = socket.reader_handle.lock()
+                    && let Some(handle) = handle_slot.take()
+                {
+                    let _ = handle.join();
+                }
+            }
+            SocketState::Connecting {
+                handshake_stream, ..
+            } => {
+                if let Some(stream) = handshake_stream {
+                    let _ = stream.shutdown(Shutdown::Both);
+                }
+                if let Ok(mut handle_slot) = socket.reader_handle.lock() {
+                    let _ = handle_slot.take();
+                }
+            }
+            SocketState::Closed => {}
+        }
+    }
+
+    /// Cancels a connecting handshake or closes an open WebSocket connection.
+    pub fn close(&self, socket_id: u64, code: u16, reason: &str) -> bool {
+        let entry = self
+            .sockets
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(&socket_id));
+        let Some(socket) = entry else {
             return false;
         };
-        socket.closed.store(true, Ordering::SeqCst);
-        let mut payload = Vec::with_capacity(2 + reason.len());
-        payload.extend_from_slice(&code.to_be_bytes());
-        payload.extend_from_slice(reason.as_bytes());
-        let frame = encode_client_frame(0x8, &payload, next_mask_bytes(socket_id));
-        if let Ok(mut writer) = socket.writer.lock() {
-            let _ = writer.write_all(&frame);
-            let _ = writer.shutdown(Shutdown::Both);
-        }
-        if let Some(handle) = socket.reader_handle.take() {
-            let _ = handle.join();
-        }
+        Self::close_entry(socket_id, &socket, code, reason);
         true
     }
 }
 
 impl Drop for NativeWebSocketManager {
     fn drop(&mut self) {
-        let ids: Vec<u64> = self.sockets.keys().copied().collect();
-        for id in ids {
-            let _ = self.close(id, 1001, "shutdown");
+        let entries: Vec<(u64, Arc<ActiveSocket>)> = self
+            .sockets
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut map| map.drain().collect());
+        for (id, socket) in entries {
+            Self::close_entry(id, &socket, 1001, "shutdown");
         }
     }
 }
@@ -575,7 +954,7 @@ mod tests {
 
         let events = Arc::new(Mutex::new(Vec::<String>::new()));
         let events_sink = Arc::clone(&events);
-        let mut mgr = NativeWebSocketManager::new();
+        let mgr = NativeWebSocketManager::new();
         let socket_id = mgr
             .connect(
                 &format!("ws://127.0.0.1:{port}/chat"),
@@ -603,6 +982,198 @@ mod tests {
         }
         assert!(received_echo, "expected echoed WebSocket message");
         assert!(mgr.close(socket_id, 1000, "done"));
+        server.join().expect("server join");
+    }
+
+    #[test]
+    fn handshake_timeout_emits_error_and_close_1006_and_retires_socket() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind silent server");
+        let port = listener.local_addr().expect("addr").port();
+        let stop_server = Arc::new(AtomicBool::new(false));
+        let stop_clone = Arc::clone(&stop_server);
+
+        let server = thread::spawn(move || {
+            let (conn, _) = listener.accept().expect("accept");
+            while !stop_clone.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(20));
+            }
+            drop(conn);
+        });
+
+        let events = Arc::new(Mutex::new(Vec::<String>::new()));
+        let events_sink = Arc::clone(&events);
+        let mgr = NativeWebSocketManager::with_handshake_timeout(Duration::from_millis(250));
+
+        let started = Instant::now();
+        let socket_id = mgr
+            .connect(
+                &format!("ws://127.0.0.1:{port}/silent"),
+                &[],
+                Arc::new(move |ev| {
+                    if let Ok(mut guard) = events_sink.lock() {
+                        guard.push(ev);
+                    }
+                }),
+            )
+            .expect("connect");
+        assert!(
+            started.elapsed() < Duration::from_millis(50),
+            "connect should return immediately"
+        );
+
+        let mut timed_out = false;
+        for _ in 0..60 {
+            if let Ok(guard) = events.lock()
+                && guard.iter().any(|e| e.contains(r#""kind":"close""#))
+            {
+                timed_out = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert!(
+            timed_out,
+            "expected timeout close event within deadline, got: {:?}",
+            events.lock().ok()
+        );
+        let captured = events.lock().expect("events lock").clone();
+        let err_idx = captured
+            .iter()
+            .position(|e| e.contains(r#""kind":"error""#) && e.contains("timed out"))
+            .expect("expected error event");
+        let close_idx = captured
+            .iter()
+            .position(|e| {
+                e.contains(r#""kind":"close""#)
+                    && e.contains(r#""code":1006"#)
+                    && e.contains("timed out")
+            })
+            .expect("expected close 1006 event");
+        assert!(
+            err_idx < close_idx,
+            "error must precede close: {captured:?}"
+        );
+
+        assert!(mgr.send(socket_id, "after-timeout").is_err());
+        assert!(!mgr.close(socket_id, 1000, "already-retired"));
+
+        stop_server.store(true, Ordering::SeqCst);
+        server.join().expect("server join");
+    }
+
+    #[test]
+    fn close_during_stalled_handshake_cancels_promptly_and_cleans_up() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind stalled server");
+        let port = listener.local_addr().expect("addr").port();
+        let accepted = Arc::new(AtomicBool::new(false));
+        let accepted_clone = Arc::clone(&accepted);
+        let peer_closed = Arc::new(AtomicBool::new(false));
+        let peer_closed_clone = Arc::clone(&peer_closed);
+
+        let server = thread::spawn(move || {
+            let (mut conn, _) = listener.accept().expect("accept");
+            let _ = conn.set_read_timeout(Some(Duration::from_millis(50)));
+            accepted_clone.store(true, Ordering::SeqCst);
+            let mut buf = [0_u8; 512];
+            // Drain initial upgrade request, then wait until client shuts down the socket.
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < deadline {
+                match conn.read(&mut buf) {
+                    Ok(0) => {
+                        peer_closed_clone.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                    Ok(_) => {}
+                    Err(e) if is_timeout(&e) => {}
+                    Err(_) => {
+                        peer_closed_clone.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                }
+            }
+        });
+
+        let events = Arc::new(Mutex::new(Vec::<String>::new()));
+        let events_sink = Arc::clone(&events);
+        let mgr = NativeWebSocketManager::with_handshake_timeout(Duration::from_secs(10));
+        let socket_id = mgr
+            .connect(
+                &format!("ws://127.0.0.1:{port}/stalled"),
+                &[],
+                Arc::new(move |ev| {
+                    if let Ok(mut guard) = events_sink.lock() {
+                        guard.push(ev);
+                    }
+                }),
+            )
+            .expect("connect");
+
+        for _ in 0..40 {
+            if accepted.load(Ordering::SeqCst) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            accepted.load(Ordering::SeqCst),
+            "server should have accepted TCP"
+        );
+
+        // Give the background thread a moment to register handshake_stream and block on read.
+        thread::sleep(Duration::from_millis(30));
+
+        let close_started = Instant::now();
+        assert!(mgr.close(socket_id, 1000, "cancelled"));
+        assert!(
+            close_started.elapsed() < Duration::from_millis(50),
+            "close during stalled handshake must not block"
+        );
+        assert!(mgr.send(socket_id, "after-cancel").is_err());
+        assert!(!mgr.close(socket_id, 1000, "duplicate"));
+
+        server.join().expect("server join");
+        assert!(
+            peer_closed.load(Ordering::SeqCst),
+            "background handshake thread should abort and close TCP stream promptly"
+        );
+        let captured = events.lock().expect("events lock").clone();
+        assert!(
+            !captured.iter().any(|e| e.contains(r#""kind":"error""#)),
+            "cancelled handshake should not emit error: {captured:?}"
+        );
+    }
+
+    #[test]
+    fn outbound_buffer_while_connecting_is_bounded() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind silent server");
+        let port = listener.local_addr().expect("addr").port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_clone = Arc::clone(&stop);
+        let server = thread::spawn(move || {
+            let (conn, _) = listener.accept().expect("accept");
+            while !stop_clone.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(20));
+            }
+            drop(conn);
+        });
+
+        let mgr = NativeWebSocketManager::with_handshake_timeout(Duration::from_secs(5));
+        let socket_id = mgr
+            .connect(
+                &format!("ws://127.0.0.1:{port}/buffer"),
+                &[],
+                Arc::new(|_| {}),
+            )
+            .expect("connect");
+
+        for _ in 0..MAX_PENDING_OUTBOUND_FRAMES {
+            mgr.send(socket_id, "x").expect("within buffer cap");
+        }
+        let overflow = mgr.send(socket_id, "overflow");
+        assert!(overflow.is_err(), "expected buffer cap error");
+
+        assert!(mgr.close(socket_id, 1000, "done"));
+        stop.store(true, Ordering::SeqCst);
         server.join().expect("server join");
     }
 }

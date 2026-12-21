@@ -190,6 +190,7 @@ impl HostBridge {
         }
         let protocols = extract_json_string_array(req_json, "protocols");
         let host_events = Arc::clone(&self.pending_host_events);
+        let waker = Arc::clone(&self.waker);
         let on_event: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |payload_json| {
             if let Ok(mut queue) = host_events.lock() {
                 queue.push(HostEvent {
@@ -197,12 +198,10 @@ impl HostBridge {
                     payload_json,
                 });
             }
+            waker.wake();
         });
 
-        let Ok(mut mgr) = self.websockets.lock() else {
-            return Self::err_json("WebSocket mutex poisoned");
-        };
-        match mgr.connect(&url, &protocols, on_event) {
+        match self.websockets.connect(&url, &protocols, on_event) {
             Ok(socket_id) => format!(r#"{{"ok":true,"socketId":{socket_id}}}"#),
             Err(err) => Self::err_json(&err),
         }
@@ -213,10 +212,7 @@ impl HostBridge {
             return Self::err_json("Missing socketId for wsSend");
         };
         let data = extract_json_string(req_json, "data").unwrap_or_default();
-        let Ok(mgr) = self.websockets.lock() else {
-            return Self::err_json("WebSocket mutex poisoned");
-        };
-        match mgr.send(socket_id, &data) {
+        match self.websockets.send(socket_id, &data) {
             Ok(()) => String::from(r#"{"ok":true}"#),
             Err(err) => Self::err_json(&err),
         }
@@ -230,10 +226,7 @@ impl HostBridge {
             .and_then(|v| u16::try_from(v).ok())
             .unwrap_or(1000);
         let reason = extract_json_string(req_json, "reason").unwrap_or_default();
-        let Ok(mut mgr) = self.websockets.lock() else {
-            return Self::err_json("WebSocket mutex poisoned");
-        };
-        let closed = mgr.close(socket_id, code, &reason);
+        let closed = self.websockets.close(socket_id, code, &reason);
         format!(r#"{{"ok":true,"closed":{closed}}}"#)
     }
 
@@ -626,6 +619,8 @@ mod tests {
     use super::super::HostBridge;
     use crate::config::AppPermissions;
     use crate::desktop::DesktopServices;
+    use crate::desktop::http_codec::extract_json_u64;
+    use std::sync::Arc;
 
     #[test]
     fn net_and_data_handlers_enforce_permissions_and_compute_system_env() {
@@ -660,5 +655,232 @@ mod tests {
         assert!(fuzzy_res.contains("alpha"));
         let bad_action = compute_bridge.handle_compute("unknownOp", "{}");
         assert!(bad_action.contains("Unsupported compute action"));
+    }
+
+    fn spawn_loopback_ws_echo_server() -> (u16, std::thread::JoinHandle<()>) {
+        use crate::desktop::websocket::compute_ws_accept;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let echo_listener = TcpListener::bind("127.0.0.1:0").expect("bind echo server");
+        let echo_port = echo_listener.local_addr().expect("echo addr").port();
+        let echo_server = std::thread::spawn(move || {
+            let (mut conn, _) = echo_listener.accept().expect("accept echo");
+            let mut req_buf = [0_u8; 1024];
+            let n = conn.read(&mut req_buf).expect("read echo handshake");
+            let req_text = String::from_utf8_lossy(&req_buf[..n]);
+            let key = req_text
+                .lines()
+                .find_map(|line| {
+                    line.split_once(':').and_then(|(k, v)| {
+                        k.trim()
+                            .eq_ignore_ascii_case("sec-websocket-key")
+                            .then(|| v.trim().to_string())
+                    })
+                })
+                .expect("sec-websocket-key");
+            let accept = compute_ws_accept(&key);
+            let resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+            );
+            conn.write_all(resp.as_bytes()).expect("write 101");
+
+            let mut hdr = [0_u8; 2];
+            conn.read_exact(&mut hdr).expect("read hdr");
+            let len = usize::from(hdr[1] & 0x7F);
+            let mut mask = [0_u8; 4];
+            conn.read_exact(&mut mask).expect("read mask");
+            let mut payload = vec![0_u8; len];
+            conn.read_exact(&mut payload).expect("read payload");
+            for (i, b) in payload.iter_mut().enumerate() {
+                *b ^= mask[i % 4];
+            }
+            let mut reply = Vec::with_capacity(2 + payload.len());
+            reply.push(0x81);
+            reply.push(u8::try_from(payload.len()).expect("len"));
+            reply.extend_from_slice(&payload);
+            conn.write_all(&reply).expect("write echo");
+
+            let mut close_buf = [0_u8; 64];
+            let _ = conn.read(&mut close_buf);
+        });
+        (echo_port, echo_server)
+    }
+
+    #[test]
+    fn ws_connect_is_non_blocking_for_stalled_server_and_allows_concurrent_ws_send() {
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::thread;
+        use std::time::{Duration, Instant};
+
+        let (echo_port, echo_server) = spawn_loopback_ws_echo_server();
+
+        // Stalled server that accepts TCP and sleeps without replying.
+        let stalled_listener = TcpListener::bind("127.0.0.1:0").expect("bind stalled server");
+        let stalled_port = stalled_listener.local_addr().expect("stalled addr").port();
+        let stop_stalled = Arc::new(AtomicBool::new(false));
+        let stop_stalled_clone = Arc::clone(&stop_stalled);
+        let stalled_server = thread::spawn(move || {
+            let (conn, _) = stalled_listener.accept().expect("accept stalled");
+            while !stop_stalled_clone.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(20));
+            }
+            drop(conn);
+        });
+
+        let desktop = DesktopServices::with_app_config(
+            "com.example.ws.nonblocking",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+
+        // Open the working socket and wait for its open event.
+        let open_res = bridge.handle_service_call(&format!(
+            r#"{{"action":"wsConnect","url":"ws://127.0.0.1:{echo_port}/echo"}}"#
+        ));
+        assert!(open_res.contains(r#""ok":true"#), "{open_res}");
+        let echo_id = extract_json_u64(&open_res, "socketId").expect("echo socketId");
+
+        let mut opened = false;
+        for _ in 0..40 {
+            let events = bridge.drain_host_events();
+            if events
+                .iter()
+                .any(|e| e.event_name == "ws-event" && e.payload_json.contains(r#""kind":"open""#))
+            {
+                opened = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(opened, "expected echo socket to emit open event");
+
+        // Now connect to the stalled server: must return in < 50ms.
+        let connect_started = Instant::now();
+        let stalled_res = bridge.handle_service_call(&format!(
+            r#"{{"action":"wsConnect","url":"ws://127.0.0.1:{stalled_port}/stalled"}}"#
+        ));
+        let connect_elapsed = connect_started.elapsed();
+        assert!(stalled_res.contains(r#""ok":true"#), "{stalled_res}");
+        assert!(
+            connect_elapsed < Duration::from_millis(50),
+            "wsConnect to stalled server took {connect_elapsed:?}, expected < 50ms"
+        );
+        let stalled_id = extract_json_u64(&stalled_res, "socketId").expect("stalled socketId");
+
+        // Sending on the already-open echo socket must complete immediately while the other socket is stalled.
+        let send_started = Instant::now();
+        let send_res = bridge.handle_service_call(&format!(
+            r#"{{"action":"wsSend","socketId":{echo_id},"data":"hello-concurrent"}}"#
+        ));
+        let send_elapsed = send_started.elapsed();
+        assert!(send_res.contains(r#""ok":true"#), "{send_res}");
+        assert!(
+            send_elapsed < Duration::from_millis(50),
+            "wsSend on open socket stalled for {send_elapsed:?}"
+        );
+
+        let mut echoed = false;
+        for _ in 0..40 {
+            let events = bridge.drain_host_events();
+            if events
+                .iter()
+                .any(|e| e.event_name == "ws-event" && e.payload_json.contains("hello-concurrent"))
+            {
+                echoed = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(echoed, "expected echoed message on open socket");
+
+        // Close both sockets cleanly without blocking.
+        let _ = bridge.handle_service_call(&format!(
+            r#"{{"action":"wsClose","socketId":{stalled_id},"code":1000,"reason":"cancel"}}"#
+        ));
+        let _ = bridge.handle_service_call(&format!(
+            r#"{{"action":"wsClose","socketId":{echo_id},"code":1000,"reason":"done"}}"#
+        ));
+        stop_stalled.store(true, Ordering::SeqCst);
+        // Ensure stalled server unblocks even if close raced ahead of TCP connect.
+        let _ = std::net::TcpStream::connect(("127.0.0.1", stalled_port));
+        stalled_server.join().expect("stalled server join");
+        echo_server.join().expect("echo server join");
+    }
+
+    #[test]
+    fn ws_connect_500ms_delayed_handshake_returns_immediately() {
+        use crate::desktop::websocket::compute_ws_accept;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+        use std::time::{Duration, Instant};
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().expect("addr").port();
+        let server = thread::spawn(move || {
+            let (mut conn, _) = listener.accept().expect("accept");
+            let mut req_buf = [0_u8; 1024];
+            let n = conn.read(&mut req_buf).expect("read handshake");
+            let req_text = String::from_utf8_lossy(&req_buf[..n]);
+            let key = req_text
+                .lines()
+                .find_map(|line| {
+                    line.split_once(':').and_then(|(k, v)| {
+                        k.trim()
+                            .eq_ignore_ascii_case("sec-websocket-key")
+                            .then(|| v.trim().to_string())
+                    })
+                })
+                .expect("sec-websocket-key");
+            thread::sleep(Duration::from_millis(500));
+            let accept = compute_ws_accept(&key);
+            let resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+            );
+            let _ = conn.write_all(resp.as_bytes());
+            let mut buf = [0_u8; 64];
+            let _ = conn.read(&mut buf);
+        });
+
+        let desktop = DesktopServices::with_app_config(
+            "com.example.ws.bench",
+            AppPermissions::allow_all_sandboxed(),
+        );
+        let bridge = HostBridge::new(&desktop);
+        let req = format!(r#"{{"action":"wsConnect","url":"ws://127.0.0.1:{port}/delayed"}}"#);
+        let started = Instant::now();
+        let res = bridge.handle_service_call(&req);
+        let elapsed = started.elapsed();
+        println!(
+            "[BENCH] wsConnect main-thread latency (500ms server delay): {elapsed:?} (res={res})"
+        );
+        assert!(res.contains(r#""ok":true"#), "{res}");
+        assert!(
+            elapsed < Duration::from_millis(50),
+            "wsConnect should not block on 500ms server handshake delay (took {elapsed:?})"
+        );
+        let socket_id = extract_json_u64(&res, "socketId").expect("socketId");
+
+        // Wait for the delayed handshake to complete and emit `open`.
+        let mut opened = false;
+        for _ in 0..80 {
+            let events = bridge.drain_host_events();
+            if events
+                .iter()
+                .any(|e| e.event_name == "ws-event" && e.payload_json.contains(r#""kind":"open""#))
+            {
+                opened = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(opened, "expected delayed handshake to emit open event");
+
+        let _ = bridge.handle_service_call(&format!(
+            r#"{{"action":"wsClose","socketId":{socket_id},"code":1000,"reason":"done"}}"#
+        ));
+        server.join().expect("server join");
     }
 }
