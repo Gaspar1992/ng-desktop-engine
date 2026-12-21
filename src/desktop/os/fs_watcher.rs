@@ -249,9 +249,13 @@ impl NativeFsManager {
         }
     }
 
+    /// Maps an OS event path back to the exact path the caller registered via `watch_file`.
+    ///
+    /// `Path` equality is component-wise (`a/./b == a/b`, and `/` == `\` on Windows), so the
+    /// event path may differ textually from the registered key. Always return the registered key.
     fn match_watched_path(&self, event_path: &Path) -> Option<PathBuf> {
-        if self.watched_files.contains_key(event_path) {
-            return Some(event_path.to_path_buf());
+        if let Some((registered, _)) = self.watched_files.get_key_value(event_path) {
+            return Some(registered.clone());
         }
         let canon = fs::canonicalize(event_path).ok();
         for watched in self.watched_files.keys() {
@@ -396,6 +400,31 @@ mod tests {
         assert_eq!(changed, vec![tmp_file.clone()]);
 
         let _ = fs::remove_file(&tmp_file);
+    }
+
+    #[test]
+    fn match_watched_path_returns_registered_key_not_event_spelling() {
+        // `Path` equality ignores `.` components (and `/` vs `\` on Windows), so the OS event
+        // path can be textually different from the registered key while still comparing equal.
+        let dir = env::temp_dir().join(format!("ng_fs_match_key_{}", std::process::id()));
+        let registered = dir.join("watched").join("demo.txt");
+        let event_spelling = dir.join("watched").join(".").join("demo.txt");
+        assert_eq!(registered, event_spelling);
+        assert_ne!(registered.as_os_str(), event_spelling.as_os_str());
+
+        let mut fs_mgr = NativeFsManager::new("ng-native-match-key");
+        fs_mgr.watched_files.insert(
+            registered.clone(),
+            WatchedFileState {
+                last_mtime: None,
+                last_len: 0,
+                pending_atomic_change: false,
+                last_reported_at: None,
+            },
+        );
+
+        let matched = fs_mgr.match_watched_path(&event_spelling).unwrap();
+        assert_eq!(matched.as_os_str(), registered.as_os_str());
     }
 
     #[test]
