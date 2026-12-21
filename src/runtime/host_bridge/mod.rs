@@ -63,7 +63,7 @@ pub struct HostBridge {
     server_resolve: Mutex<Option<ServerResolveSlot>>,
     io_pool: IoWorkerPool,
     waker: Arc<CondvarWaker>,
-    websockets: Mutex<NativeWebSocketManager>,
+    websockets: NativeWebSocketManager,
     wake_locks: Mutex<WakeLockManager>,
     tray_menu: Mutex<NativeTrayMenuController>,
     clipboard_dnd: Mutex<NativeClipboardDndController>,
@@ -109,7 +109,7 @@ impl HostBridge {
             server_resolve: Mutex::new(None),
             io_pool: IoWorkerPool::new(),
             waker: Arc::new(CondvarWaker::new()),
-            websockets: Mutex::new(NativeWebSocketManager::new()),
+            websockets: NativeWebSocketManager::new(),
             wake_locks: Mutex::new(WakeLockManager::new()),
             tray_menu: Mutex::new(NativeTrayMenuController::new_auto(&app_id)),
             clipboard_dnd: Mutex::new(NativeClipboardDndController::new_auto()),
@@ -962,6 +962,18 @@ mod tests {
                 .handle_service_call(r#"{"action":"secretGet","key":"jwt"}"#)
                 .contains(r#""value":null"#)
         );
+        for bad_req in [
+            r#"{"action":"secretGet","key":"--help"}"#,
+            r#"{"action":"secretGet","key":" --help"}"#,
+            r#"{"action":"secretSet","key":"--collection=session","value":"sentinel-marker"}"#,
+            r#"{"action":"secretDelete","key":"-a"}"#,
+        ] {
+            let res = bridge.handle_service_call(bad_req);
+            assert!(
+                res.contains(r#""ok":false"#),
+                "expected error for {bad_req}, got {res}"
+            );
+        }
         let power = bridge.handle_service_call(r#"{"action":"powerGetStatus"}"#);
         assert!(power.contains(r#""onBattery":"#), "{power}");
     }

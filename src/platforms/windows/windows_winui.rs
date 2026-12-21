@@ -8,8 +8,6 @@ use crate::engine::{EventMask, NativeEvent, NodeId, RenderCommand};
 use crate::ffi_dl::DynLib;
 use crate::platforms::PlatformBackend;
 use crate::platforms::layout_solver::LayoutRect;
-#[cfg(target_os = "windows")]
-use crate::platforms::layout_solver::compute_parent_relative_bounds;
 use crate::platforms::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
 use crate::platforms::scene_state::{NativeSceneNode, NativeSceneState};
 use std::collections::{HashMap, HashSet};
@@ -34,6 +32,8 @@ struct WinUiFfiDriver {
     live_handles: HashMap<NodeId, Win32Handle>,
     #[cfg(target_os = "windows")]
     live_toplevels: HashSet<NodeId>,
+    #[cfg(target_os = "windows")]
+    last_applied_bounds: HashMap<NodeId, LayoutRect>,
 }
 
 impl WinUiFfiDriver {
@@ -80,6 +80,7 @@ impl WinUiFfiDriver {
                 win32: None,
                 live_handles: HashMap::new(),
                 live_toplevels: HashSet::new(),
+                last_applied_bounds: HashMap::new(),
             };
         };
 
@@ -97,6 +98,7 @@ impl WinUiFfiDriver {
             win32,
             live_handles: HashMap::new(),
             live_toplevels: HashSet::new(),
+            last_applied_bounds: HashMap::new(),
         }
     }
 
@@ -193,6 +195,7 @@ impl WinUiFfiDriver {
         #[cfg(target_os = "windows")]
         {
             self.live_toplevels.remove(&id);
+            self.last_applied_bounds.remove(&id);
             if let Some(handle) = self.live_handles.remove(&id)
                 && let Some(win32) = &self.win32
             {
@@ -200,6 +203,8 @@ impl WinUiFfiDriver {
                 self.live_handles.retain(|_, h| win32.is_window_alive(*h));
                 self.live_toplevels
                     .retain(|nid| self.live_handles.contains_key(nid));
+                self.last_applied_bounds
+                    .retain(|nid, _| self.live_handles.contains_key(nid));
             }
         }
     }
@@ -266,6 +271,7 @@ impl WinUiFfiDriver {
             30
         };
         win32.set_bounds(handle, 12, y, width, height);
+        self.last_applied_bounds.remove(&child_id);
         if binding.xaml_class == "Microsoft.UI.Xaml.Controls.Flyout" {
             let is_open = scene_node
                 .attributes
@@ -284,21 +290,19 @@ impl WinUiFfiDriver {
     }
 
     #[cfg(target_os = "windows")]
-    fn apply_live_layout(
-        &self,
-        state: &NativeSceneState,
-        layout_rects: &HashMap<NodeId, LayoutRect>,
-    ) {
+    fn apply_live_layout(&mut self, changed_parent_rects: &HashMap<NodeId, LayoutRect>) {
         let Some(win32) = &self.win32 else {
             return;
         };
-        let rel_rects = compute_parent_relative_bounds(state, layout_rects, false);
-        for (&node_id, rect) in &rel_rects {
+        for (&node_id, &rect) in changed_parent_rects {
             if self.live_toplevels.contains(&node_id) {
                 continue;
             }
-            if let Some(&handle) = self.live_handles.get(&node_id) {
+            if let Some(&handle) = self.live_handles.get(&node_id)
+                && self.last_applied_bounds.get(&node_id).copied() != Some(rect)
+            {
                 win32.set_bounds(handle, rect.x, rect.y, rect.width, rect.height);
+                self.last_applied_bounds.insert(node_id, rect);
             }
         }
     }
@@ -496,15 +500,15 @@ impl RetainedNativeDriver for WinUiFfiDriver {
     }
 
     fn apply_live_layout(
-        &self,
-        state: &NativeSceneState,
-        layout_rects: &HashMap<NodeId, LayoutRect>,
+        &mut self,
+        _state: &NativeSceneState,
+        changed_parent_rects: &HashMap<NodeId, LayoutRect>,
     ) {
         #[cfg(target_os = "windows")]
-        Self::apply_live_layout(self, state, layout_rects);
+        Self::apply_live_layout(self, changed_parent_rects);
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (state, layout_rects);
+            let _ = changed_parent_rects;
         }
     }
 
@@ -520,6 +524,7 @@ impl RetainedNativeDriver for WinUiFfiDriver {
                 }
             }
             self.live_handles.clear();
+            self.last_applied_bounds.clear();
         }
     }
 }
