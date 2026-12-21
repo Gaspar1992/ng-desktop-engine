@@ -4,7 +4,21 @@ A high-performance, memory-safe **Native Desktop Rendering Engine for Angular 22
 
 `ng-desktop-engine` replaces `@angular/platform-browser` and the browser DOM/WebView completely. Instead of bundling Chromium (Electron) or relying on an embedded HTML WebView (Tauri), Angular components drive **100% native OS widgets** across **Linux (GTK4 / Libadwaita)**, **Windows 11 (Win32 / WinUI)**, and **macOS (Cocoa / AppKit)** using ES2024+ embedded JS runtimes, a shared Rust layout solver, and native OS service drivers (see the [Platform Maturity Matrix](./ROADMAP.md#platform-maturity-matrix-v060)).
 
-> **Using `@ng-desktop/*` in your own app?** Browse the interactive [**Official Documentation Portal**](https://gaspar1992.github.io/ng-desktop-engine/) (with live **`.ngb` Playground**, **30-Primitive Explorer**, [`/api-ts/`](https://gaspar1992.github.io/ng-desktop-engine/api-ts/) & [`/api-rust/`](https://gaspar1992.github.io/ng-desktop-engine/api-rust/)), or jump straight to the [**External Angular 22+ & Nx Tutorial (`docs/GETTING_STARTED.md`)**](./docs/GETTING_STARTED.md).
+> **Using `@ng-desktop/*` in your own app?** Browse the interactive [**Official Documentation Portal**](https://gaspar1992.github.io/ng-desktop-engine/) (with live **`.ngb` Playground**, **30-Primitive Explorer**, [`/blog`](https://gaspar1992.github.io/ng-desktop-engine/blog), [`/api-ts/`](https://gaspar1992.github.io/ng-desktop-engine/api-ts/) & [`/api-rust/`](https://gaspar1992.github.io/ng-desktop-engine/api-rust/)), or jump straight to the [**External Angular 22+ & Nx Tutorial (`docs/GETTING_STARTED.md`)**](./docs/GETTING_STARTED.md).
+
+---
+
+## 🧪 Project Framing: Learning & Engineering Case Study
+
+`ng-desktop-engine` is an open systems-engineering and learning project exploring how far **Angular 22+** can go driving **100% native OS widgets** (GTK4 / Libadwaita, Win32 / WinUI, AppKit) through a **Rust** core with zero WebView.
+
+| Perspective                   | Honest status                                                                                                                                                                                               |
+| :---------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Works end-to-end**          | Linux GTK4 runtime, generational `Arena` + runtime `BorrowState`, frame-batched `CommandQueue`, AST-driven compiler (`oxc-parser` + `@angular/compiler`), cross-OS HMR IPC, and 9 `@ng-desktop/*` packages. |
+| **Experimental / evolving**   | Full visual parity across Windows WinUI and macOS AppKit, CSS subset projection, and lowest-common-denominator native widget controls.                                                                      |
+| **When to pick alternatives** | For production desktop apps today, teams generally benefit more from mature WebView shells (**Tauri**, **Electron**) or dedicated custom GPU renderers (**Slint**, **Flutter**, **Lynx**).                  |
+
+Read the full rationale, ecosystem comparison, and engineering lessons in [**`docs/ENGINEERING_JOURNAL.md`**](./docs/ENGINEERING_JOURNAL.md) or the [**Engineering Blog (`/blog`)**](https://gaspar1992.github.io/ng-desktop-engine/blog).
 
 ---
 
@@ -160,6 +174,7 @@ ng-desktop-engine/
 │   ├── canvas-studio-app/        # 2D Cairo & WGSL GPU shader studio showcase
 │   └── enterprise-grid-app/      # Virtualized <ng-data-grid>, SQLite, TanStack Query & Keychain showcase
 ├── docs/
+│   ├── ENGINEERING_JOURNAL.md    # Learning framing, ecosystem comparison & engineering lessons
 │   ├── GETTING_STARTED.md        # Step-by-step tutorial for external Angular 22+ & Nx apps
 │   └── ECOSYSTEM_COMPATIBILITY.md # Integration guide for NgRx, Angular Aria, CDK, Angular Material & Nx
 ├── docs-site/                    # Official Angular 22 interactive documentation portal (ng-desktop-docs)
@@ -288,6 +303,7 @@ cargo run                # or: NG_NATIVE_BATCH=1 cargo run
 
 ## 🗺️ Documentation, Roadmap & Ecosystem Compatibility
 
+- See [**ENGINEERING_JOURNAL.md**](./docs/ENGINEERING_JOURNAL.md) for the learning-project framing, framework-agnostic ecosystem comparison, and core systems lessons.
 - See [**GETTING_STARTED.md**](./docs/GETTING_STARTED.md) for a copy-paste tutorial integrating `@ng-desktop/*` into an external Angular 22+ or Nx app.
 - See [**ECOSYSTEM_COMPATIBILITY.md**](./docs/ECOSYSTEM_COMPATIBILITY.md) for integration with **NgRx**, **Angular Aria**, **Angular CDK**, **Angular Material** gap analysis, **@ng-desktop/server**, and **Nx**.
 - See [**llms.txt**](./llms.txt) and [**docs/ai-catalog.json**](./docs/ai-catalog.json) for machine-readable AI coding agent context (29 native primitives, granular `Ng*` directives, and lint replacement rules).

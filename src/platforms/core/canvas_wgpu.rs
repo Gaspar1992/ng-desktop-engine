@@ -94,6 +94,7 @@ mod imp {
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     }
 
@@ -360,7 +361,13 @@ mod imp {
                     .formats
                     .iter()
                     .copied()
-                    .find(wgpu::TextureFormat::is_srgb)
+                    .find(|f| {
+                        matches!(
+                            f,
+                            wgpu::TextureFormat::Bgra8UnormSrgb
+                                | wgpu::TextureFormat::Rgba8UnormSrgb
+                        )
+                    })
                     .or_else(|| caps.formats.first().copied())
                     .unwrap_or(wgpu::TextureFormat::Bgra8UnormSrgb);
                 let config = wgpu::SurfaceConfiguration {

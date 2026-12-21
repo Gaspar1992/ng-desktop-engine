@@ -9,12 +9,15 @@ import { DocsLiveAnnouncerService } from './core/live-announcer.service';
 import { compilePlaygroundToNgb } from './core/ngb-playground-compiler';
 import { DOCS_THEME_STORAGE_KEY, DocsThemeService } from './core/theme.service';
 import { PIPELINE_STAGES } from './data/architecture-pillars.data';
+import { BLOG_POSTS } from './data/blog-posts.data';
 import { PACKAGES_CATALOG } from './data/packages-catalog.data';
 import { PLAYGROUND_PRESETS } from './data/playground-presets.data';
 import { PRIMITIVES_CATALOG } from './data/primitives-catalog.data';
 import { SearchDialogComponent } from './layout/search-dialog.component';
 import { DocsNavbarComponent } from './layout/docs-navbar.component';
 import { ArchitecturePage } from './pages/architecture.page';
+import { BlogPage } from './pages/blog.page';
+import { BlogPostPage } from './pages/blog-post.page';
 import { GettingStartedPage } from './pages/getting-started.page';
 import { HomePage } from './pages/home.page';
 import { PackagesPage } from './pages/packages.page';
@@ -753,5 +756,56 @@ describe('ng-desktop-docs portal', () => {
         expect(contrastRatio(previewBorderStrong, previewElevated)).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+
+  it('exposes 4 engineering blog posts, filters BlogPage, renders BlogPostPage, and searches posts', () => {
+    expect(BLOG_POSTS.length).toBe(4);
+    const slugs = new Set(BLOG_POSTS.map((p) => p.slug));
+    expect(slugs.size).toBe(4);
+    expect(BLOG_POSTS.map((p) => p.seriesOrder)).toEqual([1, 2, 3, 4]);
+    for (const post of BLOG_POSTS) {
+      expect(post.sections.length).toBeGreaterThan(0);
+    }
+
+    TestBed.configureTestingModule({
+      imports: [BlogPage, BlogPostPage, SearchDialogComponent],
+      providers: [provideRouter([])],
+    });
+
+    const blogFixture = TestBed.createComponent(BlogPage);
+    blogFixture.detectChanges();
+    expect(blogFixture.nativeElement.querySelectorAll('.post-card').length).toBe(4);
+
+    blogFixture.componentInstance.activeCategory.set('Rust & FFI');
+    blogFixture.detectChanges();
+    expect(blogFixture.componentInstance.filteredPosts().length).toBe(1);
+    expect(blogFixture.nativeElement.querySelectorAll('.post-card').length).toBe(1);
+
+    const postFixture = TestBed.createComponent(BlogPostPage);
+    postFixture.componentRef.setInput('slug', 'safe-js-rust-boundary-generational-arena');
+    postFixture.detectChanges();
+    expect(postFixture.nativeElement.textContent).toContain('Generational Arena');
+    expect(postFixture.componentInstance.prevPost()?.seriesOrder).toBe(1);
+    expect(postFixture.componentInstance.nextPost()?.seriesOrder).toBe(3);
+
+    postFixture.componentRef.setInput('slug', 'does-not-exist');
+    postFixture.detectChanges();
+    expect(postFixture.nativeElement.textContent).toContain('Article not found');
+
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const dialogFixture = TestBed.createComponent(SearchDialogComponent);
+    dialogFixture.detectChanges();
+    dialogFixture.componentInstance.query.set('Generational Arena');
+    dialogFixture.detectChanges();
+    const match = dialogFixture.componentInstance.results().find((r) => r.kind === 'Blog');
+    expect(match?.route).toBe('/blog/safe-js-rust-boundary-generational-arena');
+    if (match) {
+      dialogFixture.componentInstance.selectEntry(match);
+    }
+    expect(navSpy).toHaveBeenCalledWith(
+      ['/blog/safe-js-rust-boundary-generational-arena'],
+      undefined,
+    );
   });
 });
