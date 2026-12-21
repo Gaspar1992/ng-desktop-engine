@@ -708,12 +708,15 @@ mod tests {
         let disallowed_thread = std::thread::spawn(move || {
             while !d_stop.load(Ordering::SeqCst) {
                 if let Ok((mut stream, _)) = disallowed_listener.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
                     d_hits.fetch_add(1, Ordering::SeqCst);
                     let mut buf = [0u8; 512];
                     let _ = stream.read(&mut buf);
                     let _ = stream.write_all(
                         b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nLEAKED",
                     );
+                    let _ = stream.flush();
                 } else {
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
@@ -727,6 +730,8 @@ mod tests {
         let allowed_thread = std::thread::spawn(move || {
             while !a_stop.load(Ordering::SeqCst) {
                 if let Ok((mut stream, _)) = allowed_listener.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
                     let mut buf = [0u8; 1024];
                     let n = stream.read(&mut buf).unwrap_or(0);
                     let req = String::from_utf8_lossy(&buf[..n]);
@@ -745,6 +750,7 @@ mod tests {
                         )
                     };
                     let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
                 } else {
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
