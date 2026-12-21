@@ -101,6 +101,68 @@ fn parse_axis(raw: &str) -> Option<Axis> {
     }
 }
 
+const VISIBILITY_ATTR_VISIBLE: &str = "visible";
+const VISIBILITY_ATTR_OPEN: &str = "open";
+const CLOSE_WINDOW_ATTR: &str = "close-window";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayoutAttr {
+    Padding,
+    Spacing,
+    Margin,
+    Width,
+    Height,
+    MinWidth,
+    MinHeight,
+    MaxWidth,
+    Orientation,
+    Hexpand,
+    Vexpand,
+    Halign,
+    Valign,
+    Homogeneous,
+    Columns,
+    SplitPosition,
+    GridCol,
+    GridRow,
+}
+
+impl LayoutAttr {
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "padding" => Some(Self::Padding),
+            "spacing" | "gap" => Some(Self::Spacing),
+            "margin" => Some(Self::Margin),
+            "width" => Some(Self::Width),
+            "height" => Some(Self::Height),
+            "min-width" => Some(Self::MinWidth),
+            "min-height" => Some(Self::MinHeight),
+            "max-width" | "max-size" | "maximum-size" => Some(Self::MaxWidth),
+            "orientation" | "flex-direction" => Some(Self::Orientation),
+            "hexpand" => Some(Self::Hexpand),
+            "vexpand" => Some(Self::Vexpand),
+            "halign" => Some(Self::Halign),
+            "valign" => Some(Self::Valign),
+            "homogeneous" => Some(Self::Homogeneous),
+            "columns" | "max-children" => Some(Self::Columns),
+            "position" => Some(Self::SplitPosition),
+            "col" | "column" => Some(Self::GridCol),
+            "row" => Some(Self::GridRow),
+            _ => None,
+        }
+    }
+}
+
+/// Returns `true` when setting attribute `key` can change solved layout geometry or visibility.
+#[must_use]
+pub fn is_layout_impacting_attribute(key: &str) -> bool {
+    LayoutAttr::from_key(key).is_some()
+        || matches!(
+            key,
+            VISIBILITY_ATTR_VISIBLE | VISIBILITY_ATTR_OPEN | CLOSE_WINDOW_ATTR
+        )
+}
+
 fn is_visible_node(node: &NativeSceneNode) -> bool {
     if node.native_class.contains("AnchorComment") {
         return false;
@@ -109,11 +171,11 @@ fn is_visible_node(node: &NativeSceneNode) -> bool {
     {
         return node
             .attributes
-            .get("open")
+            .get(VISIBILITY_ATTR_OPEN)
             .is_some_and(|v| NativeSceneState::parse_truthy_attr(v));
     }
     node.attributes
-        .get("visible")
+        .get(VISIBILITY_ATTR_VISIBLE)
         .is_none_or(|v| NativeSceneState::parse_truthy_attr(v))
 }
 
@@ -198,34 +260,36 @@ fn apply_style_rule(props: &mut EffectiveLayoutProps, rule: &StyleRule) {
 }
 
 fn apply_attr_override(props: &mut EffectiveLayoutProps, key: &str, val: &str) {
-    match key {
-        "padding" => props.padding = parse_px(val).unwrap_or(props.padding),
-        "spacing" | "gap" => props.spacing = parse_px(val).unwrap_or(props.spacing),
-        "margin" => props.margin = parse_px(val).unwrap_or(props.margin),
-        "width" => props.width = parse_px(val),
-        "height" => props.height = parse_px(val),
-        "min-width" => props.min_width = parse_px(val).unwrap_or(props.min_width),
-        "min-height" => props.min_height = parse_px(val).unwrap_or(props.min_height),
-        "max-width" | "max-size" | "maximum-size" => props.max_width = parse_px(val),
-        "orientation" | "flex-direction" => {
+    let Some(attr) = LayoutAttr::from_key(key) else {
+        return;
+    };
+    match attr {
+        LayoutAttr::Padding => props.padding = parse_px(val).unwrap_or(props.padding),
+        LayoutAttr::Spacing => props.spacing = parse_px(val).unwrap_or(props.spacing),
+        LayoutAttr::Margin => props.margin = parse_px(val).unwrap_or(props.margin),
+        LayoutAttr::Width => props.width = parse_px(val),
+        LayoutAttr::Height => props.height = parse_px(val),
+        LayoutAttr::MinWidth => props.min_width = parse_px(val).unwrap_or(props.min_width),
+        LayoutAttr::MinHeight => props.min_height = parse_px(val).unwrap_or(props.min_height),
+        LayoutAttr::MaxWidth => props.max_width = parse_px(val),
+        LayoutAttr::Orientation => {
             if let Some(axis) = parse_axis(val) {
                 props.orientation = Some(axis);
             }
         }
-        "hexpand" => props.hexpand = NativeSceneState::parse_truthy_attr(val),
-        "vexpand" => props.vexpand = NativeSceneState::parse_truthy_attr(val),
-        "halign" => props.halign = Align::parse(val),
-        "valign" => props.valign = Align::parse(val),
-        "homogeneous" => props.homogeneous = NativeSceneState::parse_truthy_attr(val),
-        "columns" | "max-children" => {
+        LayoutAttr::Hexpand => props.hexpand = NativeSceneState::parse_truthy_attr(val),
+        LayoutAttr::Vexpand => props.vexpand = NativeSceneState::parse_truthy_attr(val),
+        LayoutAttr::Halign => props.halign = Align::parse(val),
+        LayoutAttr::Valign => props.valign = Align::parse(val),
+        LayoutAttr::Homogeneous => props.homogeneous = NativeSceneState::parse_truthy_attr(val),
+        LayoutAttr::Columns => {
             if let Ok(c) = val.trim().parse::<usize>() {
                 props.columns = Some(c.max(1));
             }
         }
-        "position" => props.split_position = parse_px(val),
-        "col" | "column" => props.grid_col = val.trim().parse::<usize>().ok(),
-        "row" => props.grid_row = val.trim().parse::<usize>().ok(),
-        _ => {}
+        LayoutAttr::SplitPosition => props.split_position = parse_px(val),
+        LayoutAttr::GridCol => props.grid_col = val.trim().parse::<usize>().ok(),
+        LayoutAttr::GridRow => props.grid_row = val.trim().parse::<usize>().ok(),
     }
 }
 
