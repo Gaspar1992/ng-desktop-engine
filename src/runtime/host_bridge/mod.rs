@@ -78,9 +78,14 @@ impl HostBridge {
     #[must_use]
     pub fn new(desktop: &DesktopServices) -> Self {
         let app_id = desktop.app_id().to_string();
+        let permissions = desktop.permissions().clone();
+        let http_engine = desktop.shared_http_engine();
+        if let Ok(mut guard) = http_engine.lock() {
+            guard.set_permissions(permissions.clone());
+        }
         Self {
-            permissions: desktop.permissions().clone(),
-            http_engine: desktop.shared_http_engine(),
+            permissions,
+            http_engine,
             sqlite: Mutex::new(NativeSqliteDatabase::new_in_memory()),
             fs_manager: Mutex::new(NativeFsManager::new(&app_id)),
             compute: NativeComputePool::new(),
@@ -504,6 +509,16 @@ impl HostBridge {
     #[must_use]
     pub(crate) const fn allows_network(&self) -> bool {
         self.has_permission(self.permissions.network)
+    }
+
+    #[must_use]
+    pub(super) const fn permissions(&self) -> &AppPermissions {
+        &self.permissions
+    }
+
+    #[must_use]
+    pub(super) fn http_engine(&self) -> Arc<Mutex<NativeHttpEngine>> {
+        Arc::clone(&self.http_engine)
     }
 
     #[must_use]

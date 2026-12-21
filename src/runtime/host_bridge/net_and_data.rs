@@ -246,21 +246,37 @@ impl HostBridge {
         let Some(requests_json) = extract_json_raw_value(req_json, "requests") else {
             return Self::err_json("Missing requests array for httpBatchAsync");
         };
-        if !self.permissions.network_allow_hosts.is_empty()
-            && !self.permissions.full_system_access
-            && let Ok(crate::desktop::json::JsonValue::Array(items)) =
-                crate::desktop::json::parse_json(&requests_json)
-            && items.iter().any(|item| {
-                item.get_str("url")
-                    .is_some_and(|u| !self.allows_network_url(u))
-            })
-        {
+        let Ok(crate::desktop::json::JsonValue::Array(items)) =
+            crate::desktop::json::parse_json(&requests_json)
+        else {
             Self::push_completion(
                 &self.async_completions,
                 callback_id,
-                r#"[{"status":403,"statusText":"Forbidden","body":"Permission denied: network host","headers":{},"transport":"host-denied","callKind":"json","cached":false}]"#.to_string(),
+                r#"[{"status":400,"statusText":"Bad Request","body":"Invalid requests array for httpBatchAsync","headers":{},"transport":"host-denied","callKind":"batch","cached":false}]"#.to_string(),
             );
-            return String::from(r#"{"ok":true,"queued":true,"denied":true}"#);
+            return String::from(
+                r#"{"ok":false,"denied":true,"status":400,"error":"Invalid requests array for httpBatchAsync"}"#,
+            );
+        };
+        for item in &items {
+            let Some(url) = item.get_str("url").map(str::trim).filter(|u| !u.is_empty()) else {
+                Self::push_completion(
+                    &self.async_completions,
+                    callback_id,
+                    r#"[{"status":400,"statusText":"Bad Request","body":"Each httpBatchAsync item must include a valid string url","headers":{},"transport":"host-denied","callKind":"batch","cached":false}]"#.to_string(),
+                );
+                return String::from(
+                    r#"{"ok":false,"denied":true,"status":400,"error":"Each httpBatchAsync item must include a valid string url"}"#,
+                );
+            };
+            if !self.allows_network_url(url) {
+                Self::push_completion(
+                    &self.async_completions,
+                    callback_id,
+                    r#"[{"status":403,"statusText":"Forbidden","body":"Permission denied: network host","headers":{},"transport":"host-denied","callKind":"json","cached":false}]"#.to_string(),
+                );
+                return String::from(r#"{"ok":true,"queued":true,"denied":true}"#);
+            }
         }
         let engine = Arc::clone(&self.http_engine);
         let completions = Arc::clone(&self.async_completions);
@@ -339,15 +355,21 @@ impl HostBridge {
             let cfg = eng.config();
             (cfg.max_parallel_connections, cfg.timeout_ms)
         });
+        let permissions = self.permissions.clone();
         let completions = Arc::clone(&self.async_completions);
         self.io_pool.submit(move || {
             let trimmed = url.trim();
             let downloaded = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
                 let pairs = [(trimmed.to_string(), dest)];
-                NativeHttpEngine::download_files_parallel_with(max_conn, timeout_ms, &pairs)
-                    .into_iter()
-                    .next()
-                    .unwrap_or(false)
+                NativeHttpEngine::download_files_parallel_with(
+                    max_conn,
+                    timeout_ms,
+                    &permissions,
+                    &pairs,
+                )
+                .into_iter()
+                .next()
+                .unwrap_or(false)
             } else {
                 false
             };
@@ -882,5 +904,216 @@ mod tests {
             r#"{{"action":"wsClose","socketId":{socket_id},"code":1000,"reason":"done"}}"#
         ));
         server.join().expect("server join");
+    }
+
+    fn spawn_allowlist_test_servers() -> (
+        u16,
+        u16,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<std::sync::atomic::AtomicBool>,
+        std::thread::JoinHandle<()>,
+        std::thread::JoinHandle<()>,
+    ) {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let disallowed_listener = TcpListener::bind("127.0.0.1:0").expect("bind disallowed");
+        let disallowed_port = disallowed_listener.local_addr().unwrap().port();
+        disallowed_listener.set_nonblocking(true).unwrap();
+        let disallowed_hits = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+
+        let d_hits = Arc::clone(&disallowed_hits);
+        let d_stop = Arc::clone(&stop);
+        let disallowed_thread = std::thread::spawn(move || {
+            while !d_stop.load(Ordering::SeqCst) {
+                if let Ok((mut stream, _)) = disallowed_listener.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                    d_hits.fetch_add(1, Ordering::SeqCst);
+                    let mut buf = [0u8; 512];
+                    let _ = stream.read(&mut buf);
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nLEAKED",
+                    );
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                } else {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        });
+
+        let allowed_listener = TcpListener::bind("127.0.0.1:0").expect("bind allowed");
+        let allowed_port = allowed_listener.local_addr().unwrap().port();
+        allowed_listener.set_nonblocking(true).unwrap();
+        let a_stop = Arc::clone(&stop);
+        let allowed_thread = std::thread::spawn(move || {
+            while !a_stop.load(Ordering::SeqCst) {
+                if let Ok((mut stream, _)) = allowed_listener.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                    let mut buf = [0u8; 1024];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|l| l.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let resp = if path == "/redir-to-disallowed" {
+                        format!(
+                            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{disallowed_port}/v4\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        )
+                    } else {
+                        String::from(
+                            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK",
+                        )
+                    };
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                } else {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        });
+
+        (
+            allowed_port,
+            disallowed_port,
+            disallowed_hits,
+            stop,
+            allowed_thread,
+            disallowed_thread,
+        )
+    }
+
+    #[test]
+    fn http_batch_async_fails_closed_on_malformed_and_disallowed_payloads() {
+        let perms = AppPermissions {
+            network: true,
+            network_allow_hosts: vec![String::from("127.0.0.1:8080")],
+            ..AppPermissions::minimal()
+        };
+        let desktop = DesktopServices::with_app_config("com.example.allowlist", perms);
+        let bridge = HostBridge::new(&desktop);
+
+        let non_array = bridge.handle_http_batch_async(
+            r#"{"action":"httpBatchAsync","callbackId":11,"requests":{"kind":"batch","items":[{"method":"GET","url":"http://127.0.0.1:9999/v3"}]}}"#,
+        );
+        assert!(non_array.contains(r#""denied":true"#), "{non_array}");
+        assert!(non_array.contains(r#""status":400"#), "{non_array}");
+
+        let malformed = bridge.handle_http_batch_async(
+            r#"{"action":"httpBatchAsync","callbackId":12,"requests":not-json}"#,
+        );
+        assert!(malformed.contains(r#""ok":false"#), "{malformed}");
+
+        let missing_url = bridge.handle_http_batch_async(
+            r#"{"action":"httpBatchAsync","callbackId":13,"requests":[{"method":"GET"}]}"#,
+        );
+        assert!(missing_url.contains(r#""status":400"#), "{missing_url}");
+
+        let disallowed_item = bridge.handle_http_batch_async(
+            r#"{"action":"httpBatchAsync","callbackId":14,"requests":[{"method":"GET","url":"http://127.0.0.1:9999/v3"}]}"#,
+        );
+        assert!(
+            disallowed_item.contains(r#""denied":true"#),
+            "{disallowed_item}"
+        );
+    }
+
+    #[test]
+    fn headless_runtime_blocks_all_four_allowlist_bypass_vectors() {
+        use crate::engine::RenderEngine;
+        use crate::platforms::HeadlessBackend;
+        use crate::runtime::{AnyJsEngine, JsRuntime, QuickJsEngine};
+        use std::sync::atomic::Ordering;
+
+        let (
+            allowed_port,
+            disallowed_port,
+            disallowed_hits,
+            stop,
+            allowed_thread,
+            disallowed_thread,
+        ) = spawn_allowlist_test_servers();
+
+        let rt_desktop = DesktopServices::with_app_config(
+            "com.example.headless.allowlist",
+            AppPermissions {
+                network: true,
+                network_allow_hosts: vec![format!("127.0.0.1:{allowed_port}")],
+                ..AppPermissions::minimal()
+            },
+        );
+        let mut rt = JsRuntime::with_engine_and_desktop(
+            AnyJsEngine::QuickJs(QuickJsEngine::new()),
+            rt_desktop,
+        );
+        let script = format!(
+            r#"
+            const r1 = JSON.parse(__NG_NATIVE_HOST_HTTP__(JSON.stringify({{
+                method: "GET",
+                url: "http://127.0.0.1:{disallowed_port}/v1"
+            }})));
+            const r2 = JSON.parse(__NG_NATIVE_HOST_SERVICE__(JSON.stringify({{
+                action: "httpSync",
+                request: {{
+                    kind: "batch",
+                    url: "http://127.0.0.1:{allowed_port}/decoy",
+                    requests: [{{ method: "GET", url: "http://127.0.0.1:{disallowed_port}/v2" }}]
+                }}
+            }})));
+            const r3 = JSON.parse(__NG_NATIVE_HOST_SERVICE__(JSON.stringify({{
+                action: "httpBatchAsync",
+                callbackId: 99,
+                requests: {{
+                    kind: "batch",
+                    items: [{{ method: "GET", url: "http://127.0.0.1:{disallowed_port}/v3" }}]
+                }}
+            }})));
+            const r4 = JSON.parse(__NG_NATIVE_HOST_SERVICE__(JSON.stringify({{
+                action: "httpSync",
+                request: {{
+                    method: "GET",
+                    url: "http://127.0.0.1:{allowed_port}/redir-to-disallowed"
+                }}
+            }})));
+            JSON.stringify({{
+                v1: r1.status,
+                v2: Array.isArray(r2) ? r2[0].status : r2.status,
+                v3Denied: Boolean(r3.denied) && (r3.status === 400 || r3.status === 403),
+                v4: r4.status
+            }})
+            "#
+        );
+        let mut render_engine = RenderEngine::new(HeadlessBackend::new());
+        let eval_out = rt
+            .eval_js(&mut render_engine, &script)
+            .expect("headless JS eval");
+        assert!(eval_out.contains(r#""v1":403"#), "{eval_out}");
+        assert!(eval_out.contains(r#""v2":403"#), "{eval_out}");
+        assert!(eval_out.contains(r#""v3Denied":true"#), "{eval_out}");
+        if crate::desktop::net::http_native::has_live_outbound_http_transport() {
+            assert!(eval_out.contains(r#""v4":403"#), "{eval_out}");
+        } else {
+            assert!(
+                eval_out.contains(r#""v4":403"#) || eval_out.contains(r#""v4":500"#),
+                "{eval_out}"
+            );
+        }
+
+        stop.store(true, Ordering::SeqCst);
+        let _ = allowed_thread.join();
+        let _ = disallowed_thread.join();
+
+        assert_eq!(
+            disallowed_hits.load(Ordering::SeqCst),
+            0,
+            "Zero requests may reach the disallowed local listener across all 4 vectors"
+        );
     }
 }
