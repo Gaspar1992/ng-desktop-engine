@@ -2,6 +2,8 @@ use super::http_codec::{
     encode_config_json, encode_response_json, extract_json_bool, extract_json_string,
     extract_json_u64, parse_bridge_batch, parse_bridge_request,
 };
+use super::url::ParsedUrl;
+use crate::config::AppPermissions;
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::fs;
@@ -9,11 +11,12 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const MAX_HTTP_HISTORY: usize = 256;
 const MAX_RESPONSE_CACHE_ENTRIES: usize = 256;
+const MAX_REDIRECT_HOPS: usize = 5;
 static BATCH_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn default_reason_phrase(status: u16) -> String {
@@ -204,6 +207,7 @@ pub struct NativeHttpResponse {
 pub struct NativeHttpEngine {
     platform: OsHttpPlatform,
     config: NativeHttpConfig,
+    permissions: AppPermissions,
     http_routes: HashMap<String, NativeHttpResponse>,
     response_cache: HashMap<String, NativeHttpResponse>,
     cache_order: VecDeque<String>,
@@ -223,6 +227,7 @@ enum PreparedHttpOutcome {
         request: NativeHttpRequest,
         timeout_ms: u32,
         platform: OsHttpPlatform,
+        permissions: AppPermissions,
     },
 }
 
@@ -233,18 +238,32 @@ struct BatchExecutionPlan {
     max_parallel_connections: u16,
     timeout_ms: u32,
     platform: OsHttpPlatform,
+    permissions: AppPermissions,
 }
 
 impl NativeHttpEngine {
     pub fn new() -> Self {
+        Self::with_permissions(AppPermissions::allow_all_sandboxed())
+    }
+
+    pub fn with_permissions(permissions: AppPermissions) -> Self {
         Self {
             platform: OsHttpPlatform::current(),
             config: NativeHttpConfig::default(),
+            permissions,
             http_routes: HashMap::new(),
             response_cache: HashMap::new(),
             cache_order: VecDeque::new(),
             http_history: Vec::new(),
         }
+    }
+
+    pub const fn permissions(&self) -> &AppPermissions {
+        &self.permissions
+    }
+
+    pub fn set_permissions(&mut self, permissions: AppPermissions) {
+        self.permissions = permissions;
     }
 
     pub const fn platform(&self) -> OsHttpPlatform {
@@ -364,8 +383,31 @@ impl NativeHttpEngine {
     }
 
     fn begin_http_request(&mut self, request: &NativeHttpRequest) -> PreparedHttpOutcome {
+        self.begin_http_request_with_permissions(request, None)
+    }
+
+    fn begin_http_request_with_permissions(
+        &mut self,
+        request: &NativeHttpRequest,
+        override_perms: Option<&AppPermissions>,
+    ) -> PreparedHttpOutcome {
         let prepared = self.prepare_request(request);
         let route_key = Self::base_route_key(&prepared);
+        let effective_perms = override_perms.unwrap_or(&self.permissions);
+        if override_perms.is_none()
+            && effective_perms.network_allow_hosts.is_empty()
+            && let Some(res) = self.http_routes.get(&route_key).cloned()
+        {
+            self.record_history(prepared);
+            return PreparedHttpOutcome::Immediate(res);
+        }
+        let allowed = effective_perms.allows_network_url(&prepared.url);
+        if !allowed {
+            return PreparedHttpOutcome::Immediate(forbidden_response(
+                prepared.call_kind,
+                "Permission denied: network",
+            ));
+        }
         let cache_key = Self::cache_key_for(&prepared);
         self.record_history(prepared.clone());
 
@@ -383,6 +425,7 @@ impl NativeHttpEngine {
             request: prepared,
             timeout_ms: self.config.timeout_ms,
             platform: self.platform,
+            permissions: override_perms.unwrap_or(&self.permissions).clone(),
         }
     }
 
@@ -408,20 +451,38 @@ impl NativeHttpEngine {
                 request,
                 timeout_ms,
                 platform,
+                permissions,
             } => {
-                let response = perform_outbound_detached(&request, timeout_ms, platform);
+                let response =
+                    perform_outbound_detached(&request, timeout_ms, platform, &permissions);
                 self.finish_http_request(cache_key, response)
             }
         }
     }
 
     fn prepare_batch_plan(&mut self, requests: &[NativeHttpRequest]) -> BatchExecutionPlan {
+        self.prepare_batch_plan_with_permissions(requests, None)
+    }
+
+    fn prepare_batch_plan_with_permissions(
+        &mut self,
+        requests: &[NativeHttpRequest],
+        override_perms: Option<&AppPermissions>,
+    ) -> BatchExecutionPlan {
         let mut results: Vec<Option<NativeHttpResponse>> = vec![None; requests.len()];
         let mut pending_gets: Vec<(usize, String, NativeHttpRequest)> = Vec::new();
         let mut non_get_outbound: Vec<(usize, Option<String>, NativeHttpRequest)> = Vec::new();
+        let effective_perms = override_perms.unwrap_or(&self.permissions).clone();
 
         for (idx, req) in requests.iter().enumerate() {
             let prepared = self.prepare_request(req);
+            if !effective_perms.allows_network_url(&prepared.url) {
+                results[idx] = Some(forbidden_response(
+                    NativeHttpCallKind::BatchParallel,
+                    "Permission denied: network",
+                ));
+                continue;
+            }
             let route_key = Self::base_route_key(&prepared);
             let cache_key = Self::cache_key_for(&prepared);
             self.record_history(prepared.clone());
@@ -449,6 +510,7 @@ impl NativeHttpEngine {
             max_parallel_connections: self.config.max_parallel_connections,
             timeout_ms: self.config.timeout_ms,
             platform: self.platform,
+            permissions: effective_perms,
         }
     }
 
@@ -457,7 +519,8 @@ impl NativeHttpEngine {
     ) -> Vec<(usize, Option<String>, NativeHttpResponse)> {
         let mut completed = Vec::new();
         for (idx, maybe_cache, req) in &plan.non_get_outbound {
-            let mut res = perform_outbound_detached(req, plan.timeout_ms, plan.platform);
+            let mut res =
+                perform_outbound_detached(req, plan.timeout_ms, plan.platform, &plan.permissions);
             res.call_kind = NativeHttpCallKind::BatchParallel;
             completed.push((*idx, maybe_cache.clone(), res));
         }
@@ -467,7 +530,8 @@ impl NativeHttpEngine {
         }
         if plan.pending_gets.len() == 1 {
             let (idx, key, req) = &plan.pending_gets[0];
-            let mut res = perform_outbound_detached(req, plan.timeout_ms, plan.platform);
+            let mut res =
+                perform_outbound_detached(req, plan.timeout_ms, plan.platform, &plan.permissions);
             res.call_kind = NativeHttpCallKind::BatchParallel;
             completed.push((*idx, Some(key.clone()), res));
             return completed;
@@ -487,6 +551,7 @@ impl NativeHttpEngine {
         let ok_flags = Self::download_files_parallel_with(
             plan.max_parallel_connections,
             plan.timeout_ms,
+            &plan.permissions,
             &pairs,
         );
         for ((idx, key, req), ((_, tmp_path), ok)) in plan
@@ -553,6 +618,7 @@ impl NativeHttpEngine {
     pub(crate) fn download_files_parallel_with(
         max_parallel_connections: u16,
         timeout_ms: u32,
+        permissions: &AppPermissions,
         pairs: &[(String, PathBuf)],
     ) -> Vec<bool> {
         if pairs.is_empty() {
@@ -561,15 +627,11 @@ impl NativeHttpEngine {
         let max_conn = max_parallel_connections.max(1).to_string();
         let timeout_secs = timeout_ms.div_ceil(1000).max(1).to_string();
         let mut cmd = Command::new("curl");
+        cmd.args(["-s", "-f", "--proto", "=http,https"]);
+        if curl_supports_http2() {
+            cmd.arg("--http2");
+        }
         cmd.args([
-            "-s",
-            "-f",
-            "-L",
-            "--proto",
-            "=http,https",
-            "--proto-redir",
-            "=http,https",
-            "--http2",
             "-Z",
             "--parallel-immediate",
             "--parallel-max",
@@ -579,7 +641,7 @@ impl NativeHttpEngine {
         ]);
         let mut valid_count = 0usize;
         for (url, dest) in pairs {
-            if !is_safe_http_url(url) {
+            if !is_safe_http_url(url) || !permissions.allows_network_url(url) {
                 continue;
             }
             if let Some(parent) = dest.parent() {
@@ -595,7 +657,9 @@ impl NativeHttpEngine {
         pairs
             .iter()
             .map(|(url, dest)| {
-                is_safe_http_url(url) && fs::metadata(dest).is_ok_and(|m| m.len() > 0)
+                is_safe_http_url(url)
+                    && permissions.allows_network_url(url)
+                    && fs::metadata(dest).is_ok_and(|m| m.len() > 0)
             })
             .collect()
     }
@@ -604,6 +668,7 @@ impl NativeHttpEngine {
         Self::download_files_parallel_with(
             self.config.max_parallel_connections,
             self.config.timeout_ms,
+            &self.permissions,
             pairs,
         )
     }
@@ -640,6 +705,16 @@ impl NativeHttpEngine {
 
     /// Executes a bridge HTTP request or batch without holding `engine`'s mutex across network I/O.
     pub(crate) fn execute_bridge_detached(engine: &Arc<Mutex<Self>>, payload_json: &str) -> String {
+        Self::execute_bridge_detached_with_permissions(engine, payload_json, None)
+    }
+
+    /// Executes a bridge HTTP request or batch while enforcing `override_perms` (or the engine's
+    /// configured [`AppPermissions`] when `override_perms` is `None`).
+    pub(crate) fn execute_bridge_detached_with_permissions(
+        engine: &Arc<Mutex<Self>>,
+        payload_json: &str,
+        override_perms: Option<&AppPermissions>,
+    ) -> String {
         if payload_json.trim_start().starts_with('[')
             || extract_json_string(payload_json, "kind").as_deref() == Some("batch")
         {
@@ -648,7 +723,7 @@ impl NativeHttpEngine {
                 let Ok(mut guard) = engine.lock() else {
                     return String::from("[]");
                 };
-                guard.prepare_batch_plan(&requests)
+                guard.prepare_batch_plan_with_permissions(&requests, override_perms)
             };
             let fetched = Self::execute_batch_plan_detached(&plan);
             let responses = {
@@ -669,7 +744,7 @@ impl NativeHttpEngine {
                     "Host Mutex Poisoned",
                 ));
             };
-            guard.begin_http_request(&req)
+            guard.begin_http_request_with_permissions(&req, override_perms)
         };
         let response = match outcome {
             PreparedHttpOutcome::Immediate(res) => res,
@@ -678,8 +753,10 @@ impl NativeHttpEngine {
                 request,
                 timeout_ms,
                 platform,
+                permissions,
             } => {
-                let fetched = perform_outbound_detached(&request, timeout_ms, platform);
+                let fetched =
+                    perform_outbound_detached(&request, timeout_ms, platform, &permissions);
                 if let Ok(mut guard) = engine.lock() {
                     guard.finish_http_request(cache_key, fetched)
                 } else {
@@ -736,23 +813,135 @@ fn bad_request_response(call_kind: NativeHttpCallKind, reason: &str) -> NativeHt
     }
 }
 
-fn perform_outbound_detached(
+fn forbidden_response(call_kind: NativeHttpCallKind, reason: &str) -> NativeHttpResponse {
+    NativeHttpResponse {
+        status: 403,
+        status_text: String::from("Forbidden"),
+        body: String::from(reason),
+        headers: HashMap::new(),
+        transport: String::from("host-denied"),
+        call_kind,
+        cached: false,
+    }
+}
+
+const fn is_redirect_status(status: u16) -> bool {
+    matches!(status, 301 | 302 | 303 | 307 | 308)
+}
+
+fn normalize_relative_path(base_path: &str, rel: &str) -> String {
+    let base_no_query = base_path.split(['?', '#']).next().unwrap_or("/");
+    let dir = base_no_query
+        .rfind('/')
+        .map_or("/", |idx| &base_no_query[..=idx]);
+    let (rel_path, suffix) = rel
+        .find(['?', '#'])
+        .map_or((rel, ""), |idx| rel.split_at(idx));
+    let combined = format!("{dir}{rel_path}");
+    let mut segments: Vec<&str> = Vec::new();
+    for seg in combined.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            other => segments.push(other),
+        }
+    }
+    let mut normalized = format!("/{}", segments.join("/"));
+    if combined.ends_with('/') && !normalized.ends_with('/') {
+        normalized.push('/');
+    }
+    normalized.push_str(suffix);
+    normalized
+}
+
+pub(crate) fn resolve_redirect_url(base_url: &str, location: &str) -> Option<String> {
+    let trimmed = location.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let resolved = if let Some(rest) = trimmed
+        .get(..8)
+        .filter(|h| h.eq_ignore_ascii_case("https://"))
+        .map(|_| &trimmed[8..])
+    {
+        format!("https://{rest}")
+    } else if let Some(rest) = trimmed
+        .get(..7)
+        .filter(|h| h.eq_ignore_ascii_case("http://"))
+        .map(|_| &trimmed[7..])
+    {
+        format!("http://{rest}")
+    } else if let Some(rest) = trimmed.strip_prefix("//") {
+        let base = ParsedUrl::parse(base_url).ok()?;
+        format!("{}://{rest}", base.scheme)
+    } else {
+        let head = trimmed.split(['/', '?', '#']).next().unwrap_or("");
+        if head.contains(':') {
+            return None;
+        }
+        let base = ParsedUrl::parse(base_url).ok()?;
+        if trimmed.starts_with('/') {
+            format!("{}://{}{trimmed}", base.scheme, base.host_header)
+        } else if trimmed.starts_with('?') {
+            let path_only = base.path_and_query.split(['?', '#']).next().unwrap_or("/");
+            format!("{}://{}{path_only}{trimmed}", base.scheme, base.host_header)
+        } else {
+            let next_path = normalize_relative_path(&base.path_and_query, trimmed);
+            format!("{}://{}{next_path}", base.scheme, base.host_header)
+        }
+    };
+
+    if !is_safe_http_url(&resolved) {
+        return None;
+    }
+    let parsed = ParsedUrl::parse(&resolved).ok()?;
+    if parsed.scheme != "http" && parsed.scheme != "https" {
+        return None;
+    }
+    Some(resolved)
+}
+
+fn apply_redirect_hop(request: &mut NativeHttpRequest, status: u16, next_url: String) {
+    let origin_changed = match (ParsedUrl::parse(&request.url), ParsedUrl::parse(&next_url)) {
+        (Ok(prev), Ok(next)) => {
+            prev.scheme != next.scheme || prev.host_port_lowercase() != next.host_port_lowercase()
+        }
+        _ => true,
+    };
+    if origin_changed {
+        request.headers.retain(|k, _| {
+            !k.eq_ignore_ascii_case("authorization")
+                && !k.eq_ignore_ascii_case("cookie")
+                && !k.eq_ignore_ascii_case("proxy-authorization")
+        });
+    }
+    let method_upper = request.method.trim().to_ascii_uppercase();
+    let rewrite_to_get = (status == 303 && method_upper != "GET" && method_upper != "HEAD")
+        || (matches!(status, 301 | 302) && method_upper == "POST");
+    if rewrite_to_get {
+        request.method = String::from("GET");
+        request.body = None;
+        request.headers.retain(|k, _| {
+            !k.eq_ignore_ascii_case("content-length") && !k.eq_ignore_ascii_case("content-type")
+        });
+    }
+    request.url = next_url;
+}
+
+fn perform_single_hop_detached(
     request: &NativeHttpRequest,
     timeout_ms: u32,
     platform: OsHttpPlatform,
 ) -> NativeHttpResponse {
-    if !is_safe_http_url(&request.url) {
-        return bad_request_response(request.call_kind, "Unsafe or non-HTTP URL rejected");
-    }
-    if !is_safe_http_method(&request.method) {
-        return bad_request_response(request.call_kind, "Invalid HTTP method");
-    }
     let trimmed_url = request.url.trim();
     let method_upper = request.method.trim().to_ascii_uppercase();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_millis(u64::from(timeout_ms))))
         .http_status_as_error(false)
-        .max_redirects(10)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
         .build();
     let agent: ureq::Agent = config.into();
 
@@ -842,6 +1031,53 @@ fn perform_outbound_detached(
     )
 }
 
+fn perform_outbound_detached(
+    request: &NativeHttpRequest,
+    timeout_ms: u32,
+    platform: OsHttpPlatform,
+    permissions: &AppPermissions,
+) -> NativeHttpResponse {
+    let mut current = request.clone();
+    for hop in 0..=MAX_REDIRECT_HOPS {
+        if !is_safe_http_url(&current.url) {
+            return bad_request_response(current.call_kind, "Unsafe or non-HTTP URL rejected");
+        }
+        if !is_safe_http_method(&current.method) {
+            return bad_request_response(current.call_kind, "Invalid HTTP method");
+        }
+        if !permissions.allows_network_url(&current.url) {
+            return forbidden_response(current.call_kind, "Permission denied: network");
+        }
+        let response = perform_single_hop_detached(&current, timeout_ms, platform);
+        if !is_redirect_status(response.status) {
+            return response;
+        }
+        let location = response
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .map(|(_, v)| v.trim())
+            .filter(|v| !v.is_empty());
+        let Some(raw_location) = location else {
+            return response;
+        };
+        if hop >= MAX_REDIRECT_HOPS {
+            return bad_request_response(current.call_kind, "Too many HTTP redirects");
+        }
+        let Some(next_url) = resolve_redirect_url(&current.url, raw_location) else {
+            return bad_request_response(
+                current.call_kind,
+                "Unsafe or non-HTTP redirect target rejected",
+            );
+        };
+        if !permissions.allows_network_url(&next_url) {
+            return forbidden_response(current.call_kind, "Permission denied: network redirect");
+        }
+        apply_redirect_hop(&mut current, response.status, next_url);
+    }
+    bad_request_response(current.call_kind, "Too many HTTP redirects")
+}
+
 fn not_found_response(call_kind: NativeHttpCallKind) -> NativeHttpResponse {
     NativeHttpResponse {
         status: 404,
@@ -852,6 +1088,26 @@ fn not_found_response(call_kind: NativeHttpCallKind) -> NativeHttpResponse {
         call_kind,
         cached: false,
     }
+}
+
+fn curl_supports_http2() -> bool {
+    static SUPPORTS_HTTP2: OnceLock<bool> = OnceLock::new();
+    *SUPPORTS_HTTP2.get_or_init(|| {
+        Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .is_some_and(|o| {
+                let text = String::from_utf8_lossy(&o.stdout);
+                text.lines().any(|line| {
+                    line.starts_with("Features:")
+                        && line.split_whitespace().any(|feat| feat == "HTTP2")
+                })
+            })
+    })
 }
 
 fn execute_curl_fallback(
@@ -868,19 +1124,18 @@ fn execute_curl_fallback(
     let clean_url = request.url.trim();
     let clean_method = request.method.trim().to_ascii_uppercase();
     let timeout_secs = timeout_ms.div_ceil(1000).max(1).to_string();
+    #[allow(clippy::literal_string_with_formatting_args)]
+    let write_out = r"\n__NG_STATUS__:%{http_code}\n__NG_REDIRECT__:%{redirect_url}";
     let mut cmd = Command::new("curl");
+    cmd.args(["-s", "--proto", "=http,https"]);
+    if curl_supports_http2() {
+        cmd.arg("--http2");
+    }
     cmd.args([
-        "-s",
-        "-L",
-        "--proto",
-        "=http,https",
-        "--proto-redir",
-        "=http,https",
-        "--http2",
         "--max-time",
         &timeout_secs,
         "-w",
-        "\n__NG_STATUS__:%{http_code}",
+        write_out,
         "-X",
         &clean_method,
     ]);
@@ -917,15 +1172,26 @@ fn execute_curl_fallback(
         && output.status.success()
     {
         let full = String::from_utf8_lossy(&output.stdout);
-        let (body, status) = match full.rsplit_once("\n__NG_STATUS__:") {
-            Some((b, code)) => (b.to_string(), code.trim().parse::<u16>().unwrap_or(200)),
-            None => (full.into_owned(), 200),
+        let (before_redir, redirect_url) = match full.rsplit_once("\n__NG_REDIRECT__:") {
+            Some((prefix, redir)) => (prefix.strip_suffix('\r').unwrap_or(prefix), redir.trim()),
+            None => (full.as_ref(), ""),
         };
+        let (body, status) = match before_redir.rsplit_once("\n__NG_STATUS__:") {
+            Some((b, code)) => (
+                b.strip_suffix('\r').unwrap_or(b).to_string(),
+                code.trim().parse::<u16>().unwrap_or(200),
+            ),
+            None => (before_redir.to_string(), 200),
+        };
+        let mut headers = HashMap::new();
+        if !redirect_url.is_empty() {
+            headers.insert(String::from("location"), redirect_url.to_string());
+        }
         return NativeHttpResponse {
             status,
             status_text: default_reason_phrase(status),
             body,
-            headers: HashMap::new(),
+            headers,
             transport: String::from(transport),
             call_kind: request.call_kind,
             cached: false,
@@ -1019,6 +1285,11 @@ impl NativeHttpEngine {
 }
 
 #[cfg(test)]
+pub(crate) const fn has_live_outbound_http_transport() -> bool {
+    true
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1101,7 +1372,12 @@ mod tests {
             Some("true")
         );
         assert_eq!(
-            NativeHttpEngine::download_files_parallel_with(4, 1000, &[]),
+            NativeHttpEngine::download_files_parallel_with(
+                4,
+                1000,
+                &AppPermissions::allow_all_sandboxed(),
+                &[]
+            ),
             Vec::<bool>::new()
         );
     }
@@ -1192,6 +1468,7 @@ mod tests {
         let flags = NativeHttpEngine::download_files_parallel_with(
             4,
             1000,
+            &AppPermissions::allow_all_sandboxed(),
             &[(
                 String::from("file:///etc/passwd"),
                 PathBuf::from("/tmp/ng_native_should_never_write.txt"),
@@ -1203,7 +1480,12 @@ mod tests {
     #[test]
     fn empty_parallel_downloads_and_unmatched_routes_behave_cleanly() {
         assert_eq!(
-            NativeHttpEngine::download_files_parallel_with(2, 500, &[]),
+            NativeHttpEngine::download_files_parallel_with(
+                2,
+                500,
+                &AppPermissions::allow_all_sandboxed(),
+                &[]
+            ),
             Vec::<bool>::new()
         );
 
@@ -1211,5 +1493,270 @@ mod tests {
         let req = NativeHttpRequest::new("DELETE", "http://127.0.0.1:0/missing/99");
         let res = engine.execute_http(&req);
         assert!(res.status >= 400);
+    }
+
+    #[test]
+    fn enforces_network_allow_hosts_for_single_batch_and_parallel_downloads() {
+        let perms = AppPermissions {
+            network: true,
+            network_allow_hosts: vec![String::from("api.allowed.example")],
+            ..AppPermissions::minimal()
+        };
+        let mut engine = NativeHttpEngine::with_permissions(perms.clone());
+        engine.register_http_endpoint(
+            "GET",
+            "https://api.allowed.example/ok",
+            200,
+            r#"{"ok":true}"#,
+        );
+        engine.register_http_endpoint(
+            "GET",
+            "https://evil.blocked.example/secret",
+            200,
+            r#"{"leaked":true}"#,
+        );
+
+        let allowed = engine.execute_http(&NativeHttpRequest::new(
+            "GET",
+            "https://api.allowed.example/ok",
+        ));
+        assert_eq!(allowed.status, 200);
+
+        let denied = engine.execute_http(&NativeHttpRequest::new(
+            "GET",
+            "https://evil.blocked.example/secret",
+        ));
+        assert_eq!(denied.status, 403);
+        assert_eq!(denied.transport, "host-denied");
+
+        let batch = engine.execute_batch(&[
+            NativeHttpRequest::new("GET", "https://api.allowed.example/ok"),
+            NativeHttpRequest::new("GET", "https://evil.blocked.example/secret"),
+        ]);
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0].status, 200);
+        assert_eq!(batch[1].status, 403);
+
+        let flags = NativeHttpEngine::download_files_parallel_with(
+            4,
+            1000,
+            &perms,
+            &[(
+                String::from("https://evil.blocked.example/image.png"),
+                PathBuf::from("/tmp/ng_native_disallowed_download.tmp"),
+            )],
+        );
+        assert_eq!(flags, vec![false]);
+    }
+
+    #[test]
+    fn resolves_and_validates_redirect_urls() {
+        assert_eq!(
+            resolve_redirect_url("http://127.0.0.1:8080/a/b", "/final").as_deref(),
+            Some("http://127.0.0.1:8080/final")
+        );
+        assert_eq!(
+            resolve_redirect_url("https://api.example.com/v1/items", "../v2/items?x=1").as_deref(),
+            Some("https://api.example.com/v2/items?x=1")
+        );
+        assert_eq!(
+            resolve_redirect_url("https://api.example.com/a", "//cdn.example.com/b").as_deref(),
+            Some("https://cdn.example.com/b")
+        );
+        assert_eq!(
+            resolve_redirect_url("http://127.0.0.1:8080/a", "HTTP://127.0.0.1:9090/b").as_deref(),
+            Some("http://127.0.0.1:9090/b")
+        );
+        assert!(resolve_redirect_url("http://127.0.0.1:8080/a", "file:///etc/passwd").is_none());
+        assert!(
+            resolve_redirect_url("http://127.0.0.1:8080/a", "gopher://127.0.0.1:70/1").is_none()
+        );
+        assert!(resolve_redirect_url("http://127.0.0.1:8080/a", "javascript:alert(1)").is_none());
+        assert!(resolve_redirect_url("http://127.0.0.1:8080/a", "http://bad host/x").is_none());
+    }
+
+    fn spawn_redirect_test_servers() -> (
+        u16,
+        u16,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<std::sync::atomic::AtomicBool>,
+        std::thread::JoinHandle<()>,
+        std::thread::JoinHandle<()>,
+    ) {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicBool, AtomicUsize};
+
+        let disallowed_listener = TcpListener::bind("127.0.0.1:0").expect("bind disallowed");
+        let disallowed_port = disallowed_listener.local_addr().unwrap().port();
+        disallowed_listener.set_nonblocking(true).unwrap();
+        let disallowed_hits = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+
+        let d_hits = Arc::clone(&disallowed_hits);
+        let d_stop = Arc::clone(&stop);
+        let disallowed_thread = std::thread::spawn(move || {
+            while !d_stop.load(Ordering::SeqCst) {
+                if let Ok((mut stream, _)) = disallowed_listener.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                    d_hits.fetch_add(1, Ordering::SeqCst);
+                    let mut buf = [0u8; 512];
+                    let _ = stream.read(&mut buf);
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nLEAKED",
+                    );
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                } else {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        });
+
+        let allowed_listener = TcpListener::bind("127.0.0.1:0").expect("bind allowed");
+        let allowed_port = allowed_listener.local_addr().unwrap().port();
+        allowed_listener.set_nonblocking(true).unwrap();
+        let a_stop = Arc::clone(&stop);
+        let allowed_thread = std::thread::spawn(move || {
+            while !a_stop.load(Ordering::SeqCst) {
+                if let Ok((mut stream, _)) = allowed_listener.accept() {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                    let mut buf = [0u8; 1024];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|l| l.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let resp = match path {
+                        "/final" => String::from(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
+                        ),
+                        "/redir-ok" => String::from(
+                            "HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        ),
+                        "/redir-to-disallowed" => format!(
+                            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{disallowed_port}/v4\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        ),
+                        "/redir-file" => String::from(
+                            "HTTP/1.1 302 Found\r\nLocation: file:///etc/passwd\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        ),
+                        "/redir-loop" => String::from(
+                            "HTTP/1.1 302 Found\r\nLocation: /redir-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        ),
+                        _ => String::from(
+                            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        ),
+                    };
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                } else {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        });
+
+        (
+            allowed_port,
+            disallowed_port,
+            disallowed_hits,
+            stop,
+            allowed_thread,
+            disallowed_thread,
+        )
+    }
+
+    fn curl_is_available() -> bool {
+        Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    #[test]
+    fn follows_allowed_redirects_and_blocks_disallowed_cross_host_and_loops() {
+        if !has_live_outbound_http_transport() {
+            return;
+        }
+        let (
+            allowed_port,
+            _disallowed_port,
+            disallowed_hits,
+            stop,
+            allowed_thread,
+            disallowed_thread,
+        ) = spawn_redirect_test_servers();
+
+        let perms = AppPermissions {
+            network: true,
+            network_allow_hosts: vec![format!("127.0.0.1:{allowed_port}")],
+            ..AppPermissions::minimal()
+        };
+        let mut engine = NativeHttpEngine::with_permissions(perms);
+
+        let ok_res = engine.execute_http(&NativeHttpRequest::new(
+            "GET",
+            format!("http://127.0.0.1:{allowed_port}/redir-ok"),
+        ));
+        assert_eq!(ok_res.status, 200);
+        assert_eq!(ok_res.body, r#"{"ok":true}"#);
+        assert_eq!(ok_res.transport, OsHttpPlatform::current().as_str());
+
+        let blocked_redir = engine.execute_http(&NativeHttpRequest::new(
+            "GET",
+            format!("http://127.0.0.1:{allowed_port}/redir-to-disallowed"),
+        ));
+        assert_eq!(blocked_redir.status, 403);
+
+        let blocked_file = engine.execute_http(&NativeHttpRequest::new(
+            "GET",
+            format!("http://127.0.0.1:{allowed_port}/redir-file"),
+        ));
+        assert_eq!(blocked_file.status, 400);
+
+        let blocked_loop = engine.execute_http(&NativeHttpRequest::new(
+            "GET",
+            format!("http://127.0.0.1:{allowed_port}/redir-loop"),
+        ));
+        assert_eq!(blocked_loop.status, 400);
+
+        // Also explicitly exercise the curl fallback path to verify it does not follow redirects.
+        if curl_is_available() {
+            let curl_single_hop = execute_curl_fallback(
+                &NativeHttpRequest::new(
+                    "GET",
+                    format!("http://127.0.0.1:{allowed_port}/redir-to-disallowed"),
+                ),
+                5_000,
+                OsHttpPlatform::MacOsUrlSession,
+            );
+            assert_eq!(
+                curl_single_hop.status, 302,
+                "expected 302 from curl fallback, got {curl_single_hop:?}"
+            );
+            assert!(
+                curl_single_hop
+                    .headers
+                    .get("location")
+                    .is_some_and(|v| !v.is_empty()),
+                "expected non-empty location header from curl fallback, got {curl_single_hop:?}"
+            );
+        }
+
+        stop.store(true, Ordering::SeqCst);
+        let _ = allowed_thread.join();
+        let _ = disallowed_thread.join();
+
+        assert_eq!(
+            disallowed_hits.load(Ordering::SeqCst),
+            0,
+            "Disallowed listener must receive zero requests"
+        );
     }
 }

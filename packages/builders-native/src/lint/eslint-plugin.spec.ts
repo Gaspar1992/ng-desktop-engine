@@ -9,10 +9,7 @@ import { describe, expect, it } from 'vitest';
 import ngDesktopEslintPlugin, { createNativeEslintConfig } from './eslint-plugin.mjs';
 
 const ROOT_DIR = process.cwd();
-const OXLINT_BIN = resolve(
-  ROOT_DIR,
-  process.platform === 'win32' ? 'node_modules/.bin/oxlint.cmd' : 'node_modules/.bin/oxlint',
-);
+const OXLINT_CLI = resolve(ROOT_DIR, 'node_modules/oxlint/bin/oxlint');
 const PLUGIN_PATH = resolve(ROOT_DIR, 'packages/builders-native/src/lint/eslint-plugin.mjs');
 
 function lintTemplate(html: string) {
@@ -252,8 +249,8 @@ describe('@ng-desktop/builders/eslint', () => {
         );
 
         const validOut = execFileSync(
-          OXLINT_BIN,
-          ['-c', join(workDir, '.oxlintrc.json'), validFile],
+          process.execPath,
+          [OXLINT_CLI, '-c', join(workDir, '.oxlintrc.json'), validFile],
           {
             encoding: 'utf8',
           },
@@ -263,9 +260,13 @@ describe('@ng-desktop/builders/eslint', () => {
         let failedOutput = '';
         let exitCode = 0;
         try {
-          execFileSync(OXLINT_BIN, ['-c', join(workDir, '.oxlintrc.json'), invalidFile], {
-            encoding: 'utf8',
-          });
+          execFileSync(
+            process.execPath,
+            [OXLINT_CLI, '-c', join(workDir, '.oxlintrc.json'), invalidFile],
+            {
+              encoding: 'utf8',
+            },
+          );
         } catch (err: unknown) {
           const execErr = err as { status?: number; stdout?: string; stderr?: string };
           exitCode = execErr.status ?? 1;
