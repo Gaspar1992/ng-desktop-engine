@@ -9,8 +9,6 @@ use crate::engine::{EventMask, NativeEvent, NodeId, RenderCommand};
 use crate::ffi_dl::DynLib;
 use crate::platforms::PlatformBackend;
 use crate::platforms::layout_solver::LayoutRect;
-#[cfg(target_os = "macos")]
-use crate::platforms::layout_solver::compute_parent_relative_bounds;
 use crate::platforms::retained_backend::{RetainedNativeDriver, RetainedSceneBackend};
 use crate::platforms::scene_state::{NativeSceneNode, NativeSceneState};
 use std::collections::{HashMap, HashSet};
@@ -50,6 +48,8 @@ struct AppKitFfiDriver {
     live_handles: HashMap<NodeId, AppKitHandle>,
     #[cfg(target_os = "macos")]
     live_toplevels: HashSet<NodeId>,
+    #[cfg(target_os = "macos")]
+    last_applied_bounds: HashMap<NodeId, LayoutRect>,
 }
 
 impl AppKitFfiDriver {
@@ -91,6 +91,7 @@ impl AppKitFfiDriver {
                 live_active: false,
                 live_handles: HashMap::new(),
                 live_toplevels: HashSet::new(),
+                last_applied_bounds: HashMap::new(),
             };
         };
 
@@ -117,6 +118,7 @@ impl AppKitFfiDriver {
             live_active,
             live_handles: HashMap::new(),
             live_toplevels: HashSet::new(),
+            last_applied_bounds: HashMap::new(),
         };
         if ffi_loaded {
             for class_name in [
@@ -304,6 +306,7 @@ impl AppKitFfiDriver {
             };
             if let Some(handle) = created {
                 self.live_handles.insert(id, handle);
+                self.last_applied_bounds.remove(&id);
             }
         }
     }
@@ -333,17 +336,20 @@ impl AppKitFfiDriver {
     fn unregister_node(&mut self, id: NodeId) {
         self.bindings.remove(&id);
         #[cfg(target_os = "macos")]
-        if self.live_active
-            && let Some(sys) = &self.live_sys
         {
-            let is_top = self.live_toplevels.remove(&id);
-            if let Some(h) = self.live_handles.remove(&id) {
-                if is_top {
-                    sys.close_window(h);
-                } else {
-                    sys.remove_from_superview(h);
+            self.last_applied_bounds.remove(&id);
+            if self.live_active
+                && let Some(sys) = &self.live_sys
+            {
+                let is_top = self.live_toplevels.remove(&id);
+                if let Some(h) = self.live_handles.remove(&id) {
+                    if is_top {
+                        sys.close_window(h);
+                    } else {
+                        sys.remove_from_superview(h);
+                    }
+                    sys.release(h);
                 }
-                sys.release(h);
             }
         }
     }
@@ -370,24 +376,22 @@ impl AppKitFfiDriver {
     }
 
     #[cfg(target_os = "macos")]
-    fn apply_live_layout(
-        &self,
-        state: &NativeSceneState,
-        layout_rects: &HashMap<NodeId, LayoutRect>,
-    ) {
+    fn apply_live_layout(&mut self, changed_parent_rects: &HashMap<NodeId, LayoutRect>) {
         if !self.live_active {
             return;
         }
         let Some(sys) = &self.live_sys else {
             return;
         };
-        let rel_rects = compute_parent_relative_bounds(state, layout_rects, true);
-        for (&node_id, rect) in &rel_rects {
+        for (&node_id, &rect) in changed_parent_rects {
             if self.live_toplevels.contains(&node_id) {
                 continue;
             }
-            if let Some(&handle) = self.live_handles.get(&node_id) {
+            if let Some(&handle) = self.live_handles.get(&node_id)
+                && self.last_applied_bounds.get(&node_id).copied() != Some(rect)
+            {
                 sys.set_frame(handle, rect.to_ns_rect());
+                self.last_applied_bounds.insert(node_id, rect);
             }
         }
     }
@@ -525,6 +529,10 @@ impl RetainedNativeDriver for AppKitFfiDriver {
             .collect()
     }
 
+    fn flip_y_for_cocoa(&self) -> bool {
+        true
+    }
+
     fn register_node(&mut self, id: NodeId, mapped_tag: &'static str) {
         Self::register_node(self, id, mapped_tag);
     }
@@ -557,32 +565,35 @@ impl RetainedNativeDriver for AppKitFfiDriver {
     }
 
     fn apply_live_layout(
-        &self,
-        state: &NativeSceneState,
-        layout_rects: &HashMap<NodeId, LayoutRect>,
+        &mut self,
+        _state: &NativeSceneState,
+        changed_parent_rects: &HashMap<NodeId, LayoutRect>,
     ) {
         #[cfg(target_os = "macos")]
-        Self::apply_live_layout(self, state, layout_rects);
+        Self::apply_live_layout(self, changed_parent_rects);
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (state, layout_rects);
+            let _ = changed_parent_rects;
         }
     }
 
     fn shutdown(&mut self) {
         #[cfg(target_os = "macos")]
-        if self.live_active
-            && let Some(sys) = &self.live_sys
         {
-            for id in self.live_toplevels.drain() {
-                if let Some(h) = self.live_handles.remove(&id) {
-                    sys.close_window(h);
+            if self.live_active
+                && let Some(sys) = &self.live_sys
+            {
+                for id in self.live_toplevels.drain() {
+                    if let Some(h) = self.live_handles.remove(&id) {
+                        sys.close_window(h);
+                        sys.release(h);
+                    }
+                }
+                for (_, h) in self.live_handles.drain() {
                     sys.release(h);
                 }
             }
-            for (_, h) in self.live_handles.drain() {
-                sys.release(h);
-            }
+            self.last_applied_bounds.clear();
         }
     }
 }

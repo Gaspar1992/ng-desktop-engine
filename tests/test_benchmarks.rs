@@ -11,8 +11,8 @@ use ng_native_engine::engine::{NodeId, RenderCommand, RenderEngine, StyleId, Sty
 use ng_native_engine::platforms::core::canvas_commands::parse_canvas_commands;
 use ng_native_engine::platforms::core::canvas_gpu::parse_gpu_commands;
 use ng_native_engine::platforms::{
-    GtkLinuxBackend, HeadlessBackend, NativeSceneState, PlatformBackend, default_map_native_widget,
-    solve_scene_layout,
+    GtkLinuxBackend, HeadlessBackend, NativeSceneState, PlatformBackend, WinUiBackend,
+    compute_parent_relative_bounds, default_map_native_widget, solve_scene_layout,
 };
 use ng_native_engine::runtime::JsRuntime;
 use ng_native_engine::runtime::codec::{BinaryOpCodec, CommandCodec, WireOp};
@@ -176,6 +176,127 @@ fn bench_security_100k() -> f64 {
     ms
 }
 
+fn bench_retained_paint_only_1k() -> (f64, f64) {
+    let mut backend = WinUiBackend::new_headless();
+    let win = NodeId {
+        index: 0,
+        generation: 1,
+    };
+    let root_box = NodeId {
+        index: 1,
+        generation: 1,
+    };
+    let canvas = NodeId {
+        index: 2,
+        generation: 1,
+    };
+    let label = NodeId {
+        index: 3,
+        generation: 1,
+    };
+
+    let mut init_cmds = Vec::with_capacity(2_005);
+    init_cmds.push(RenderCommand::CreateWidget {
+        id: win,
+        tag: String::from("ng-window"),
+    });
+    init_cmds.push(RenderCommand::CreateWidget {
+        id: root_box,
+        tag: String::from("ng-box"),
+    });
+    init_cmds.push(RenderCommand::AppendChild {
+        parent: win,
+        child: root_box,
+    });
+    init_cmds.push(RenderCommand::CreateWidget {
+        id: canvas,
+        tag: String::from("ng-canvas"),
+    });
+    init_cmds.push(RenderCommand::AppendChild {
+        parent: root_box,
+        child: canvas,
+    });
+    init_cmds.push(RenderCommand::CreateWidget {
+        id: label,
+        tag: String::from("ng-label"),
+    });
+    init_cmds.push(RenderCommand::AppendChild {
+        parent: root_box,
+        child: label,
+    });
+    for i in 4..1_000 {
+        let id = NodeId {
+            index: i,
+            generation: 1,
+        };
+        init_cmds.push(RenderCommand::CreateWidget {
+            id,
+            tag: String::from("ng-label"),
+        });
+        init_cmds.push(RenderCommand::AppendChild {
+            parent: root_box,
+            child: id,
+        });
+    }
+    backend.flush_commands(&init_cmds);
+    assert_eq!(backend.control_count(), 1_000);
+    assert!(backend.get_layout_rect(canvas).is_some());
+
+    let paint_batches: Vec<[RenderCommand; 2]> = (0..100)
+        .map(|frame| {
+            [
+                RenderCommand::SetAttribute {
+                    node: canvas,
+                    key: String::from("commands"),
+                    value: format!(
+                        r##"[{{"op":"clear","color":"#0f172a"}},{{"op":"rect","x":{frame},"y":10,"width":32,"height":32,"fill":"#38bdf8"}}]"##
+                    ),
+                },
+                RenderCommand::SetText {
+                    id: label,
+                    text: format!("Frame {frame}"),
+                },
+            ]
+        })
+        .collect();
+
+    // Simulated un-gated baseline: every paint-only flush also runs full-tree layout solve + bounds conversion.
+    let t_baseline = Instant::now();
+    for batch in &paint_batches {
+        backend.flush_commands(batch);
+        let solved = solve_scene_layout(backend.scene_state(), win, 1020, 720);
+        let rel = compute_parent_relative_bounds(backend.scene_state(), &solved, false);
+        assert_eq!(rel.len(), 1_000);
+    }
+    let baseline_ms = t_baseline.elapsed().as_secs_f64() * 1000.0;
+
+    // Post-fix dirty-gated path: paint-only flushes skip layout solve & bounds recomputation.
+    let t_gated = Instant::now();
+    for batch in &paint_batches {
+        backend.flush_commands(batch);
+    }
+    let gated_ms = t_gated.elapsed().as_secs_f64() * 1000.0;
+
+    assert!(
+        gated_ms < baseline_ms,
+        "Expected dirty-gated paint-only flushes ({gated_ms:.2}ms) to be faster than un-gated baseline ({baseline_ms:.2}ms)"
+    );
+    (baseline_ms, gated_ms)
+}
+
+#[test]
+fn benchmark_retained_paint_only_1k_nodes() {
+    let (baseline_ms, gated_ms) = bench_retained_paint_only_1k();
+    let speedup = if gated_ms > 0.0 {
+        baseline_ms / gated_ms
+    } else {
+        0.0
+    };
+    println!(
+        "[Bench Retained 1k x 100 paint-only] baseline_ungated_ms={baseline_ms:.2} post_fix_gated_ms={gated_ms:.2} speedup={speedup:.1}x"
+    );
+}
+
 #[test]
 fn benchmark_full_rust_engine_stack() {
     let arena_ms = bench_arena_10k();
@@ -184,10 +305,11 @@ fn benchmark_full_rust_engine_stack() {
     let canvas_gpu_ms = bench_canvas_gpu_1k();
     let sqlite_ms = bench_sqlite_1k();
     let security_ms = bench_security_100k();
+    let (retained_baseline_ms, retained_gated_ms) = bench_retained_paint_only_1k();
     let rss_kb = read_linux_vm_rss_kb().unwrap_or(0);
 
     println!(
-        "[Bench Rust] arena_10k_ms={arena_ms:.2} codec_10k_ms={codec_ms:.2} codec_bytes={codec_bytes} canvas2d_5k_ms={canvas2d_ms:.2} canvas_gpu_1k_ms={canvas_gpu_ms:.2} sqlite_1k_ms={sqlite_ms:.2} security_100k_ms={security_ms:.2} security=PASS vm_rss_kb={rss_kb}"
+        "[Bench Rust] arena_10k_ms={arena_ms:.2} codec_10k_ms={codec_ms:.2} codec_bytes={codec_bytes} canvas2d_5k_ms={canvas2d_ms:.2} canvas_gpu_1k_ms={canvas_gpu_ms:.2} sqlite_1k_ms={sqlite_ms:.2} security_100k_ms={security_ms:.2} retained_1k_baseline_ms={retained_baseline_ms:.2} retained_1k_gated_ms={retained_gated_ms:.2} security=PASS vm_rss_kb={rss_kb}"
     );
 }
 
