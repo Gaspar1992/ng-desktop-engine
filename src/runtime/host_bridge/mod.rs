@@ -962,6 +962,18 @@ mod tests {
                 .handle_service_call(r#"{"action":"secretGet","key":"jwt"}"#)
                 .contains(r#""value":null"#)
         );
+        for bad_req in [
+            r#"{"action":"secretGet","key":"--help"}"#,
+            r#"{"action":"secretGet","key":" --help"}"#,
+            r#"{"action":"secretSet","key":"--collection=session","value":"sentinel-marker"}"#,
+            r#"{"action":"secretDelete","key":"-a"}"#,
+        ] {
+            let res = bridge.handle_service_call(bad_req);
+            assert!(
+                res.contains(r#""ok":false"#),
+                "expected error for {bad_req}, got {res}"
+            );
+        }
         let power = bridge.handle_service_call(r#"{"action":"powerGetStatus"}"#);
         assert!(power.contains(r#""onBattery":"#), "{power}");
     }

@@ -12,31 +12,42 @@ pub struct NativeSecureStorage {
 impl NativeSecureStorage {
     #[must_use]
     pub fn new(app_id: &str) -> Self {
-        let trimmed = app_id.trim();
+        let sanitized = Self::validate_identifier(app_id, "App ID")
+            .unwrap_or_else(|_| String::from("ng-desktop-app"));
         Self {
-            app_id: if trimmed.is_empty() {
-                String::from("ng-desktop-app")
-            } else {
-                trimmed.to_string()
-            },
+            app_id: sanitized,
             memory_store: HashMap::new(),
         }
     }
 
-    fn validate_key(key: &str) -> Result<String, String> {
-        let clean = key.trim();
+    fn is_allowed_identifier_char(ch: char) -> bool {
+        ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | ':' | '/' | '-')
+    }
+
+    fn validate_identifier(raw: &str, label: &str) -> Result<String, String> {
+        let clean = raw.trim();
         if clean.is_empty() {
-            return Err(String::from("Secret key must not be empty"));
+            return Err(format!("{label} must not be empty"));
         }
         if clean.len() > 256 {
-            return Err(String::from("Secret key exceeds 256 bytes"));
+            return Err(format!("{label} exceeds 256 bytes"));
         }
         if clean.chars().any(char::is_control) {
-            return Err(String::from(
-                "Secret key must not contain control characters",
+            return Err(format!("{label} must not contain control characters"));
+        }
+        if clean.starts_with('-') {
+            return Err(format!("{label} must not start with '-'"));
+        }
+        if !clean.chars().all(Self::is_allowed_identifier_char) {
+            return Err(format!(
+                "{label} contains invalid characters (allowed: A-Z, a-z, 0-9, '.', '_', ':', '/', '-')"
             ));
         }
         Ok(clean.to_string())
+    }
+
+    fn validate_key(key: &str) -> Result<String, String> {
+        Self::validate_identifier(key, "Secret key")
     }
 
     #[cfg(not(test))]
@@ -94,12 +105,62 @@ impl NativeSecureStorage {
     }
 }
 
+#[cfg(any(all(not(test), target_os = "linux"), test))]
+fn linux_lookup_args<'a>(app_id: &'a str, key: &'a str) -> [&'a str; 6] {
+    ["lookup", "--", "application", app_id, "key", key]
+}
+
+#[cfg(any(all(not(test), target_os = "linux"), test))]
+fn linux_store_args<'a>(label: &'a str, app_id: &'a str, key: &'a str) -> [&'a str; 8] {
+    [
+        "store",
+        "--label",
+        label,
+        "--",
+        "application",
+        app_id,
+        "key",
+        key,
+    ]
+}
+
+#[cfg(any(all(not(test), target_os = "linux"), test))]
+fn linux_clear_args<'a>(app_id: &'a str, key: &'a str) -> [&'a str; 6] {
+    ["clear", "--", "application", app_id, "key", key]
+}
+
+#[cfg(any(all(not(test), target_os = "macos"), test))]
+fn escape_security_interactive_arg(input: &str) -> String {
+    let mut escaped = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => escaped.push_str(r"\\"),
+            '"' => escaped.push_str(r#"\""#),
+            '\n' => escaped.push_str(r"\n"),
+            '\r' => escaped.push_str(r"\r"),
+            '\0' => {}
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+#[cfg(any(all(not(test), target_os = "macos"), test))]
+fn macos_add_generic_password_stdin(app_id: &str, key: &str, value: &str) -> String {
+    format!(
+        "add-generic-password -U -a \"{}\" -s \"{}\" -w \"{}\"\n",
+        escape_security_interactive_arg(key),
+        escape_security_interactive_arg(app_id),
+        escape_security_interactive_arg(value),
+    )
+}
+
 #[cfg(not(test))]
 fn os_keychain_get(app_id: &str, key: &str) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
         let output = std::process::Command::new("secret-tool")
-            .args(["lookup", "application", app_id, "key", key])
+            .args(linux_lookup_args(app_id, key))
             .output()
             .ok()?;
         if !output.status.success() {
@@ -135,15 +196,7 @@ fn os_keychain_set(app_id: &str, key: &str, value: &str) -> bool {
         use std::process::{Command, Stdio};
         let label = format!("{app_id}: {key}");
         let Ok(mut child) = Command::new("secret-tool")
-            .args([
-                "store",
-                "--label",
-                &label,
-                "application",
-                app_id,
-                "key",
-                key,
-            ])
+            .args(linux_store_args(&label, app_id, key))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -158,19 +211,26 @@ fn os_keychain_set(app_id: &str, key: &str, value: &str) -> bool {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("security")
-            .args([
-                "add-generic-password",
-                "-U",
-                "-a",
-                key,
-                "-s",
-                app_id,
-                "-w",
-                value,
-            ])
-            .status()
-            .is_ok_and(|s| s.success())
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let cmd_line = macos_add_generic_password_stdin(app_id, key, value);
+        let Ok(mut child) = Command::new("security")
+            .arg("-i")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+        if let Some(mut stdin) = child.stdin.take()
+            && stdin.write_all(cmd_line.as_bytes()).is_err()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return false;
+        }
+        child.wait().is_ok_and(|s| s.success())
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -184,7 +244,7 @@ fn os_keychain_delete(app_id: &str, key: &str) -> bool {
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("secret-tool")
-            .args(["clear", "application", app_id, "key", key])
+            .args(linux_clear_args(app_id, key))
             .status()
             .is_ok_and(|s| s.success())
     }
@@ -219,22 +279,115 @@ fn os_keychain_delete(_app_id: &str, _key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::NativeSecureStorage;
+    use super::{
+        NativeSecureStorage, escape_security_interactive_arg, linux_clear_args, linux_lookup_args,
+        linux_store_args, macos_add_generic_password_stdin,
+    };
 
     #[test]
     fn validates_keys_and_roundtrips_secrets() {
         let mut store = NativeSecureStorage::new("ng-secure-test");
         assert!(store.set("", "val").is_err());
         assert!(store.set("bad\nkey", "val").is_err());
+        assert!(store.set(&"a".repeat(257), "val").is_err());
+        assert!(store.set("space key", "val").is_err());
+        assert!(store.set("bad\"key", "val").is_err());
 
-        assert_eq!(store.get("api_token").unwrap(), None);
-        store.set("api_token", "tok_12345").unwrap();
+        for valid_key in ["api_token", "oauth:my-service", "user.profile/v2-key"] {
+            assert_eq!(store.get(valid_key).unwrap(), None);
+            store.set(valid_key, "tok_12345").unwrap();
+            assert_eq!(
+                store.get(valid_key).unwrap(),
+                Some(String::from("tok_12345"))
+            );
+            assert!(store.delete(valid_key).unwrap());
+            assert!(!store.delete(valid_key).unwrap());
+            assert_eq!(store.get(valid_key).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn rejects_leading_dash_keys_across_get_set_and_delete() {
+        let mut store = NativeSecureStorage::new("ng-secure-test");
+        for bad_key in [
+            "--help",
+            "--collection=session",
+            "-a",
+            " --help",
+            "\t-v",
+            "   --collection=login  ",
+        ] {
+            assert!(
+                store.get(bad_key).is_err(),
+                "get should reject leading-dash key {bad_key:?}"
+            );
+            assert!(
+                store.set(bad_key, "sentinel-marker").is_err(),
+                "set should reject leading-dash key {bad_key:?}"
+            );
+            assert!(
+                store.delete(bad_key).is_err(),
+                "delete should reject leading-dash key {bad_key:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sanitizes_unsafe_app_ids() {
         assert_eq!(
-            store.get("api_token").unwrap(),
-            Some(String::from("tok_12345"))
+            NativeSecureStorage::new("com.example.my-app").app_id,
+            "com.example.my-app"
         );
-        assert!(store.delete("api_token").unwrap());
-        assert!(!store.delete("api_token").unwrap());
-        assert_eq!(store.get("api_token").unwrap(), None);
+        for invalid in ["", "   ", "--help", " -x", "bad\napp", "has space"] {
+            assert_eq!(
+                NativeSecureStorage::new(invalid).app_id,
+                "ng-desktop-app",
+                "invalid app_id {invalid:?} should fall back to default"
+            );
+        }
+    }
+
+    #[test]
+    fn linux_secret_tool_args_include_end_of_options_delimiter() {
+        assert_eq!(
+            linux_lookup_args("my-app", "api_token"),
+            ["lookup", "--", "application", "my-app", "key", "api_token"]
+        );
+        assert_eq!(
+            linux_store_args("my-app: api_token", "my-app", "api_token"),
+            [
+                "store",
+                "--label",
+                "my-app: api_token",
+                "--",
+                "application",
+                "my-app",
+                "key",
+                "api_token",
+            ]
+        );
+        assert_eq!(
+            linux_clear_args("my-app", "api_token"),
+            ["clear", "--", "application", "my-app", "key", "api_token"]
+        );
+    }
+
+    #[test]
+    fn macos_security_interactive_command_escapes_special_characters() {
+        assert_eq!(
+            escape_security_interactive_arg("a\"b\\c\nd\re\0f"),
+            r#"a\"b\\c\nd\ref"#
+        );
+        let cmd = macos_add_generic_password_stdin(
+            "com.example.app",
+            "oauth:my-service",
+            "sec\"ret\\line1\nline2",
+        );
+        assert_eq!(
+            cmd,
+            "add-generic-password -U -a \"oauth:my-service\" -s \"com.example.app\" -w \"sec\\\"ret\\\\line1\\nline2\"\n"
+        );
+        // Ensure exactly one trailing newline so no extra interactive command can be injected.
+        assert_eq!(cmd.matches('\n').count(), 1);
     }
 }
