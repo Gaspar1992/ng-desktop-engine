@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
   "name": "ng-desktop-engine",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "repository": "https://github.com/Gaspar1992/ng-desktop-engine",
   "docsUrl": "https://gaspar1992.github.io/ng-desktop-engine/",
   "baseHref": "/ng-desktop-engine/",
@@ -23,7 +23,7 @@
     {
       "name": "@ng-desktop/platform",
       "slug": "platform",
-      "symbolCount": 190,
+      "symbolCount": 193,
       "symbols": [
         {
           "name": "bootstrapNativeApplication",
@@ -486,6 +486,11 @@
           "signature": "class PlainTextFormatter"
         },
         {
+          "name": "VirtualHeightStore",
+          "kind": "Class",
+          "signature": "class VirtualHeightStore"
+        },
+        {
           "name": "CanvasAlphaCommand",
           "kind": "Interface",
           "signature": "interface CanvasAlphaCommand"
@@ -814,6 +819,16 @@
           "name": "VirtualGridSliceRange",
           "kind": "Interface",
           "signature": "interface VirtualGridSliceRange"
+        },
+        {
+          "name": "VirtualHeightStoreOptions",
+          "kind": "Interface",
+          "signature": "interface VirtualHeightStoreOptions"
+        },
+        {
+          "name": "VirtualHeightSyncParams",
+          "kind": "Interface",
+          "signature": "interface VirtualHeightSyncParams"
         },
         {
           "name": "VirtualSliceRange",

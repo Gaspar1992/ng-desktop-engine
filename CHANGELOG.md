@@ -5,6 +5,16 @@ This project adheres to [Conventional Commits](https://www.conventionalcommits.o
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+### Final Learning Edition — Safe Rust Refactor, Engine Performance, Security Hardening & Engineering Journal (`v0.11.0`)
+
+- **Safe Rust & MSRV 1.92 (`PR #114`, `PR #107`):** reduced Rust `unsafe` by 69.5% by migrating Linux/Windows/OS layers to `gtk4-rs`, `libadwaita`, and official Microsoft `windows` crates, upgraded `rquickjs` to `0.15.0`, and serialized live GTK4 unit tests.
+- **Security hardening (`PR #115`, `PR #128`):** centralized `network_allow_hosts` enforcement in `NativeHttpEngine` and hardened key validation and keychain subprocess calls in `NativeSecureStorage`.
+- **Engine & UI performance (`PR #119`, `PR #125`, `PR #128`):** added shared incremental `VirtualHeightStore`, reverse indexes for constant-time widget teardown, pre-sorted class-to-style index, dirty-flag gated layout solves with native bounds diffing, asynchronous RFC 6455 WebSocket handshakes, and parallel outbound HTTP batch execution.
+- **Engineering Journal, accessibility & docs portal (`PR #116`, `PR #117`, `PR #118`, `PR #123`, `PR #126`):** published `docs/ENGINEERING_JOURNAL.md` and the `/blog` learning series, centralized accessible theme tokens and shared a11y primitives, redesigned the navbar with a grouped Reference dropdown, and fixed `docs-pages` GTK4/Libadwaita headers.
+- **Final dependency maintenance (`PR #129`–`PR #135`):** consolidated final Rust (`windows` `0.101`, `notify` `9.0`) and dev-tooling (`oxlint`, `oxfmt`, `oxc-parser`, `postcss`, `@typescript-eslint/eslint-plugin`) updates to conclude the active learning case study cleanly.
+
 ## [0.10.0] - 2026-12-07
 
 ### Phase 21–23 OS Integration, `<ng-canvas>` GPU Surface, `@ng-desktop/testing`, `@ng-desktop/grid` & Angular 22 `@Service()` (`v0.10.0`)

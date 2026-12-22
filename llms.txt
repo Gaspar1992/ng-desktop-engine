@@ -1,6 +1,6 @@
 # ng-desktop-engine
 
-> Angular 22+ native desktop rendering engine (v0.10.0) compiling Angular templates, Signals, and scoped CSS directly into GTK4 / Libadwaita, Windows 11 WinUI 3, and macOS AppKit widgets powered by Rust — zero WebView, zero Electron.
+> Angular 22+ native desktop rendering engine (v0.11.0) compiling Angular templates, Signals, and scoped CSS directly into GTK4 / Libadwaita, Windows 11 WinUI 3, and macOS AppKit widgets powered by Rust — zero WebView, zero Electron.
 
 ## Core Rules for AI Coding Agents
 
@@ -41,7 +41,7 @@
 
 ## Packages
 
-- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 190 exported TypeScript symbols
+- [@ng-desktop/platform](https://gaspar1992.github.io/ng-desktop-engine/api-ts/platform.html): 193 exported TypeScript symbols
 - [@ng-desktop/forms](https://gaspar1992.github.io/ng-desktop-engine/api-ts/forms.html): 31 exported TypeScript symbols
 - [@ng-desktop/router](https://gaspar1992.github.io/ng-desktop-engine/api-ts/router.html): 18 exported TypeScript symbols
 - [@ng-desktop/http](https://gaspar1992.github.io/ng-desktop-engine/api-ts/http.html): 26 exported TypeScript symbols
