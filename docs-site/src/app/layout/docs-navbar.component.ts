@@ -57,7 +57,7 @@ import { DocsThemeService } from '../core/theme.service';
           </span>
           <span class="brand-text">
             <strong>ng-desktop</strong>
-            <span class="version-pill">v0.10.0</span>
+            <span class="version-pill">v0.11.0</span>
           </span>
         </a>
 

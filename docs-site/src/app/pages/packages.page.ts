@@ -9,7 +9,7 @@ import { DocsCodeBlockComponent } from '../shared/docs-code-block.component';
   template: `
     <div class="docs-container packages-shell">
       <header class="page-head">
-        <span class="eyebrow">npm OIDC Registry · v0.10.0</span>
+        <span class="eyebrow">npm OIDC Registry · v0.11.0</span>
         <h1>&#64;ng-desktop/* Packages &amp; Prebuilt Engine Binaries</h1>
         <p>
           Seven modular Angular &amp; tooling libraries paired with five prebuilt platform engine
