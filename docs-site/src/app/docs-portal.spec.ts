@@ -758,11 +758,11 @@ describe('ng-desktop-docs portal', () => {
     }
   });
 
-  it('exposes 4 engineering blog posts, filters BlogPage, renders BlogPostPage, and searches posts', () => {
-    expect(BLOG_POSTS.length).toBe(4);
+  it('exposes 5 engineering blog posts, filters BlogPage, renders BlogPostPage, and searches posts', () => {
+    expect(BLOG_POSTS.length).toBe(5);
     const slugs = new Set(BLOG_POSTS.map((p) => p.slug));
-    expect(slugs.size).toBe(4);
-    expect(BLOG_POSTS.map((p) => p.seriesOrder)).toEqual([1, 2, 3, 4]);
+    expect(slugs.size).toBe(5);
+    expect(BLOG_POSTS.map((p) => p.seriesOrder)).toEqual([1, 2, 3, 4, 5]);
     for (const post of BLOG_POSTS) {
       expect(post.sections.length).toBeGreaterThan(0);
     }
@@ -774,7 +774,7 @@ describe('ng-desktop-docs portal', () => {
 
     const blogFixture = TestBed.createComponent(BlogPage);
     blogFixture.detectChanges();
-    expect(blogFixture.nativeElement.querySelectorAll('.post-card').length).toBe(4);
+    expect(blogFixture.nativeElement.querySelectorAll('.post-card').length).toBe(5);
 
     blogFixture.componentInstance.activeCategory.set('Rust & FFI');
     blogFixture.detectChanges();
