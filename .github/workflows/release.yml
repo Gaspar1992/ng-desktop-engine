@@ -419,6 +419,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Install Linux GTK4 & Libadwaita dev headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            pkg-config
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
