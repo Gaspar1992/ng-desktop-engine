@@ -232,4 +232,69 @@ pub enum BorrowState {
       },
     ],
   },
+  {
+    slug: 'closing-the-experiment-v0-11-0-final-learning-edition',
+    seriesOrder: 5,
+    title:
+      'Closing the Experiment at v0.11.0: Hardening, Honest Boundaries, and What Stays With Me',
+    subtitle:
+      'Why ng-desktop-engine concludes as v0.11.0 (Final Learning Edition) instead of chasing v1.0.0—covering the 69.5% Rust unsafe reduction, final performance/security sprint, and engineering takeaways.',
+    date: '2026-12-22',
+    readingTime: '7 min read',
+    category: 'Lessons Learned',
+    tags: ['v0.11.0', 'Safe Rust', 'Performance', 'Security', 'Retrospective'],
+    summary:
+      'The closing epilogue of the series: why shipping v0.11.0 as the Final Learning Edition is more honest than v1.0.0, what went into the last hardening sprint, and the mental models worth carrying into production.',
+    relatedModules: [
+      'docs/ENGINEERING_JOURNAL.md',
+      'CHANGELOG.md',
+      'ROADMAP.md',
+      'src/platforms/',
+      'src/desktop/net/http_native.rs',
+      'src/desktop/storage/',
+    ],
+    sections: [
+      {
+        heading: 'Why v0.11.0 instead of v1.0.0',
+        paragraphs: [
+          'When a learning project reaches a clean stopping point, it is tempting to tag v1.0.0 to signal completion. In practice, v1.0.0 carries a contract: frozen public APIs, commercial code-signing, full native OS accessibility trees (AT-SPI, UI Automation, NSAccessibility), and complete parity across Linux, Windows, and macOS.',
+          'ng-desktop-engine was never meant to pretend to be a drop-in replacement for Tauri, Electron, or Slint. Shipping v0.11.0 as the Final Learning Edition keeps SemVer honest while still publishing every improvement made after v0.10.0—instead of leaving the final chapter stranded on main.',
+        ],
+      },
+      {
+        heading: 'The final hardening sprint: safe Rust, security, and engine performance',
+        paragraphs: [
+          'Before closing the repository, we spent one focused sprint making the architecture safer, faster, and cleaner to read:',
+        ],
+        bullets: [
+          '69.5% less unsafe Rust: migrated Linux GTK4/Libadwaita and Windows Win32 layers away from hand-rolled C FFI onto official crates (gtk4-rs, libadwaita, windows), bumped MSRV to 1.92, and upgraded rquickjs to 0.15.0.',
+          'Security hardening: centralized network_allow_hosts enforcement inside NativeHttpEngine and hardened key validation and keychain subprocess handling in NativeSecureStorage.',
+          'Engine and UI performance: added a shared incremental VirtualHeightStore, reverse indexes for constant-time widget teardown, a pre-sorted class-to-style index, dirty-flag gated layout solves with native bounds diffing, asynchronous RFC 6455 WebSocket handshakes, and parallel outbound HTTP batch execution.',
+          'Clean dependency closure: consolidated the final Rust (windows 0.101, notify 9.0) and dev-tooling (oxlint, oxfmt, oxc-parser, postcss, @typescript-eslint/eslint-plugin) updates and fixed the release pipeline GTK4/Libadwaita headers for crates.io publishing.',
+        ],
+      },
+      {
+        heading: 'Final snapshot of the laboratory',
+        paragraphs: [
+          'Everything published under v0.11.0 is reproducible, tested, and verifiable from a single tag:',
+        ],
+        bullets: [
+          '9 @ng-desktop/* Angular packages and 5 prebuilt @ng-desktop/engine-* binary packages published to npm via OIDC Trusted Publishing.',
+          'ng-native-engine 0.11.0 published to crates.io via OIDC after adding Linux dev headers to the publish-crates job.',
+          '4 showcase applications (ng-linux-counter, ng-desktop-workbench, ng-canvas-studio, ng-enterprise-grid) exercising layout, routing, forms, virtualization, and desktop APIs.',
+          '278 Rust tests across 13 suites plus 5 Vitest suites, green multi-OS CI, and 0 open PRs or issues.',
+          'An interactive docs portal with grouped navigation, accessibility primitives, API references, and this 5-part engineering blog.',
+        ],
+      },
+      {
+        heading: 'What stays with me for production engineering',
+        paragraphs: [
+          'The biggest payoff of building a native rendering engine is not the engine itself—it is the clarity it gives you about every abstraction you use afterward. Once you have implemented a generational arena, a frame-batched command queue, an AST compiler pipeline, and a hexagonal PlatformBackend trait across three disagreeing OS toolkits, browsers and frameworks stop feeling like magic.',
+          'Just as importantly, knowing when to stop an experiment is an engineering skill. Documenting honest boundaries—why native 1:1 widget parity across three desktop OSs costs far more than WebViews or custom GPU renderers—turns a finished prototype into a lasting case study.',
+        ],
+        callout:
+          'Read docs/ENGINEERING_JOURNAL.md for the full ecosystem comparison and CHANGELOG.md for the complete v0.11.0 release notes.',
+      },
+    ],
+  },
 ];

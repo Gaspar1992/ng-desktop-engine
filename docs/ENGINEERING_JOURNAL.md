@@ -85,4 +85,4 @@ Every hour spent translating a web layout rule onto three different native toolk
 1. Start with [`src/engine/arena.rs`](../src/engine/arena.rs) and [`src/engine/commands.rs`](../src/engine/commands.rs) to understand the OS-agnostic core.
 2. Inspect [`packages/platform-native/`](../packages/platform-native/) to see how Angular's `Renderer2` connects to the Rust bridge.
 3. Read [`src/platforms/`](../src/platforms/) to compare how `GTK4`, `Win32/WinUI`, `AppKit`, and `HeadlessBackend` implement `PlatformBackend`.
-4. Walk through the full 4-part series on the [Engineering Blog (`/blog`)](https://gaspar1992.github.io/ng-desktop-engine/blog).
+4. Walk through the full 5-part series on the [Engineering Blog (`/blog`)](https://gaspar1992.github.io/ng-desktop-engine/blog).
